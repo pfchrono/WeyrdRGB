@@ -1,9 +1,12 @@
 //! Games that set the lights themselves. Many send their effects to a program on the same PC: to
 //! SteelSeries GG (gamesense.rs) or to Razer's Chroma, over HTTP (chroma.rs) or with Razer's library
-//! (native.rs, shared.rs). While the user wants it, this listens in their place. Nothing is put into a game or read from it: it sends or it does not.
+//! (native.rs, shared.rs). While the user wants it, this listens in their place. Two of Valve's games tell how
+//! the player is doing, and the lights are ours (feeds.rs). Nothing is put into a game or read from it: it
+//! sends or it does not.
 //! What comes in ends up as one strip of colours, left to right, that every device shows.
 
 mod chroma;
+pub mod feeds;
 mod gamesense;
 mod keys;
 pub mod library;
@@ -48,11 +51,12 @@ struct Desk {
     chroma: chroma::Chroma,
     sense: gamesense::Sense,
     native: native::Native,
+    feeds: feeds::Feeds,
     /// games during which the user chose a look by hand
     overruled: Vec<String>,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, overruled: Vec::new() });
+static DESK: Mutex<Desk> = Mutex::new(Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, feeds: feeds::Feeds::NEW, overruled: Vec::new() });
 static SERVERS: Mutex<Option<Servers>> = Mutex::new(None);
 
 fn desk() -> MutexGuard<'static, Desk> {
@@ -66,12 +70,13 @@ impl Desk {
         let mut all = self.chroma.there(now);
         all.extend(self.sense.there(now));
         all.extend(self.native.there());
+        all.extend(self.feeds.there(now));
         all.sort_by(|a, b| b.cmp(a));
         all.into_iter().map(|x| x.1).collect()
     }
 
     fn picture(&self, key: &str, now: Instant) -> Option<Live> {
-        self.chroma.picture(key).or_else(|| self.native.picture(key, now)).or_else(|| self.sense.picture(key, now))
+        self.chroma.picture(key).or_else(|| self.native.picture(key, now)).or_else(|| self.sense.picture(key, now)).or_else(|| self.feeds.picture(key, now))
     }
 
     fn now(&mut self, now: Instant) -> Option<Live> {
@@ -135,6 +140,7 @@ struct Servers {
     stop: Arc<AtomicBool>,
     at: Vec<SocketAddr>,
     chroma: bool,
+    feeds: bool,
     /// ours, for coreProps.json; None — it is not announced
     sense: Option<u16>,
     /// the address in coreProps.json did not answer the last time
@@ -157,6 +163,8 @@ pub fn want(on: bool) {
             d.chroma = chroma::Chroma::NEW;
             d.sense.stop();
             d.native = native::Native::NEW;
+            d.feeds = feeds::Feeds::NEW;
+            feeds::forget();
             d.overruled.clear();
         }
         (false, None) => {}
@@ -166,6 +174,11 @@ pub fn want(on: bool) {
 /// Another program holds the Chroma port.
 pub fn chroma_taken() -> bool {
     SERVERS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|s| !s.chroma)
+}
+
+/// The same of the port that Counter-Strike 2 and Dota 2 speak to.
+pub fn feeds_taken() -> bool {
+    SERVERS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|s| !s.feeds)
 }
 
 /// What keeps games with Razer's own library from being heard: "library", "service" or "taken".
@@ -182,8 +195,9 @@ const SOON: Duration = Duration::from_millis(200);
 
 impl Servers {
     fn open() -> Servers {
-        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: false, sense: None, dead: false, check: Instant::now(), native: None };
+        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: false, feeds: false, sense: None, dead: false, check: Instant::now(), native: None };
         s.sense = s.listen(ours(SENSE_PORT), sense_http).or_else(|| s.listen(ours(0), sense_http)).map(|a| a.port());
+        feeds::look();
         s.look_after();
         let stop = s.stop.clone();
         s.native = std::thread::Builder::new().name("rgb-chroma".into()).spawn(move || shared::run(&stop)).ok();
@@ -216,6 +230,13 @@ impl Servers {
                 // "localhost" means this one first for some programs
                 self.listen((Ipv6Addr::LOCALHOST, chroma::PORT).into(), chroma_http);
                 logf!("rgb: listening for games on the Chroma port");
+                crate::server::notify_subs();
+            }
+        }
+        if !self.feeds {
+            self.feeds = self.listen(ours(feeds::PORT), feeds_http).is_some();
+            if self.feeds {
+                logf!("rgb: listening for Counter-Strike 2 and Dota 2");
                 crate::server::notify_subs();
             }
         }
@@ -314,6 +335,10 @@ fn sense_http(r: &Request, _: &mut TcpStream) -> Reply {
     reply(r, |d| d.sense.answer(&r.method, &r.path, &r.body, Instant::now()))
 }
 
+fn feeds_http(r: &Request, _: &mut TcpStream) -> Reply {
+    reply(r, |d| d.feeds.answer(&r.method, &r.path, &r.body, Instant::now()))
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
@@ -356,7 +381,7 @@ mod tests {
 
     #[test]
     fn a_look_chosen_by_hand_stays() {
-        let mut d = Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, overruled: Vec::new() };
+        let mut d = Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, feeds: feeds::Feeds::NEW, overruled: Vec::new() };
         let t = Instant::now();
         let s = Duration::from_secs;
         let say = |d: &mut Desk, p: &str, v: serde_json::Value, at| assert_eq!(d.sense.answer("POST", p, v.to_string().as_bytes(), at).0, 200);
@@ -427,7 +452,7 @@ mod tests {
     /// Over real sockets: a game is heard, a web page is not, and afterwards nobody listens.
     #[test]
     fn listens_and_stops() {
-        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: true, sense: None, dead: false, check: Instant::now(), native: None };
+        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: true, feeds: true, sense: None, dead: false, check: Instant::now(), native: None };
         let at = s.listen(ours(0), sense_http).unwrap();
         let body = r#"{"game":"SOCKET","event":"X","data":{"value":1}}"#;
         assert!(ask(at, "Host: 127.0.0.1:1\r\n", body).starts_with("HTTP/1.1 200"));

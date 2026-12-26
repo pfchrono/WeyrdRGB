@@ -154,6 +154,29 @@ window.RgbTab = function (h) {
   $('razSvcBtn').onclick = function () { send({ razer: R.razer === 'stopped' ? 'start' : 'stop' }); };
   $('razTerms').onclick = function () { api('/api/open', { url: 'https://www.razer.com/legal/razer-end-user-license-agreement' }); };
   $('razSite').onclick = function () { api('/api/open', { url: 'https://www.razer.com/synapse-4' }); };
+  // games that tell how the player is doing, if they are on this PC
+  var FEED = { cs2: 'Health in the color of your team, the planted bomb, flashbangs and fire', dota2: 'Health, mana and death. Needs a launch option in Steam: ' }, feedSig = '';
+  function drawFeeds() {
+    var all = R.games.live ? R.feeds || [] : [], taken = R.feeds_taken, sig = JSON.stringify([all, taken]);
+    if (sig === feedSig) return;
+    feedSig = sig;
+    $('rgbFeeds').textContent = '';
+    all.forEach(function (g) {
+      var row = document.createElement('div'), text = document.createElement('div'), name = document.createElement('div'), sub = document.createElement('div'), b = document.createElement('button');
+      row.className = 'row'; text.className = 'grow'; sub.className = 'sub'; b.className = 'chip';
+      name.textContent = g.name;
+      sub.textContent = taken ? 'Another program holds port 47913, so this game is not heard' : g.failed ? 'The file in the game’s folder could not be changed. Try again.' : FEED[g.id];
+      if (!taken && !g.failed && g.id === 'dota2') {
+        var opt = document.createElement('span'); // in one piece, to be copied
+        opt.style.cssText = 'white-space:nowrap;user-select:text'; opt.textContent = '-gamestateintegration'; sub.append(opt);
+      }
+      if (!taken && !g.failed && g.on) sub.append('. Restart the game if it is running');
+      b.textContent = g.on ? 'Disconnect' : 'Connect';
+      b.setAttribute('aria-label', b.textContent + ' ' + g.name);
+      b.onclick = function () { b.disabled = true; send({ feed: g.id, feed_on: !g.on }); setTimeout(function () { b.disabled = false; }, 4000); };
+      text.append(name, sub); row.append(text, b); $('rgbFeeds').append(row);
+    });
+  }
   function drawLibrary() {
     var busy = R.library === 'busy', ask = R.games.live && R.native_missing === 'library';
     if (!ask || busy) razOpen = false;
@@ -303,7 +326,7 @@ window.RgbTab = function (h) {
       : R.native_missing === 'service' ? 'Games such as Warframe also need the light service: see Memory and drive lights below'
       : R.native_missing === 'library' ? 'Listening. Games such as Warframe also need a file from Razer: see below'
       : 'Listening for SteelSeries GG and Razer Chroma games';
-    drawLibrary();
+    drawLibrary(); drawFeeds();
     hide('rgbPlaying', !R.playing && !R.live);
     if (R.live) $('rgbPlaying').textContent = '“' + R.live + '” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.';
     else if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';

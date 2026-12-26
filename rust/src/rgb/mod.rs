@@ -202,6 +202,9 @@ pub struct Patch {
     library: String,
     /// "stop" | "start" Razer's Chroma services
     razer: String,
+    /// a game of live/feeds.rs, and whether it is to speak to us
+    feed: String,
+    feed_on: bool,
     /// "install" (or replace) | "remove" our light service
     service: String,
 }
@@ -237,6 +240,13 @@ pub fn patch(p: Patch) {
                 Err(live::library::Failed::Install) => "failed",
             };
             refresh_aura();
+            server::notify_subs();
+        });
+    }
+    if !p.feed.is_empty() {
+        let (feed, on) = (p.feed.clone(), p.feed_on);
+        std::thread::spawn(move || {
+            live::feeds::connect(&feed, on);
             server::notify_subs();
         });
     }
@@ -427,6 +437,9 @@ pub struct StateJson {
     chroma_taken: bool,
     /// what keeps games with Razer's own library from being heard
     native_missing: &'static str,
+    /// games that can tell how the player is doing
+    feeds: Vec<live::feeds::Found>,
+    feeds_taken: bool,
     devs: Vec<DevJson>,
 }
 
@@ -476,6 +489,8 @@ pub fn state(c: &RgbCfg) -> StateJson {
         live: s.live.clone().unwrap_or_default(),
         chroma_taken: live::chroma_taken(),
         native_missing: if c.games.live { live::native_missing() } else { "" },
+        feeds: live::feeds::found(),
+        feeds_taken: live::feeds_taken(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }

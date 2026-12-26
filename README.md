@@ -23,6 +23,9 @@ needed for the equalizer or the microphone.
   adds Razer's Chroma services; **Pause** in the same place keeps them from taking those games' lights. Tried
   with Warframe; other games may need a fix or two. Running that installer from WeyrdRGB and **Pause** have not been
   tried on a real PC yet.
+- Counter-Strike 2 and Dota 2 can tell WeyrdRGB how you are doing, through Valve's own Game State Integration: health,
+  the planted bomb, flashbangs, mana. **Connect** puts one small settings file into the game's folder, **Disconnect** takes
+  it away. Dota 2 also needs `-gamestateintegration` in its launch options. Tested with made-up matches only so far.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.
