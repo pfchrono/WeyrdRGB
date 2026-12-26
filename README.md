@@ -29,6 +29,8 @@ needed for the equalizer or the microphone.
 - Game / chat balance for any apps, volume per app, game ducking while someone talks, volume levelling.
 - Output devices by priority: sound follows the headset when it connects and leaves.
 - Separate equalizers for game, chat and media (experimental; these need virtual cables).
+- One Media program split off without a cable (experimental, off by default): the first step towards separate sound
+  for game, chat and media with no virtual cables at all.
 
 **Microphone**
 - Noise suppression, compressor, noise gate and limit inside Windows: every app that records the microphone gets the

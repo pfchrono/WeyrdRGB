@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 (2026-12-26)
+
+### New
+
+- Split off one Media program without a cable, with a safety net for volumes
+
 ## 0.8.1 (2026-12-26)
 
 ### Fixed
