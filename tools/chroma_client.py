@@ -1,9 +1,10 @@
 """Plays a game that uses Razer's own library: red, then a picture, then a wave. WeyrdRGB has to run with
 "Let games set the lights" on; its log then says that "python" opened Razer's library and sets the lights.
 
-    python tools/chroma_client.py [seconds for each step, 4 without it] [new]
+    python tools/chroma_client.py [seconds for each step, 4 without it] [new] [again]
 
-With "new" it opens the library as newer games do (InitSDK).
+With "new" it opens the library as newer games do (InitSDK). With "again" it closes the library after the red
+for 6 s, as Warframe does at times: the red has to stay.
 """
 import ctypes
 import sys
@@ -29,14 +30,22 @@ class About(ctypes.Structure):
                 ('contact', ctypes.c_wchar * 256), ('devices', ctypes.c_uint32), ('category', ctypes.c_uint32)]
 
 
-if 'new' in sys.argv[2:]:
-    about = About('WeyrdRGB test', 'A stand-in for a game', 'WeyrdRGB', 'none', 0x3F, 2)
-    print('InitSDK:', lib.InitSDK(ctypes.byref(about)), flush=True)
-else:
-    print('Init:', lib.Init(), flush=True)
-time.sleep(2)  # the library asks for leave to send
+def start() -> None:
+    if 'new' in sys.argv[2:]:
+        about = About('WeyrdRGB test', 'A stand-in for a game', 'WeyrdRGB', 'none', 0x3F, 2)
+        print('InitSDK:', lib.InitSDK(ctypes.byref(about)), flush=True)
+    else:
+        print('Init:', lib.Init(), flush=True)
+    time.sleep(2)  # the library asks for leave to send
+
+
+start()
 try:
     show('red', STATIC, ctypes.c_uint32(RED))
+    if 'again' in sys.argv[2:]:
+        print('UnInit:', lib.UnInit(), flush=True)
+        time.sleep(6)
+        start()
     grid = (ctypes.c_uint32 * (6 * 22))(*[RED if i % 22 < 11 else BLUE for i in range(6 * 22)])
     show('left red, right blue', CUSTOM, grid)
     show('wave', WAVE, ctypes.c_int(1))

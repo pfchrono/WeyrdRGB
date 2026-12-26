@@ -26,6 +26,7 @@ use windows::{
             SystemInformation::GetTickCount64,
             Threading::{CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, GetExitCodeProcess, OpenEventW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, SetEvent},
         },
+        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
     },
     core::{HSTRING, Owned},
 };
@@ -86,6 +87,9 @@ const FRAME: Duration = Duration::from_millis(20);
 const IDLE: Duration = Duration::from_millis(100);
 /// How often the service is asked to keep the memory: it lets go after 10 s.
 const KEEP: Duration = Duration::from_secs(4);
+/// A game that closed the library but still runs may open it again, as Warframe does within 6 s: what it showed
+/// stays for so long.
+const HOLD: Duration = Duration::from_secs(10);
 /// The library needs a moment between "look again" and "online".
 const BETWEEN: Duration = Duration::from_millis(60);
 
@@ -387,6 +391,12 @@ fn tell(stop: &AtomicBool, f: impl FnOnce(&mut super::Desk)) {
     }
 }
 
+fn in_front() -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid
+}
+
 fn name(who: Client) -> String {
     name_of(std::path::Path::new(&util::exe_path_of(who.0)))
 }
@@ -401,8 +411,42 @@ fn name_of(exe: &std::path::Path) -> String {
     if stem.is_empty() { "A game".into() } else { stem }
 }
 
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// what is shown stays
+    Same,
+    /// a game that showed nothing yet
+    Enter,
+    Nothing,
+}
+
+/// What a game showed before it closed the library, until when at most.
+#[derive(Default)]
+struct Held(Option<(Program, Instant)>);
+
+impl Held {
+    /// Who had leave to send, and who is to have it now.
+    fn next(&mut self, was: Option<Client>, guest: Option<Client>, now: Instant) -> Next {
+        let fresh = if guest.is_some() { Next::Enter } else { Next::Nothing };
+        let before = self.0.as_ref().map(|h| h.0.who).or(was);
+        match before {
+            _ if guest == was && self.0.is_none() => return Next::Same,
+            Some(b) if guest.is_none_or(|g| g.0 == b.0) => {
+                let (p, until) = self.0.get_or_insert_with(|| (Program::new(b), now + HOLD));
+                if now < *until && p.runs() {
+                    return Next::Same;
+                }
+            }
+            _ => {}
+        }
+        self.0 = None;
+        fresh
+    }
+}
+
 /// Lets games in until `stop` or something goes wrong.
 fn host(mut d: Desk, stop: &AtomicBool, mut keep: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    let mut held = Held::default();
     let (mut look, mut ask, mut failed) = (Instant::now(), Instant::now() + KEEP, false);
     while !stop.load(Ordering::Acquire) {
         let now = Instant::now();
@@ -417,17 +461,30 @@ fn host(mut d: Desk, stop: &AtomicBool, mut keep: impl FnMut() -> Result<(), Str
         if now >= look {
             look = now + IDLE;
             let guest = d.newest_guest();
+            match held.next(d.guest, guest, now) {
+                Next::Same => {}
+                Next::Enter => {
+                    if let Some(who) = guest {
+                        tell(stop, |x| x.native.enter(who, name(who), now));
+                    }
+                }
+                Next::Nothing => tell(stop, |x| x.native = super::native::Native::NEW),
+            }
             if guest != d.guest {
-                match guest {
-                    Some(who) => {
-                        let n = name(who);
-                        logf!("rgb: “{n}” opened Razer's library");
-                        tell(stop, |x| x.native.enter(who, n, now));
+                match (guest, d.guest) {
+                    (Some(who), was) => {
+                        if was.is_none_or(|w| w.0 != who.0) {
+                            logf!("rgb: “{}” opened Razer's library", name(who));
+                        }
                         d.online = false;
                     }
-                    None => {
+                    (None, was) => {
+                        // does a game do so when it is not in front?
+                        if let Some(w) = was {
+                            let how = if !Program::new(w).runs() { "ended" } else if in_front() == w.0 { "closed Razer's library while in front" } else { "closed Razer's library while in the background" };
+                            logf!("rgb: “{}” {how}", name(w));
+                        }
                         d.dismiss();
-                        tell(stop, |x| x.native = super::native::Native::NEW);
                     }
                 }
             }
@@ -438,7 +495,13 @@ fn host(mut d: Desk, stop: &AtomicBool, mut keep: impl FnMut() -> Result<(), Str
         if d.guest.is_some() {
             let news = d.news();
             if !news.is_empty() {
-                tell(stop, |x| news.into_iter().for_each(|(i, s)| x.native.show(i, s, now)));
+                let back = std::mem::take(&mut held).0.is_some();
+                tell(stop, |x| {
+                    if back {
+                        x.native.wipe();
+                    }
+                    news.into_iter().for_each(|(i, s)| x.native.show(i, s, now));
+                });
             }
         }
         std::thread::sleep(if d.guest.is_some() { FRAME } else { IDLE });
@@ -533,6 +596,29 @@ mod tests {
     fn names() {
         let n = |p: &str| name_of(p.as_ref());
         assert_eq!([n(r"C:\Games\Warframe.x64.exe"), n(r"C:\Games\Other Game.exe"), n("")], ["Warframe", "Other Game", "A game"]);
+    }
+
+    #[test]
+    fn what_a_game_showed_is_held() {
+        let mut game = std::process::Command::new("cmd").args(["/c", "pause"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let (t, s) = (Instant::now(), Duration::from_secs(1));
+        let (a, again, other) = (Some((game.id(), 5)), Some((game.id(), 9)), Some((std::process::id(), 7)));
+        let mut h = Held::default();
+        assert_eq!((h.next(None, None, t), h.next(None, a, t), h.next(a, a, t)), (Next::Same, Next::Enter, Next::Same));
+        // closed, and back after 6 s
+        assert_eq!((h.next(a, None, t), h.next(None, None, t + 6 * s), h.next(None, again, t + 6 * s)), (Next::Same, Next::Same, Next::Same));
+        // it shows nothing more: over once, and then as any other
+        assert_eq!((h.next(again, again, t + 9 * s), h.next(again, again, t + 10 * s), h.next(again, again, t + 11 * s)), (Next::Same, Next::Enter, Next::Same));
+        // closed and gone for good
+        assert_eq!((h.next(a, None, t), h.next(None, None, t + 10 * s), h.next(None, None, t + 11 * s)), (Next::Same, Next::Nothing, Next::Same));
+        // opened again between two looks; another game does not wait
+        assert_eq!((h.next(a, again, t), h.next(again, other, t)), (Next::Same, Next::Enter));
+        assert_eq!((h.next(a, None, t), h.next(None, other, t)), (Next::Same, Next::Enter));
+        // nothing is held for a game that ended
+        assert_eq!(h.next(a, None, t), Next::Same);
+        drop(game.stdin.take());
+        game.wait().unwrap();
+        assert_eq!((h.next(None, None, t + s), h.next(a, None, t)), (Next::Nothing, Next::Nothing));
     }
 
     /// The game's side as well, under names that belong to this session only.

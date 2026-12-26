@@ -173,6 +173,11 @@ impl Native {
         *self = Native { game: Some((who, name, now)), ..Self::NEW };
     }
 
+    /// The game is back: what it showed before is over, on every device.
+    pub fn wipe(&mut self) {
+        self.shown = Self::NEW.shown;
+    }
+
     pub fn show(&mut self, device: usize, s: Shown, now: Instant) {
         // the same again: a wave goes on
         if self.shown[device].as_ref().is_none_or(|x| x.0 != s) {
@@ -288,5 +293,20 @@ pub mod tests {
         assert_eq!(n.picture(&key, t + Duration::from_millis(600)).unwrap().strip[0], [0.0; 3]);
         n.enter((6, 2), "Other".into(), t);
         assert!(n.picture(&key, t).is_none());
+    }
+
+    #[test]
+    fn a_game_that_is_back() {
+        let (mut n, now) = (Native::NEW, Instant::now());
+        n.enter((7, 5), "Game".into(), now);
+        let key = n.there()[0].1.clone();
+        let one = |c| Shown::Still(Box::new([[c; COLS]; ROWS]));
+        n.show(0, one([200; 3]), now);
+        assert!(n.picture(&key, now).is_some());
+        n.wipe();
+        assert!(n.picture(&key, now).is_none());
+        // the dark one on another device counts now
+        n.show(2, one([9; 3]), now);
+        assert_eq!(n.picture(&key, now).unwrap().strip, strip(&[[[9; 3]; COLS]; ROWS], [0; 3]));
     }
 }
