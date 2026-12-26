@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1 (2026-12-26)
+
+### Fixed
+
+- A game's last color stays while it opens Razer's library again
+
 ## 0.16.0 (2026-12-26)
 
 ### New
