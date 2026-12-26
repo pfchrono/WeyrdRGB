@@ -1,10 +1,38 @@
 # WeyrdRGB
 
-One Windows tray app for every light in the PC, and for the sound of a SteelSeries Arctis headset.
+One Windows tray app for the lights of the whole PC and for your sound: colours, temperatures, equalizer, game / chat
+balance and microphone clean-up, in place of a separate program from every maker. No account, no virtual audio cable
+needed for the equalizer or the microphone.
 
-- **RGB**: one look for everything or one per device; static, breathe, fade, color cycle, rainbow, dark; brightness, speed, saved profiles.
-- **Temperatures and fans**, only shown, never set: graphics cards; with the light service and PawnIO also AMD Ryzen processors, the motherboard and its fans (ASUS boards with a Nuvoton NCT6798D or NCT6799D chip).
-- **Audio** (off until you switch it on): game / chat balance, equalizer, microphone processing, headset settings. See [docs/AUDIO.md](docs/AUDIO.md).
+## What it does
+
+**Lights**
+- One look for everything, or one per device: static, breathe, fade, color cycle, rainbow, dark; brightness and speed.
+- Own drivers for the devices below; everything else through OpenRGB, if you run it.
+- Drive and memory lights through a small light service, so the app itself never runs as administrator.
+- Notices ASUS Aura repainting your lights and can pause it.
+
+**Temperatures and fans** (shown, never set)
+- Graphics cards; with the light service and PawnIO also AMD Ryzen processors, the motherboard and its fans (ASUS boards
+  with a Nuvoton NCT6798D or NCT6799D chip).
+
+**Sound** (off until you switch it on; details in [docs/AUDIO.md](docs/AUDIO.md))
+- Equalizer for everything you hear, on any output device, inside Windows' own audio engine.
+- 60 presets in groups: 19 games and game types, movies and video, music, chat and voices; save your own, or load a
+  correction for your headphones (AutoEQ).
+- Game / chat balance for any apps, volume per app, game ducking while someone talks, volume levelling.
+- Output devices by priority: sound follows the headset when it connects and leaves.
+- Separate equalizers for game, chat and media (experimental; these need virtual cables).
+
+**Microphone**
+- Noise suppression (RNNoise), compressor, noise gate and limit inside Windows: every app that records the microphone
+  gets the processed voice, without a virtual cable. **New in 0.5.0 and not yet tried on many microphones.**
+- NVIDIA noise and echo removal (RTX cards) and VST plugins, through a virtual cable.
+- Mute hotkey, push-to-talk, "hear yourself".
+
+**SteelSeries Arctis headsets**: battery, ChatMix dial, sidetone, power-off time, the headset's own equalizer.
+
+**Around it**: profiles, also switched by the game in front; themes; nine languages; updates only when you click.
 
 ## Status
 
@@ -51,10 +79,11 @@ Commits are named `feat: …`, `fix: …` and so on; the changelog comes from th
 python tools/release.py --dry-run   # what the next version would be
 python tools/release.py             # writes it with CHANGELOG.md and commits: 0.4.0 -> 0.4.1
 python tools/release.py --big       # the same for a big feature: 0.4.1 -> 0.5.0
-python tools/release.py --tag       # tags it; pushing the tag publishes the release
+python tools/release.py --tag       # tags it
 ```
 
-GitHub Actions builds the installer. To build it here, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `python tools/package.py` after a release build.
+Releases are built here and uploaded: install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `python tools/package.py` after a release build.
+The workflow on GitHub Actions does the same when started by hand on a tag.
 
 ## Build
 
