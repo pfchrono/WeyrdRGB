@@ -139,6 +139,14 @@ fn main() {
     if args.get(1).is_some_and(|a| a == rgb::conflicts::ELEVATED_ARG) {
         std::process::exit(rgb::conflicts::elevated(args.get(2).map_or("", |s| s.as_str())));
     }
+    if args.get(1).is_some_and(|a| a == "--uninstall") {
+        util::init_paths(APP_DIR_NAME);
+        let code = apomod::uninstall();
+        if code == 0 {
+            autostart::set(false);
+        }
+        std::process::exit(code);
+    }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     }
@@ -208,6 +216,7 @@ fn main() {
     tray::add_or_retry();
     server::start();
     rgb::start();
+    update::start();
     if audio_on() {
         start_audio(hwnd);
     }

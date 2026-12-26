@@ -810,6 +810,9 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
     if op == "takeover" {
         return takeover();
     }
+    if op == "clean" {
+        return clean();
+    }
     let gs: Vec<&str> = guids.split(',').collect();
     if !gs.iter().all(|g| valid_guid(g)) {
         return 2;
@@ -862,6 +865,56 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
         }
         _ => 2,
     }
+}
+
+/// (the uninstaller) Takes the module off every output and out of Windows; asks for permission only when
+/// there is something to take away. 0 — done or nothing to do.
+pub fn uninstall() -> i32 {
+    let there = |p: &str| util::reg_open_hklm64(p).is_some();
+    if !there(OUR_KEY) && !there(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}")) {
+        return 0;
+    }
+    let Ok(exe) = std::env::current_exe() else { return 1 };
+    apo::run_elevated(&exe.to_string_lossy(), "--apomod clean -").map_or(1, |c| c as i32)
+}
+
+/// (the elevated copy) Everything of the module but its backups. A device with Equalizer APO is left alone:
+/// it may run the module inside itself, and then the class and the file stay for it. 5 — it would not come off
+/// some device: everything stays, the notes for undoing it above all.
+fn clean() -> i32 {
+    let all = all_guids();
+    let (busy, free): (Vec<&String>, Vec<&String>) = all.iter().partition(|g| apo::active_on(&format!("x.{g}")));
+    let ours = |g: &str| util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| has_module(&k));
+    let on: Vec<&&String> = free.iter().filter(|g| ours(g)).collect();
+    on.iter().for_each(|g| take_off(g));
+    write_wrap_file();
+    restore_protection();
+    if !on.is_empty() {
+        restart_audio();
+    }
+    let noted = |g: &str| util::reg_open_hklm64(OUR_KEY).is_some_and(|o| ["Added", "Wrapped", "Appended"].iter().any(|w| o.has(&note_name(w, g))));
+    if free.iter().any(|g| ours(g)) {
+        return 5;
+    }
+    if busy.iter().any(|g| ours(g) || noted(g)) {
+        return 0;
+    }
+    let mut keys = vec![format!(r"SOFTWARE\Classes\CLSID\{CLSID}"), format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{CLSID}")];
+    // the protection could not go back yet (Equalizer APO needs it off): its old value stays noted
+    if util::reg_open_hklm64(OUR_KEY).is_some_and(|o| o.dword(UNPROTECTED_WAS).is_none()) {
+        keys.push(OUR_KEY.to_string());
+    }
+    for k in keys {
+        let _ = std::process::Command::new("reg").args(["delete", &format!(r"HKLM\{k}"), "/f", "/reg:64"]).creation_flags_no_window().status();
+    }
+    let Some(dir) = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("WeyrdRGB")) else { return 0 };
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.starts_with("weyrdrgbapo") && name.ends_with(".dll") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    0
 }
 
 /// "{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}": the only form of a device argument of the elevated copy.

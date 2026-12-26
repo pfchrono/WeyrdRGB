@@ -44,7 +44,7 @@ web_file!(rgb_js, "rgb.js");
 pub(crate) const FONT_TTF: &[u8] = include_bytes!("../../web/onest.ttf");
 
 /// Links the page may open in the browser.
-pub const OPEN_URLS: [&str; 7] = [
+pub const OPEN_URLS: [&str; 8] = [
     "https://vb-audio.com/Cable/",
     "https://shop.vb-audio.com/en/audio-apps/12-vb-cable-ab.html",
     "https://github.com/Swiftlyx/OpenChatMix",
@@ -53,6 +53,7 @@ pub const OPEN_URLS: [&str; 7] = [
     "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/",
     crate::apo::DOWNLOAD_PAGE,
     "https://pawnio.eu/",
+    crate::update::RELEASES_PAGE,
 ];
 
 static PORT: AtomicU16 = AtomicU16::new(0);
@@ -670,20 +671,12 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
             }
             Reply::NoContent
         }
-        "/api/restart" => match crate::update::restart() {
-            Ok(()) => {
-                // after the answer is sent: the new copy waits for this one to quit
-                std::thread::spawn(|| {
-                    std::thread::sleep(std::time::Duration::from_millis(400));
-                    util::post_ui(crate::WM_QUIT_REQ, 0);
-                });
-                http::json(&json!({ "ok": true }))
-            }
-            Err(e) => {
-                logf!("restart failed: {e}");
-                http::json(&json!({ "err": e }))
-            }
+        "/api/restart" => quit_after(crate::update::restart()),
+        "/api/update" => match crate::update::check() {
+            Ok(newer) => http::json(&json!({ "newer": newer })),
+            Err(e) => http::json(&json!({ "err": e })),
         },
+        "/api/update/install" => quit_after(crate::update::install()),
         "/api/vst/scan" => http::json(&crate::vst::scan()),
         "/api/vst/pick" => {
             util::run_on_ui(crate::vst::pick);
@@ -966,4 +959,17 @@ fn list_procs() -> Vec<ProcJson> {
     }
     out.sort_by_key(|p| p.name.to_lowercase());
     out
+}
+
+/// A new copy was started: this one quits after the answer is sent (the new one waits for that).
+fn quit_after(started: Result<(), String>) -> Reply {
+    if let Err(e) = started {
+        logf!("restart failed: {e}");
+        return http::json(&json!({ "err": e }));
+    }
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        util::post_ui(crate::WM_QUIT_REQ, 0);
+    });
+    http::json(&json!({ "ok": true }))
 }

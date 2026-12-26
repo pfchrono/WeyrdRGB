@@ -149,6 +149,8 @@ pub struct StateJson {
     pub mic_muted: Option<bool>,
     pub batteries: Option<BTreeMap<String, i32>>,
     pub version: &'static str,
+    /// the newer release found ("" — none known)
+    pub newer: String,
     /// the settings are kept next to WeyrdRGB.exe
     pub portable: bool,
     /// the headset mixes game and chat itself by its dial (separate "Chat" device)
@@ -329,6 +331,7 @@ pub fn build() -> StateJson {
         batteries: (!hs.extra_batt.is_empty()).then(|| hs.extra_batt.clone()),
         device,
         version: APP_VER,
+        newer: crate::update::newer(),
         portable: crate::util::portable(),
         hw_chatmix: crate::devices::hardware_chatmix(),
         chat_miss: crate::audio::chat_miss(),

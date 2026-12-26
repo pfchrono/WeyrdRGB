@@ -216,6 +216,8 @@ pub struct Config {
 
     /// the audio half of the app: mixer, equalizer, microphone, headset (main::audio_on)
     pub audio: bool,
+    /// looks for a new release once a day (update.rs)
+    pub updates: bool,
     pub rgb: crate::rgb::RgbCfg,
 
     /// Fields this version does not know (written by another version) — kept untouched.
@@ -523,6 +525,7 @@ impl Default for Config {
             mic_levels: BTreeMap::new(),
             features: BTreeMap::new(),
             audio: false,
+            updates: true,
             rgb: Default::default(),
             extra: BTreeMap::new(),
         }

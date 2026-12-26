@@ -1,8 +1,17 @@
-//! HTTPS downloads through WinHTTP (TLS and the proxy settings come from Windows) and restarting the app.
+//! Updates from the releases on GitHub, HTTPS downloads through WinHTTP (TLS and the proxy settings come from
+//! Windows) and restarting the app. A new release is looked for once a day (can be turned off) and on
+//! request; it is installed only when the user says so.
 
-use std::{ffi::c_void, fs};
+use std::{
+    ffi::c_void,
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use windows::{
+    Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash},
     Win32::Networking::WinHttp::{
         INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle,
         WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
@@ -10,7 +19,168 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-use crate::{APP_VER, logf};
+use crate::{APP_NAME, APP_VER, config, logf, server, util};
+
+/// The page of the latest release (listed in server::OPEN_URLS).
+pub const RELEASES_PAGE: &str = "https://github.com/pfchrono/WeyrdRGB/releases/latest";
+const API_PATH: &str = "/repos/pfchrono/WeyrdRGB/releases/latest";
+/// Where the release files lie on github.com (the exe is taken only from there).
+const DOWNLOADS: &str = "/pfchrono/WeyrdRGB/releases/download/";
+/// A release description is a few KB; anything far larger is not that answer.
+const MAX_BODY: usize = 1 << 20;
+const HOUR: Duration = Duration::from_secs(3600);
+
+/// A newer release: its version, the path of its exe on github.com and the SHA-256 GitHub gives for it.
+#[derive(Clone, Debug, PartialEq)]
+struct Release {
+    ver: String,
+    exe: String,
+    sha256: String,
+}
+
+static FOUND: Mutex<Option<Release>> = Mutex::new(None);
+/// Held while the exe is being replaced; true once it was (this copy is quitting then).
+static REPLACED: Mutex<bool> = Mutex::new(false);
+
+fn found() -> Option<Release> {
+    FOUND.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+/// The version of the newer release found, "" — none known.
+pub fn newer() -> String {
+    found().map(|r| r.ver).unwrap_or_default()
+}
+
+/// Looks for a new release a minute after the start and then once a day (after an hour when that failed).
+/// Having run for that minute, this version works: the one before it is not needed any more.
+pub fn start() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let mut last: Option<(Instant, Duration)> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            if last.is_none() {
+                remove_old();
+            }
+            if config::with(|c| c.updates) && last.is_none_or(|(t, wait)| t.elapsed() >= wait) {
+                last = Some((Instant::now(), if check().is_ok() { 24 * HOUR } else { HOUR }));
+            }
+        }
+    });
+}
+
+fn remove_old() {
+    if let (Ok(false), Ok(cur)) = (REPLACED.try_lock().as_deref(), std::env::current_exe()) {
+        let _ = fs::remove_file(format!("{}.old", cur.display()));
+    }
+}
+
+/// (any thread; blocks for up to ~20 s) The version of a newer release, "" when this one is the newest.
+pub fn check() -> Result<String, String> {
+    let r = latest();
+    logf!("update check: {r:?}");
+    let r = r?;
+    *FOUND.lock().unwrap_or_else(|p| p.into_inner()) = r;
+    server::notify_subs();
+    Ok(newer())
+}
+
+fn latest() -> Result<Option<Release>, String> {
+    let body = match get_bytes("api.github.com", API_PATH, MAX_BODY) {
+        Err(e) if e == "HTTP 404" => return Err("no release published yet".into()),
+        r => r?,
+    };
+    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    parse(&v, APP_VER)
+}
+
+/// The release GitHub describes when it is newer than `cur`; an error when its exe is not there (yet).
+fn parse(v: &serde_json::Value, cur: &str) -> Result<Option<Release>, String> {
+    let ver = v["tag_name"].as_str().unwrap_or("").trim().trim_start_matches('v').to_string();
+    if ver.is_empty() || !ver.bytes().all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b)) {
+        return Err("odd answer from GitHub".into());
+    }
+    if !crate::version::newer(&ver, cur) {
+        return Ok(None);
+    }
+    let name = format!("{APP_NAME}-{ver}.exe");
+    let a = v["assets"].as_array().into_iter().flatten().find(|a| a["name"] == name.as_str()).ok_or("the release has no exe yet")?;
+    let exe = a["browser_download_url"].as_str().and_then(|u| u.strip_prefix("https://github.com")).filter(|p| p.starts_with(DOWNLOADS)).ok_or("odd download address")?;
+    let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|d| d.len() == 64).ok_or("the release has no checksum")?;
+    Ok(Some(Release { ver, exe: exe.into(), sha256: sha256.to_ascii_lowercase() }))
+}
+
+fn sha256(data: &[u8]) -> Result<String, String> {
+    let mut h = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut h) }.ok().map_err(|e| e.to_string())?;
+    Ok(h.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// (any thread; blocks while downloading) Puts the release's exe in place of the running one (which can be
+/// renamed, not overwritten) and starts it; the new copy waits for this one to quit (main:
+/// --after-update). The caller quits then. Err — nothing changed.
+pub fn install() -> Result<(), String> {
+    let mut replaced = REPLACED.try_lock().map_err(|_| "already updating")?;
+    if *replaced {
+        return Err("already restarting".into());
+    }
+    let r = found().ok_or("no update found")?;
+    let cur = std::env::current_exe().map_err(|e| e.to_string())?;
+    let side = |ext: &str| PathBuf::from(format!("{}.{ext}", cur.display()));
+    let (new, old) = (side("new"), side("old"));
+    let body = get_bytes("github.com", &r.exe, 64 << 20)?;
+    if !body.starts_with(b"MZ") || sha256(&body)? != r.sha256 {
+        return Err("the download is damaged".into());
+    }
+    let put = || -> Result<(), String> {
+        fs::write(&new, &body).map_err(|e| format!("{}: {e}", new.display()))?;
+        // the version inside the file, not just its name
+        let n = new.to_string_lossy();
+        let info = |what: &str| crate::appinfo::file_string_info(&n, what);
+        if info("ProductName") != APP_NAME || info("ProductVersion") != r.ver {
+            return Err("the download is not the expected version".into());
+        }
+        swap(&cur, &new, &old, start_copy)
+    };
+    if let Err(e) = put() {
+        let _ = fs::remove_file(&new);
+        return Err(e);
+    }
+    *replaced = true;
+    logf!("update: {APP_VER} → {} in place, restarting", r.ver);
+    Ok(())
+}
+
+/// `new` in place of `cur`, which is kept as `old`; put back when the new one does not start.
+fn swap(cur: &Path, new: &Path, old: &Path, start: impl Fn(&Path) -> Result<(), String>) -> Result<(), String> {
+    let _ = fs::remove_file(old);
+    fs::rename(cur, old).map_err(|e| format!("{}: {e}", cur.display()))?;
+    let started = fs::rename(new, cur).map_err(|e| e.to_string()).and_then(|_| start(cur));
+    if started.is_err() {
+        let _ = fs::rename(cur, new);
+        let _ = fs::rename(old, cur);
+    }
+    started
+}
+
+fn start_copy(exe: &Path) -> Result<(), String> {
+    std::process::Command::new(exe).arg("--after-update").arg(std::process::id().to_string()).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// The version in the list of installed apps follows an update (the installer made the entry).
+fn note_version() {
+    const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WeyrdRGB_is1";
+    let Some(dir) = util::reg_open(ENTRY).and_then(|k| k.string("InstallLocation")) else { return };
+    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from));
+    if here.is_some_and(|h| h.as_os_str().eq_ignore_ascii_case(dir.trim_end_matches('\\')))
+        && let Some(k) = util::reg_create(ENTRY)
+    {
+        k.set_string("DisplayVersion", APP_VER);
+        k.set_string("DisplayName", &format!("{APP_NAME} {APP_VER}"));
+    }
+}
 
 /// A WinHTTP handle, closed when dropped.
 struct Handle(*mut c_void);
@@ -28,13 +198,13 @@ impl Drop for Handle {
 /// libraries).
 pub fn restart() -> Result<(), String> {
     let cur = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::process::Command::new(&cur).arg("--after-update").arg(std::process::id().to_string()).spawn().map_err(|e| e.to_string())?;
+    start_copy(&cur)?;
     logf!("restart: a new copy started");
     Ok(())
 }
 
 /// (the new copy, before anything else) The previous copy is still quitting: waited for (it holds the
-/// single-copy mutex), its renamed exe removed after.
+/// single-copy mutex). Its renamed exe stays until this one has run for a minute (start).
 pub fn after_update(pid: u32) {
     use windows::Win32::{
         Foundation::CloseHandle,
@@ -46,9 +216,7 @@ pub fn after_update(pid: u32) {
             let _ = CloseHandle(h);
         }
     }
-    if let Ok(cur) = std::env::current_exe() {
-        let _ = fs::remove_file(format!("{}.old", cur.display()));
-    }
+    note_version();
 }
 
 /// An open HTTPS GET with the answer received (status 200); the session and the connection live as
@@ -114,4 +282,59 @@ pub fn get_bytes(host: &str, path: &str, max: usize) -> Result<Vec<u8>, String> 
         }
     }
     Ok(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn answer(tag: &str, url: &str, digest: &str) -> serde_json::Value {
+        json!({ "tag_name": tag, "assets": [{ "name": "WeyrdRGB-0.3.0-setup.exe" }, { "name": "WeyrdRGB-0.3.0.exe", "browser_download_url": url, "digest": digest }] })
+    }
+
+    #[test]
+    fn a_newer_release_is_found() {
+        let url = "https://github.com/pfchrono/WeyrdRGB/releases/download/v0.3.0/WeyrdRGB-0.3.0.exe";
+        let sum = format!("sha256:{}", "AB".repeat(32));
+        let v = answer("v0.3.0", url, &sum);
+        let r = parse(&v, "0.2.0").unwrap().unwrap();
+        assert_eq!((r.ver.as_str(), r.exe.as_str(), r.sha256), ("0.3.0", &url[18..], "ab".repeat(32)));
+        assert_eq!(parse(&v, "0.3.0"), Ok(None));
+        assert!(parse(&answer("v0.3.0", "https://github.com/someone/else/x.exe", &sum), "0.2.0").is_err());
+        assert!(parse(&answer("v0.3.0", url, ""), "0.2.0").is_err());
+        assert!(parse(&answer("v0.4.0", url, &sum), "0.2.0").is_err()); // its exe is not there yet
+        assert!(parse(&json!({ "message": "?" }), "0.2.0").is_err());
+    }
+
+    #[test]
+    fn a_new_exe_that_does_not_start_is_taken_back() {
+        let dir = std::env::temp_dir().join(format!("weyrdrgb-swap-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let [cur, new, old] = ["a.exe", "a.exe.new", "a.exe.old"].map(|n| dir.join(n));
+        let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
+        for (p, t) in [(&cur, "1"), (&new, "2"), (&old, "0")] {
+            fs::write(p, t).unwrap();
+        }
+        assert!(swap(&cur, &new, &old, |_| Err("no".into())).is_err());
+        assert_eq!((read(&cur), read(&new)), ("1".into(), "2".into()));
+        assert_eq!(swap(&cur, &new, &old, |p| if read(p) == "2" { Ok(()) } else { Err("?".into()) }), Ok(()));
+        assert_eq!((read(&cur), read(&old), new.exists()), ("2".into(), "1".into(), false));
+        assert!(swap(&cur, &new, &old, |_| Ok(())).is_err()); // nothing to put in: the program stays
+        assert_eq!(read(&cur), "2");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn checksum() {
+        assert_eq!(sha256(b"abc").unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    /// Asks GitHub: `cargo test real_check -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_check() {
+        println!("{:?}", latest());
+    }
 }

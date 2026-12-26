@@ -377,6 +377,26 @@
   }
   function throttle(f, ms) { var t = 0, last = 0, arg; return function (a, final) { arg = a; var now = Date.now(); clearTimeout(t); if (final || now - last > ms) { last = now; f(arg); } else t = setTimeout(function () { last = Date.now(); f(arg); }, ms); }; }
 
+  // ---------- updates (About) ----------
+  function updSay(t, bad) { var st = $('updStatus'); st.textContent = t; st.className = 'sub' + (bad ? ' st-err' : ''); }
+  function updAsk(path, wait, done) {
+    $('updCheck').disabled = $('updGet').disabled = true; updSay(wait);
+    function end(o) { $('updCheck').disabled = $('updGet').disabled = false; done(o); }
+    api(path, {}).then(function (r) { return r.json(); }).then(end, function () { end({ err: 'no answer' }); });
+  }
+  $('updCheck').onclick = function () {
+    updAsk('/api/update', 'Checking…', function (o) {
+      updSay(o.err ? 'Could not check: ' + o.err : o.newer ? 'Version ' + o.newer + ' is out.' : 'You have the newest version.', o.err);
+    });
+  };
+  $('updGet').onclick = function () {
+    updAsk('/api/update/install', 'Downloading. WeyrdRGB restarts when it is done…', function (o) {
+      if (o.err) updSay('Could not update: ' + o.err + '. You can get it from Releases.', true);
+    });
+  };
+  $('updPage').onclick = function () { api('/api/open', { url: 'https://github.com/pfchrono/WeyrdRGB/releases/latest' }); };
+  $('swUpd').onclick = function () { patch({ updates: this.getAttribute('aria-checked') !== 'true' }); };
+
   var rgbDraw = window.RgbTab({ $: $, api: api, esc: esc, Slider: Slider, throttle: throttle });
 
   // ---------- навігація ----------
@@ -2446,7 +2466,9 @@
     renderFeatures(c);
     renderMon(s.monitor);
     $('ver').textContent = tx('Версія') + ' ' + s.version;
-    $('rvAbout').textContent = s.version;
+    $('rvAbout').textContent = s.newer ? s.newer + ' is out' : s.version;
+    $('updGet').textContent = 'Update to ' + s.newer; $('updGet').classList.toggle('hide', !s.newer);
+    setSw('swUpd', c.updates);
     $('rvDev').textContent = tx(c.autoSwitch ? 'Увімк.' : 'Вимк.');
     var th = THEMES.filter(function (t) { return t.k === c.theme; })[0];
     $('rvLook').textContent = th ? tx(th.n) : '';
