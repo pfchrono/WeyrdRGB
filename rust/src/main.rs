@@ -27,6 +27,7 @@ mod mic;
 mod nvafx;
 mod osd;
 mod png;
+mod report;
 mod rgb;
 mod rnnoise;
 mod router;

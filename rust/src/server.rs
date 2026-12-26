@@ -717,7 +717,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
             }
             Reply::NoContent
         }
-        "/api/report" => match settings::make_report() {
+        "/api/report" => match crate::report::make() {
             Ok(p) => {
                 let pp = p.clone();
                 util::run_on_ui(move || settings::show_in_explorer(&pp));

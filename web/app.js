@@ -2415,7 +2415,7 @@
     $('repStatus').textContent = tx('Створюю…');
     api('/api/report', {}).then(function (r) { return r.json(); }).then(function (o) {
       if (o.err) { $('repStatus').textContent = tx('Помилка') + ': ' + o.err; $('repStatus').className = 'sub st-err'; return; }
-      $('repStatus').textContent = tx('Архів на робочому столі:') + ' ' + o.path.split(/[\\/]/).pop();
+      $('repStatus').textContent = tx('Архів на робочому столі:') + ' ' + o.path.split(/[\\/]/).pop() + '. ' + tx('Перегляньте його, перш ніж викладати для всіх') + '.';
       $('repStatus').className = 'sub st-ok';
     }).catch(function () { $('repStatus').textContent = tx('Помилка'); });
   };

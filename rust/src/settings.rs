@@ -1,4 +1,4 @@
-//! Settings export and import, the diagnostics report, and profiles (saved sound setups).
+//! Settings export and import, and profiles (saved sound setups).
 
 use std::{fs, path::PathBuf};
 
@@ -6,19 +6,18 @@ use serde_json::Value;
 use windows::{
     Win32::UI::{
         Controls::Dialogs::{GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW},
-        Shell::{FOLDERID_Desktop, FOLDERID_Documents, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath},
+        Shell::{FOLDERID_Documents, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath},
     },
     core::{HSTRING, PCWSTR, PWSTR},
 };
 
 use crate::{
-    APP_NAME, APP_VER,
     config::{self, Config, Profile},
-    i18n::{self, t},
+    i18n::t,
     logf, tray, util,
 };
 
-fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
+pub fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
     unsafe {
         let p = SHGetKnownFolderPath(id, KNOWN_FOLDER_FLAG(0), None).ok()?;
         let s = p.to_string().ok();
@@ -126,54 +125,6 @@ pub fn open_win_sound(tab: i32) {
     unsafe {
         windows::Win32::UI::Shell::ShellExecuteW(None, windows::core::w!("open"), windows::core::w!("rundll32.exe"), &args, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL);
     }
-}
-
-// ---------- diagnostics report ----------
-
-fn system_info() -> String {
-    let mut b = format!("{APP_NAME} {APP_VER} (Rust)\n");
-    let v = crate::windows_version();
-    b += &format!("Windows {}.{} build {}\n", v.0, v.1, v.2);
-    b += &format!("UI language: {} (Windows: {})\n", i18n::lang(), i18n::system_lang());
-    let hs = crate::headset::snapshot();
-    b += &format!("Headset: {}, connected {}, powered {}, battery {}% (known {})\n", hs.dev_name, hs.connected, hs.powered, hs.batt_pct, hs.have_batt);
-    let (r, c) = crate::audio::list_devices();
-    for x in &r {
-        b += &format!("output: {}{}{}\n", x.name, if x.default { " [default]" } else { "" }, if x.is_virtual { " [virtual]" } else { "" });
-    }
-    for x in &c {
-        b += &format!("capture: {}{}{}\n", x.name, if x.default { " [default]" } else { "" }, if x.is_virtual { " [virtual]" } else { "" });
-    }
-    let (rt, mic, split) = crate::router::status(&config::get());
-    b += &format!("routing: {rt:?}\nmic processing: {mic:?}\nsplit: {split:?}\n");
-    for p in crate::vst::status() {
-        b += &format!("vst: {} {}\n", p.name, p.err);
-    }
-    b
-}
-
-/// A zip on the desktop with the log, crash report, settings and system info; returns its path.
-pub fn make_report() -> Result<String, String> {
-    let desk = known_folder(&FOLDERID_Desktop).unwrap_or_else(|| util::data_dir().to_path_buf());
-    let path = desk.join(format!("WeyrdRGB-report-{}.zip", util::file_stamp()));
-    let mut files = Vec::new();
-    for n in ["log.txt", "crash.txt"] {
-        if let Ok(b) = fs::read(util::data_dir().join(n)) {
-            files.push((n.to_string(), b));
-        }
-    }
-    let mut c = config::get();
-    for p in c.plugin_slots_mut() {
-        p.state.clear(); // plugin state is large and tells nothing for diagnostics
-    }
-    if let Ok(b) = serde_json::to_vec_pretty(&c) {
-        files.push(("config.json".into(), b));
-    }
-    files.push(("system.txt".into(), system_info().into_bytes()));
-    fs::write(&path, crate::png::zip(&files)).map_err(|e| e.to_string())?;
-    let p = path.display().to_string();
-    logf!("report saved: {p}");
-    Ok(p)
 }
 
 // ---------- profiles ----------

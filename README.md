@@ -105,7 +105,7 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 
 Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: other memory and drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
 
-What has not been checked follows OpenRGB's code to the byte as far as we can tell, but nobody has seen it work here yet. Reports are welcome.
+What has not been checked follows OpenRGB's code to the byte as far as we can tell, but nobody has seen it work here yet. Reports are welcome, best with *Settings → Backup and help → Diagnostic report*: your name, folders and device numbers are blanked out in it, but names of programs, devices and profiles stay, so look through it before you post it.
 
 Not driven by us, though OpenRGB does: Razer's Hanbo cooler, its addressable RGB controller and devices behind another device's receiver; SteelSeries' Arctis headsets and Rival 5 (what shows a color may also store it in the device, too often for its memory), the Siberia 350 and the Rival 650. The light of the Aerox 5 and 9 that reacts to clicks is left as it is. From Corsair: devices behind a Slipstream receiver, and the coolers and hubs (Hydro, Commander Core, iCUE Link) whose software mode takes over fans and pumps too. From Logitech: devices behind a Lightspeed receiver or on the Powerplay mat, the G522 headset, the keyboards G410, G512, G513, G810, G910 and G Pro, which take colors on a second interface, and the G600 mouse, which stores every color.
 

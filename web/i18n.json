@@ -2848,6 +2848,16 @@
    "pt": "Em pausa: ninguém está ouvindo o microfone agora",
    "tr": "Duraklatıldı: şu anda mikrofonu kimse dinlemiyor"
   },
+  "Перегляньте його, перш ніж викладати для всіх": {
+   "de": "Sehen Sie es durch, bevor Sie es öffentlich teilen",
+   "en": "Look through it before you post it where everyone can see it",
+   "es": "Revíselo antes de publicarlo",
+   "fr": "Parcourez-la avant de la publier",
+   "it": "Controllalo prima di pubblicarlo",
+   "pl": "Przejrzyj je, zanim opublikujesz",
+   "pt": "Revise-o antes de publicá-lo",
+   "tr": "Herkese açık paylaşmadan önce gözden geçirin"
+  },
   "Передавати в (віртуальний кабель)": {
    "de": "Senden an (virtuelles Kabel)",
    "en": "Send to (virtual cable)",
@@ -4768,15 +4778,15 @@
    "pt": "Brilho do indicador de microfone mudo",
    "tr": "Mikrofon kapalı ışığı parlaklığı"
   },
-  "архів із журналом і налаштуваннями — щоб розібратися з проблемою": {
-   "de": "ein Archiv mit Protokoll und Einstellungen zur Fehlersuche",
-   "en": "an archive with the log and settings, to troubleshoot a problem",
-   "es": "un archivo con el registro y los ajustes, para diagnosticar un problema",
-   "fr": "une archive avec le journal et les paramètres, pour diagnostiquer un problème",
-   "it": "un archivio con log e impostazioni, per diagnosticare un problema",
-   "pl": "archiwum z dziennikiem i ustawieniami — do diagnozy problemu",
-   "pt": "um arquivo com o log e as configurações, para diagnosticar um problema",
-   "tr": "sorunu incelemek için günlük ve ayarları içeren arşiv"
+  "архів із журналом і налаштуваннями. Ваше ім'я, теки й номери пристроїв приховано; назви програм, пристроїв і профілів лишаються": {
+   "de": "ein Archiv mit Protokoll und Einstellungen. Ihr Name, Ordner und Gerätenummern sind unkenntlich gemacht; Namen von Programmen, Geräten und Profilen bleiben",
+   "en": "an archive with the log and settings. Your name, folders and device numbers are blanked out; names of programs, devices and profiles stay",
+   "es": "un archivo con el registro y los ajustes. Su nombre, las carpetas y los números de dispositivos se ocultan; los nombres de programas, dispositivos y perfiles quedan",
+   "fr": "une archive avec le journal et les paramètres. Votre nom, les dossiers et les numéros d'appareils sont masqués ; les noms des programmes, appareils et profils restent",
+   "it": "un archivio con log e impostazioni. Il tuo nome, le cartelle e i numeri dei dispositivi sono oscurati; i nomi di programmi, dispositivi e profili restano",
+   "pl": "archiwum z dziennikiem i ustawieniami. Twoje imię, foldery i numery urządzeń są ukryte; nazwy programów, urządzeń i profili zostają",
+   "pt": "um arquivo com o log e as configurações. Seu nome, as pastas e os números dos dispositivos são ocultados; os nomes de programas, dispositivos e perfis ficam",
+   "tr": "günlük ve ayarları içeren arşiv. Adınız, klasörler ve aygıt numaraları gizlenir; program, aygıt ve profil adları kalır"
   },
   "баланс гра / чат і гарячі клавіші перестануть працювати": {
    "de": "Spiel-/Chat-Balance und Tastenkürzel funktionieren dann nicht mehr",

@@ -194,6 +194,7 @@ Compiled into `Arcmix.exe` from crates.io (exact versions in `rust/Cargo.lock`):
 | `windows`, `windows-core`, `windows-collections`, `windows-future`, `windows-link`, `windows-numerics`, `windows-result`, `windows-strings`, `windows-threading` | MIT or Apache-2.0 | Microsoft Corporation |
 | `webview2-com`, `webview2-com-sys` | MIT | the [webview2-rs](https://github.com/wravery/webview2-rs) authors |
 | `serde`, `serde_core`, `serde_json`, `itoa`, `zmij`, `thiserror` | MIT or Apache-2.0 (`zmij`: MIT) | their authors (David Tolnay and contributors) |
+| `regex-lite` | MIT or Apache-2.0 | Copyright (c) 2014 The Rust Project Developers |
 | `memchr` | MIT or Unlicense | Copyright (c) 2015 Andrew Gallant |
 
 Arcmix uses them under the MIT license:
