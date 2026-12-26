@@ -1,6 +1,12 @@
 # Third-party code and notices
 
-Arcmix is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It includes, or is built from, the works below.
+WeyrdRGB is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). It includes, or is built from, the works below.
+
+## Arcmix — GPL-3.0
+
+WeyrdRGB is a fork of [Arcmix](https://github.com/Fenderenko/Arcmix) by Fenderenko: the window, the tray, the audio features
+and the module in the Windows audio engine are its code, changed since. Licensed under the GNU GPL v3, the same text as
+[LICENSE](LICENSE).
 
 ## Linux-Arctis-Manager — GPL-3.0
 
@@ -169,6 +175,16 @@ Build-time only (procedural macros, not part of the exe): `serde_derive`, `thise
 - **OpenChatMix** ([Swiftlyx/OpenChatMix](https://github.com/Swiftlyx/OpenChatMix), MIT): the idea and the first
   groundwork Arcmix grew out of.
 
+## Used when installed, not included
+
+These are separate programs that the user installs. WeyrdRGB contains none of their code or files.
+
+- [OpenRGB](https://openrgb.org) by Adam Honse (CalcProgrammer1) and contributors, GPL-2.0. WeyrdRGB talks to its SDK server
+  over a local network connection to reach the lights.
+- [PawnIO](https://pawnio.eu) by namazso, a signed kernel driver. OpenRGB needs it on Windows to reach lights on the SMBus, such as
+  Corsair memory. [Its source](https://github.com/namazso/PawnIO) is GPL-2.0-or-later with an exception for programs
+  that only use its device interface; its [modules](https://github.com/namazso/PawnIO.Modules) are LGPL-2.1.
+
 ## Not included
 
 [VB-CABLE](https://vb-audio.com/Cable/) and [VB-CABLE A+B](https://shop.vb-audio.com/en/audio-apps/12-vb-cable-ab.html)
@@ -179,8 +195,8 @@ it (RTX graphics cards), the "NVIDIA RTX" noise suppression loads `NVAudioEffect
 installation at run time. NVIDIA and RTX are trademarks of NVIDIA Corporation.
 
 [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) by Jonas Thedering is not bundled. When the user has
-installed it, Arcmix writes its own curve file (`arcmix.txt`) into Equalizer APO's config folder and opens its Device
-Selector; no Equalizer APO code is part of Arcmix.
+installed it, WeyrdRGB writes its own curve file (`weyrdrgb.txt`) into Equalizer APO's config folder and opens its Device
+Selector; no Equalizer APO code is part of WeyrdRGB.
 
 Headphone correction curves come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT
 License, Copyright (c) 2018-2022 Jaakko Pasanen). They are not bundled: the index and the curve of the chosen model

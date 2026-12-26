@@ -9,9 +9,17 @@ One Windows tray app for every light in the PC, and for the sound of a SteelSeri
 
 Lights are reached through a running [OpenRGB](https://openrgb.org) server on `127.0.0.1:6742`. That is a stopgap: `rust/src/rgb/mod.rs` has a `Backend` trait so drivers of our own can take its place.
 
+Whatever OpenRGB finds shows up in WeyrdRGB by itself: motherboards, memory, graphics cards, coolers, fan and strip controllers, keyboards, mice, headsets, monitors, cases and some smart lights. See its [supported devices](https://openrgb.org/devices.html). Tested here: Corsair Vengeance RGB Pro memory, DualSense, SteelSeries Apex 3, Razer Nommo Chroma, ASUS PRIME X570-PRO with fans on its addressable header, Seagate FireCuda.
+
+On Windows, OpenRGB needs the [PawnIO](https://pawnio.eu) driver for memory such as Corsair Vengeance RGB. Without it the memory is not found. The RGB page offers to install it, or do it yourself and restart OpenRGB:
+
+```
+winget install namazso.PawnIO
+```
+
 ASUS Aura (`LightingService`) repaints the motherboard and fan header while it runs. The RGB page says so and can stop it until Windows restarts.
 
-The audio features do not start while the original Arcmix runs: both would set the same volumes and talk to the same headset.
+The audio features do not start while the original Arcmix runs: both would set the same volumes and talk to the same headset. If Arcmix left its sound module on your outputs, the RGB page offers to replace it with WeyrdRGB's.
 
 ## Build
 
