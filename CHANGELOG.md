@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (2026-12-26)
+
+### New
+
+- Game, Chat and Media with their own equalizers, without cables
+
 ## 0.9.0 (2026-12-26)
 
 ### New
