@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.0 (2026-12-26)
+
+### New
+
+- Hear games that use Razer's own library
+
+### Fixed
+
+- A game that was running before the app shows its lights too
+
 ## 0.14.0 (2026-12-26)
 
 ### New
