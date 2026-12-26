@@ -44,7 +44,7 @@ web_file!(rgb_js, "rgb.js");
 pub(crate) const FONT_TTF: &[u8] = include_bytes!("../../web/onest.ttf");
 
 /// Links the page may open in the browser.
-pub const OPEN_URLS: [&str; 6] = [
+pub const OPEN_URLS: [&str; 7] = [
     "https://vb-audio.com/Cable/",
     "https://shop.vb-audio.com/en/audio-apps/12-vb-cable-ab.html",
     "https://github.com/Swiftlyx/OpenChatMix",
@@ -52,6 +52,7 @@ pub const OPEN_URLS: [&str; 6] = [
     // NVIDIA's redistributables of the Audio Effects SDK (one per RTX generation)
     "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/",
     crate::apo::DOWNLOAD_PAGE,
+    "https://pawnio.eu/",
 ];
 
 static PORT: AtomicU16 = AtomicU16::new(0);
@@ -347,6 +348,9 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                 }
                 Some("modInstallAll") => {
                     std::thread::spawn(crate::apomod::install_all);
+                }
+                Some("takeover") => {
+                    std::thread::spawn(crate::apomod::take_over);
                 }
                 Some("modUpdate") => {
                     std::thread::spawn(crate::apomod::update_all);

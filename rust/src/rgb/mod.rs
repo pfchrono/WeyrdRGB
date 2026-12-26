@@ -154,6 +154,8 @@ pub struct Patch {
     name: String,
     /// "stop" | "start"
     aura: String,
+    /// "install" the driver for memory lights
+    memory: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -165,6 +167,18 @@ struct ZonePatch {
 }
 
 pub fn patch(p: Patch) {
+    if p.memory == "install" && std::mem::replace(&mut shared().memory, "busy") != "busy" {
+        std::thread::spawn(|| {
+            let ok = conflicts::install_memory_driver();
+            let now = match ok {
+                false => "failed",
+                true if conflicts::restart_openrgb() => "",
+                true => "restart",
+            };
+            shared().memory = now;
+            server::notify_subs();
+        });
+    }
     if matches!(p.aura.as_str(), "stop" | "start") {
         let run = p.aura == "start";
         std::thread::spawn(move || {
@@ -240,10 +254,13 @@ struct Shared {
     connected: bool,
     err: String,
     aura: &'static str,
+    /// the driver for memory lights: "" fine, "missing", "busy" installing, "failed", "restart" —
+    /// installed, the user has to restart OpenRGB
+    memory: &'static str,
     devs: Vec<(String, Device)>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", devs: Vec::new() });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", devs: Vec::new() });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -267,6 +284,7 @@ pub struct StateJson {
     connected: bool,
     err: String,
     aura: &'static str,
+    memory: &'static str,
     profiles: Vec<String>,
     devs: Vec<DevJson>,
 }
@@ -303,14 +321,30 @@ pub fn state(c: &RgbCfg) -> StateJson {
         connected: s.connected,
         err: s.err.clone(),
         aura: s.aura,
+        memory: s.memory,
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
 
+/// What is known about the memory driver after a look at it.
+fn memory_now(was: &'static str, installed: bool) -> &'static str {
+    match (was, installed) {
+        ("busy" | "restart", _) | ("failed", false) => was,
+        (_, true) => "",
+        (_, false) => "missing",
+    }
+}
+
 fn refresh_aura() {
-    let now = conflicts::aura();
-    let changed = std::mem::replace(&mut shared().aura, now) != now;
+    let (now, driver) = (conflicts::aura(), conflicts::memory_driver());
+    let changed = {
+        let mut s = shared();
+        let memory = memory_now(s.memory, driver);
+        let changed = (s.aura, s.memory) != (now, memory);
+        (s.aura, s.memory) = (now, memory);
+        changed
+    };
     if changed {
         server::notify_subs();
     }
@@ -428,6 +462,9 @@ fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
     let changed = {
         let mut s = shared();
         let changed = s.connected != connected || s.err != err || s.devs != devs;
+        if !connected && s.memory == "restart" {
+            s.memory = ""; // OpenRGB went away: it is being restarted
+        }
         (s.connected, s.err, s.devs) = (connected, err.to_string(), devs);
         changed
     };
@@ -656,6 +693,16 @@ mod tests {
         sanitize(&mut c);
         let ok = Look { speed: 1, ..Default::default() };
         assert_eq!((&c.all, &c.dev["a"], &c.profiles[0].all, c.brightness), (&ok, &ok, &ok, 100));
+    }
+
+    #[test]
+    fn the_memory_driver_state() {
+        assert_eq!(memory_now("", false), "missing");
+        assert_eq!(memory_now("missing", true), "");
+        assert_eq!(memory_now("failed", false), "failed");
+        assert_eq!(memory_now("failed", true), "");
+        // these end by themselves
+        assert_eq!((memory_now("busy", true), memory_now("restart", true)), ("busy", "restart"));
     }
 
     #[test]

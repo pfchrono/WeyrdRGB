@@ -49,6 +49,9 @@
   </div>
   <div class="card">
     <div class="row"><div class="grow"><div>Audio features</div><div class="sub" id="audioSub"></div></div><button class="sw" id="swAudio" role="switch" aria-label="Audio features"><i></i></button></div>
+    <div class="note warn hide" id="arcBox"><div id="arcText"></div><div class="chips" style="margin-top:8px"><button class="chip acc" id="arcBtn">Replace Arcmix's module</button></div></div>
+    <div class="row hide" id="memRow"><div class="grow"><div>Lights on memory sticks</div><div class="sub" id="memSub"></div></div><button class="chip" id="memBtn" aria-expanded="false" aria-controls="memBox">Set up</button></div>
+    <div class="note hide" id="memBox"><b>PawnIO</b> by namazso. Free software: GPL-2.0 or later.<div class="sub" style="margin-top:4px;line-height:1.5">A signed Windows driver, separate from WeyrdRGB. OpenRGB uses it to reach memory lights, such as Corsair Vengeance RGB. It lets programs with administrator rights access hardware directly. The official version is downloaded with Windows Package Manager. Windows asks for permission, and you can uninstall it in Windows Settings.</div><div class="chips" style="margin-top:8px"><button class="chip acc" id="memInstall">Install PawnIO</button><button class="chip" id="memSite">Its website</button></div></div>
     <div class="row hide" id="rgbAuraOff"><div class="grow"><div>ASUS Aura is stopped</div><div class="sub">It comes back when Windows restarts</div></div><button class="chip" id="rgbAuraBack">Start it</button></div>
   </div>
 </section>

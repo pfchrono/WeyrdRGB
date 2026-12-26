@@ -1050,7 +1050,7 @@
     var mrow = function (title, sub, btn) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + title + '</div><div class="sub">' + sub + '</div></div>' + btn + '</div>'; };
     if (md.busy) {
       // installing or removing: the audio services restart and the device is gone for a few seconds
-      h = '<div style="margin-bottom:8px">' + mrow(tx('Модуль WeyrdRGB'), tx(md.busy === 'install' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return esc(md.busyName || dn); }), '<button class="chip sm" disabled aria-label="' + tx('Зачекайте') + '"><span class="spin"></span></button>') + '</div>';
+      h = '<div style="margin-bottom:8px">' + mrow(tx('Модуль WeyrdRGB'), tx(md.busy !== 'remove' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return esc(md.busyName || dn); }), '<button class="chip sm" disabled aria-label="' + tx('Зачекайте') + '"><span class="spin"></span></button>') + '</div>';
     } else if (!a.dev && (md.inst || md.free)) {
       // the WeyrdRGB module: on any device without Equalizer APO
       h = md.inst
@@ -2286,7 +2286,7 @@
     } else if (obStep === 2) { // EQ Windows everywhere: the WeyrdRGB module on every output device by itself (apoAuto)
       var md = S.apoMod || {}, auto = S.cfg.apoAuto !== false;
       obModSig = obModKey(S);
-      var st = md.busy ? tx(md.busy === 'install' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return md.busyName || ''; })
+      var st = md.busy ? tx(md.busy !== 'remove' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return md.busyName || ''; })
         : md.allDevs && md.onDevs >= md.allDevs ? tx('працює на всіх пристроях виводу')
         : md.onDevs ? tx('працює на %s з %s пристроїв виводу').replace('%s', md.onDevs).replace('%s', md.allDevs) : '';
       b.innerHTML = '<h1>' + tx('Еквалайзер для всього звуку') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Крива «EQ Windows» діє на все, що грає, на будь-якому пристрої — без кабелів і без затримки. Для цього WeyrdRGB сам додає свій модуль у звук Windows на всі пристрої виводу, а згодом і на нові. Windows просить дозволу адміністратора — один раз на всі пристрої, що є зараз; звук на мить зникне.') + '</div>' +

@@ -97,6 +97,32 @@ window.RgbTab = function (h) {
     api('/api/cfg', { audio: want }).then(function () { return api('/api/restart', {}); }).then(failed, function () { failed(); });
   };
 
+  // the driver for memory lights: offered while it is missing and no memory was found without it
+  var memOpen = false;
+  $('memBtn').onclick = function () { memOpen = !memOpen; drawMemory(); };
+  $('memInstall').onclick = function () { memOpen = false; send({ memory: 'install' }); };
+  $('memSite').onclick = function () { api('/api/open', { url: 'https://pawnio.eu/' }); };
+  function drawMemory() {
+    var m = R.memory, ask = m === 'missing' || m === 'failed';
+    var found = R.devs.some(function (d) { return d.kind === 1; });
+    hide('memRow', !m || m === 'missing' && found);
+    if (!ask || found) memOpen = false;
+    hide('memBtn', !ask); hide('memBox', !memOpen);
+    $('memBtn').setAttribute('aria-expanded', String(memOpen));
+    $('memSub').textContent = { missing: 'RGB memory needs a small driver', busy: 'Installing. Windows may ask for permission…', restart: 'Driver installed. Restart OpenRGB to find your memory.',
+      failed: 'The driver was not installed. Try again, or get it from its website.' }[m] || '';
+  }
+
+  $('arcBtn').onclick = function () { this.disabled = true; api('/api/apo', { op: 'takeover' }); };
+  function drawArcmix(s) {
+    var m = s.apoMod, n = m.arcmix, busy = m.busy === 'takeover';
+    hide('arcBox', !(n || busy));
+    $('arcText').textContent = busy ? 'Replacing the module. Sound stops for a few seconds…' :
+      "Arcmix's sound module is still on " + n + (n === 1 ? ' output' : ' outputs') + ', so its equalizer adds to yours. ' +
+      (s.arcmix ? 'Quit Arcmix first.' : !s.audioOn ? 'Turn on audio features to replace it.' : 'Replacing it stops sound for a few seconds. The old settings are backed up.');
+    $('arcBtn').disabled = busy || !!m.busy || s.arcmix || !s.audioOn;
+  }
+
   // a small picture of a look
   function paint(l) {
     if (!R.on) return 'background:var(--tr)';
@@ -181,11 +207,12 @@ window.RgbTab = function (h) {
     speed.set(l.speed, force);
     sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100) + ')';
     if (document.activeElement !== $('rgbHex')) $('rgbHex').value = c.toUpperCase();
-    drawDevs(); drawProfiles();
+    drawDevs(); drawProfiles(); drawMemory();
   }
 
   return function (s) {
     last = s.rgb;
+    drawArcmix(s);
     if (!restarting) {
       on('swAudio', s.audioOn);
       $('swAudio').disabled = s.arcmix && !s.audioOn;

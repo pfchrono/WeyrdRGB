@@ -51,6 +51,50 @@ const UNPROTECTED: &str = "DisableProtectedAudioDG";
 const OUR_KEY: &str = r"SOFTWARE\WeyrdRGB";
 const UNPROTECTED_WAS: &str = "ProtectedAudioDGWas";
 
+/// devices a takeover was not finished on, split by ','
+const PENDING: &str = "TakeoverPending";
+
+/// Whose module: its class and the key with its notes (`note_name`).
+struct Owner {
+    clsid: &'static str,
+    notes: &'static str,
+}
+
+const WEYRD: Owner = Owner { clsid: CLSID, notes: OUR_KEY };
+/// The module of Arcmix, which this one comes from: it keeps the same notes, so it can be taken off the
+/// same way (`takeover`).
+const ARCMIX: Owner = Owner { clsid: "{A7C3E2F1-5B4D-4E8A-9C21-3F6D8B0A1E57}", notes: r"SOFTWARE\Arcmix" };
+
+/// The values of a registry key (a map in the tests).
+trait Vals {
+    fn get(&self, name: &str) -> Option<String>;
+    fn list(&self, name: &str) -> Vec<String>;
+    fn set(&self, name: &str, v: &str) -> bool;
+    fn set_list(&self, name: &str, v: &[&str]) -> bool;
+    fn del(&self, name: &str);
+}
+
+impl Vals for util::RegKey {
+    fn get(&self, name: &str) -> Option<String> {
+        self.string(name)
+    }
+    /// REG_MULTI_SZ
+    fn list(&self, name: &str) -> Vec<String> {
+        let Some(b) = self.binary(name, 4096) else { return Vec::new() };
+        let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        String::from_utf16_lossy(&w).split('\0').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()
+    }
+    fn set(&self, name: &str, v: &str) -> bool {
+        self.set_string(name, v)
+    }
+    fn set_list(&self, name: &str, v: &[&str]) -> bool {
+        self.set_multi_string(name, v)
+    }
+    fn del(&self, name: &str) {
+        self.delete(name)
+    }
+}
+
 fn guid_of(id: &str) -> Option<&str> {
     id.rsplit_once('.').map(|(_, g)| g).filter(|g| g.starts_with('{'))
 }
@@ -59,21 +103,42 @@ fn fx_key(guid: &str) -> String {
     format!(r"{MMDEV}{guid}\FxProperties")
 }
 
-/// The single slots holding the module on this device.
-fn our_slots(k: &util::RegKey) -> Vec<&'static str> {
-    OURS.into_iter().filter(|s| k.string(&format!("{FX}{s}")).is_some_and(|v| v.trim().eq_ignore_ascii_case(CLSID))).collect()
+/// The module of `who` sits on this device: in a slot or in a composite list.
+fn has_module_of(k: &impl Vals, who: &Owner) -> bool {
+    let it = |c: &String| c.trim().eq_ignore_ascii_case(who.clsid);
+    OURS.iter().any(|s| k.get(&format!("{FX}{s}")).as_ref().is_some_and(it)) || LISTS.iter().any(|l| k.list(&format!("{FX}{l}")).iter().any(it))
 }
 
-/// A composite list (REG_MULTI_SZ) of CLSIDs.
-fn read_list(k: &util::RegKey, slot: &str) -> Vec<String> {
-    let Some(b) = k.binary(&format!("{FX}{slot}"), 4096) else { return Vec::new() };
-    let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    String::from_utf16_lossy(&w).split('\0').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()
-}
-
-/// The module sits on this device: in a slot or in a composite list.
 fn has_module(k: &util::RegKey) -> bool {
-    !our_slots(k).is_empty() || LISTS.iter().any(|l| read_list(k, l).iter().any(|c| c.eq_ignore_ascii_case(CLSID)))
+    has_module_of(k, &WEYRD)
+}
+
+/// Every output device Windows knows, unplugged ones too.
+fn all_guids() -> Vec<String> {
+    util::reg_open_hklm64(MMDEV.trim_end_matches('\\')).map(|k| k.subkeys()).unwrap_or_default()
+}
+
+/// The devices Arcmix's module is on, by itself or running inside ours, and those a takeover was not
+/// finished on. Not the ones with Equalizer APO: it may run the modules inside itself, so their notes stay.
+fn arcmix_guids() -> Vec<String> {
+    let notes = util::reg_open_hklm64(OUR_KEY);
+    let pending = notes.as_ref().and_then(|o| o.string(PENDING)).unwrap_or_default();
+    let mut all = all_guids();
+    all.retain(|g| {
+        let Some(k) = util::reg_open_hklm64(&fx_key(g)) else { return false };
+        (pending.split(',').any(|p| p.eq_ignore_ascii_case(g)) || has_arcmix(&k, notes.as_ref(), g)) && !apo::active_on(&format!("x.{g}"))
+    });
+    all
+}
+
+/// A note alone does not count: a driver update may have taken our module away with what it wrapped.
+fn has_arcmix<V: Vals>(k: &V, notes: Option<&V>, guid: &str) -> bool {
+    has_module_of(k, &ARCMIX) || has_module_of(k, &WEYRD) && notes.is_some_and(|o| wraps(o, guid, &ARCMIX))
+}
+
+/// Our module runs the one of `who` inside itself on this device.
+fn wraps(notes: &impl Vals, guid: &str, who: &Owner) -> bool {
+    notes.get(&note_name("Wrapped", guid)).as_deref().and_then(|v| v.split_once('|')).is_some_and(|(_, c)| c.eq_ignore_ascii_case(who.clsid))
 }
 
 /// How the module joins a device's effects.
@@ -227,6 +292,8 @@ pub struct ModStatus {
     pub all_devs: u32,
     #[serde(rename = "onDevs")]
     pub on_devs: u32,
+    /// output devices with Arcmix's module still on them (`take_over`)
+    pub arcmix: u32,
     /// the module registered in Windows is an older build than this app's: it lacks what came since
     /// (volume levelling) until it goes on again
     pub old: bool,
@@ -263,6 +330,7 @@ struct RegState {
     sysfx: bool,
     all_devs: u32,
     on_devs: u32,
+    arcmix: u32,
 }
 
 pub fn status(out_id: &str, out_name: &str) -> ModStatus {
@@ -281,13 +349,13 @@ pub fn status(out_id: &str, out_name: &str) -> ModStatus {
                 all_devs += 1;
             }
         }
-        *c = Some(RegState { key, at: Instant::now(), inst: installed_on(out_id), free: free_on(out_id), sysfx: apo::sysfx_off(out_id), all_devs, on_devs });
+        *c = Some(RegState { key, at: Instant::now(), inst: installed_on(out_id), free: free_on(out_id), sysfx: apo::sysfx_off(out_id), all_devs, on_devs, arcmix: arcmix_guids().len() as u32 });
     }
     let Some(r) = c.as_ref() else { return ModStatus::default() };
-    let (inst, free, sysfx, all_devs, on_devs) = (r.inst, r.free, r.sysfx, r.all_devs, r.on_devs);
+    let (inst, free, sysfx, all_devs, on_devs, arcmix) = (r.inst, r.free, r.sysfx, r.all_devs, r.on_devs, r.arcmix);
     drop(c);
     let old = on_devs > 0 && module_old();
-    ModStatus { inst, live: live_on(out_id), free, sysfx, hs: apo::is_hw_headset(out_name), busy, busy_name, all_devs, on_devs, old }
+    ModStatus { inst, live: live_on(out_id), free, sysfx, hs: apo::is_hw_headset(out_name), busy, busy_name, all_devs, on_devs, arcmix, old }
 }
 
 /// The module applies the "everything" curve on this device.
@@ -403,7 +471,7 @@ fn allow_unsigned() -> bool {
 fn restore_protection() {
     let Some(o) = util::reg_create_hklm64(OUR_KEY) else { return };
     let Some(was) = o.dword(UNPROTECTED_WAS) else { return };
-    let guids = util::reg_open_hklm64(MMDEV.trim_end_matches('\\')).map(|k| k.subkeys()).unwrap_or_default();
+    let guids = all_guids();
     let used = guids.iter().any(|g| util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| has_module(&k)) || apo::active_on(&format!("x.{g}")));
     if used {
         return;
@@ -474,7 +542,7 @@ fn add_chain_values(k: &util::RegKey, slots: &[&str], bare: bool) -> Vec<&'stati
 fn write_wrap_file() {
     let Some(dir) = data_dir() else { return };
     let o = util::reg_open_hklm64(OUR_KEY);
-    let guids = util::reg_open_hklm64(MMDEV.trim_end_matches('\\')).map(|k| k.subkeys()).unwrap_or_default();
+    let guids = all_guids();
     let mut text = String::new();
     for g in guids {
         if let Some((_, clsid)) = o.as_ref().and_then(|o| o.string(&note_name("Wrapped", &g))).as_deref().and_then(|v| v.split_once('|')) {
@@ -486,50 +554,147 @@ fn write_wrap_file() {
 
 /// Takes the module off a device and puts back what it changed (no restart).
 fn take_off(guid: &str) {
-    // only an existing device key: nothing is created for an unknown GUID
-    if util::reg_open_hklm64(&fx_key(guid)).is_none() {
-        return;
+    if let Some(k) = fx_for_writing(guid) {
+        undo(&k, existing(OUR_KEY).as_ref(), guid, &WEYRD);
     }
-    let Some(k) = util::reg_create_hklm64(&fx_key(guid)) else { return };
-    let o = util::reg_create_hklm64(OUR_KEY);
-    let note = |what: &str| o.as_ref().and_then(|o| o.string(&note_name(what, guid)));
+}
+
+/// Only an existing key: nothing is created for an unknown GUID or another app.
+fn existing(path: &str) -> Option<util::RegKey> {
+    util::reg_open_hklm64(path).and_then(|_| util::reg_create_hklm64(path))
+}
+
+fn fx_for_writing(guid: &str) -> Option<util::RegKey> {
+    existing(&fx_key(guid))
+}
+
+/// Both modules off one device, the one on top first: it knows the other as what it wrapped, and only the
+/// one below knows the device's own effect.
+fn undo_both<V: Vals>(k: &V, ours: Option<&V>, arc: Option<&V>, guid: &str) {
+    if has_module_of(k, &ARCMIX) && arc.is_some_and(|a| wraps(a, guid, &WEYRD)) {
+        undo(k, arc, guid, &ARCMIX);
+        undo(k, ours, guid, &WEYRD);
+    } else {
+        undo(k, ours, guid, &WEYRD);
+        undo(k, arc, guid, &ARCMIX);
+    }
+}
+
+/// The slots of a device without the module of `who`, as its notes say they were.
+fn undo<V: Vals>(k: &V, notes: Option<&V>, guid: &str, who: &Owner) {
+    let it = |c: &str| c.trim().eq_ignore_ascii_case(who.clsid);
+    let note = |what: &str| notes.and_then(|o| o.get(&note_name(what, guid)));
     let forget = |what: &str| {
-        if let Some(o) = &o {
-            o.delete(&note_name(what, guid));
+        if let Some(o) = notes {
+            o.del(&note_name(what, guid));
         }
     };
     // the wrapped effect goes back into its slot
     if let Some((slot, clsid)) = note("Wrapped").as_deref().and_then(|v| v.split_once('|')) {
         let name = format!("{FX}{slot}");
-        if k.string(&name).is_some_and(|v| v.trim().eq_ignore_ascii_case(CLSID)) {
-            k.set_string(&name, clsid);
+        if k.get(&name).is_some_and(|v| it(&v)) {
+            k.set(&name, clsid);
         }
     }
     forget("Wrapped");
     for s in OURS {
         let name = format!("{FX}{s}");
-        if k.string(&name).is_some_and(|v| v.trim().eq_ignore_ascii_case(CLSID)) {
-            k.delete(&name);
+        if k.get(&name).is_some_and(|v| it(&v)) {
+            k.del(&name);
         }
     }
     for l in LISTS {
-        let list = read_list(&k, l);
-        if list.iter().any(|c| c.eq_ignore_ascii_case(CLSID)) {
-            let rest: Vec<&str> = list.iter().map(String::as_str).filter(|c| !c.eq_ignore_ascii_case(CLSID)).collect();
+        let name = format!("{FX}{l}");
+        let list = k.list(&name);
+        if list.iter().any(|c| it(c)) {
+            let rest: Vec<&str> = list.iter().map(String::as_str).filter(|c| !it(c)).collect();
             if rest.is_empty() {
-                k.delete(&format!("{FX}{l}"));
+                k.del(&name);
             } else {
-                k.set_multi_string(&format!("{FX}{l}"), &rest);
+                k.set_list(&name, &rest);
             }
         }
     }
     forget("Appended");
     if let Some(list) = note("Added") {
         for name in list.split('|').filter(|x| !x.is_empty()) {
-            k.delete(name);
+            k.del(name);
         }
     }
     forget("Added");
+}
+
+/// The keys `takeover` changes, exported as .reg files into a new folder under
+/// %ProgramFiles%\WeyrdRGB\backup (only administrators write there). For mending by hand: importing one
+/// brings the old values back but does not delete the new ones, and the audio services have to restart.
+fn backup(guids: &[String]) -> bool {
+    let Some(pf) = std::env::var_os("ProgramFiles") else { return false };
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let dir = PathBuf::from(pf).join("WeyrdRGB").join("backup").join(t.to_string());
+    if std::fs::create_dir_all(&dir).is_err() {
+        return false;
+    }
+    let mut keys: Vec<(String, String)> = guids.iter().flat_map(|g| [(fx_key(g), format!("{g}.reg")), (format!(r"{MMDEV}{g}\Properties"), format!("{g}-properties.reg"))]).collect();
+    keys.extend([WEYRD, ARCMIX].iter().filter(|w| util::reg_open_hklm64(w.notes).is_some()).map(|w| (w.notes.to_string(), format!("{}.reg", w.notes.replace('\\', "-")))));
+    keys.iter().all(|(key, file)| {
+        let mut c = std::process::Command::new("reg");
+        c.args(["export", &format!(r"HKLM\{key}")]).arg(dir.join(file)).args(["/y", "/reg:64"]);
+        c.creation_flags_no_window().status().is_ok_and(|s| s.success())
+    })
+}
+
+/// (the elevated copy) Ours instead of Arcmix's module, wherever Arcmix's is: both come off, which leaves the device's own effects, and ours goes on again. Arcmix's files and its
+/// class stay: nothing uses them any more. Exit codes as `elevated`; 7 — no backup, nothing changed.
+fn takeover() -> i32 {
+    let guids = arcmix_guids();
+    if guids.is_empty() {
+        return 0;
+    }
+    if !backup(&guids) {
+        return 7;
+    }
+    let Ok(path) = dll_path() else { return 3 };
+    if register(&path).is_err() {
+        return 4;
+    }
+    open_data_dir();
+    if !allow_unsigned() {
+        return 6;
+    }
+    // Arcmix noted how the protection was before it: that is ours to restore now
+    if let (Some(o), Some(a)) = (util::reg_create_hklm64(OUR_KEY), existing(ARCMIX.notes))
+        && let Some(was) = a.dword(UNPROTECTED_WAS)
+        && (o.dword(UNPROTECTED_WAS).is_some() || o.set_dword(UNPROTECTED_WAS, was))
+    {
+        a.delete(UNPROTECTED_WAS);
+    }
+    // a run cut short is finished by the next one
+    let Some(notes) = util::reg_create_hklm64(OUR_KEY).filter(|o| o.set_string(PENDING, &guids.join(","))) else { return 5 };
+    let mut code = 0;
+    let mut done = Vec::new();
+    let mut left = Vec::new();
+    for g in &guids {
+        if let Some(k) = fx_for_writing(g) {
+            undo_both(&k, Some(&notes), existing(ARCMIX.notes).as_ref(), g);
+        }
+        match install_on(g) {
+            Ok(place) => done.push((g.as_str(), place)),
+            Err(c) => {
+                left.push(g.as_str());
+                code = c;
+            }
+        }
+    }
+    if left.is_empty() {
+        notes.delete(PENDING);
+    } else {
+        notes.set_string(PENDING, &left.join(","));
+    }
+    write_wrap_file();
+    restart_audio();
+    clean_old_dlls();
+    write_diag(&done);
+    if code == 0 && !arcmix_guids().is_empty() { 5 } else { code }
 }
 
 /// (after installing) What the engine did: whether audiodg has the module loaded and the effect values of
@@ -642,6 +807,9 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
         open_data_dir();
         return 0;
     }
+    if op == "takeover" {
+        return takeover();
+    }
     let gs: Vec<&str> = guids.split(',').collect();
     if !gs.iter().all(|g| valid_guid(g)) {
         return 2;
@@ -734,7 +902,7 @@ fn install_on(guid: &str) -> Result<String, i32> {
             k.set_string(&format!("{FX}{slot}"), CLSID)
         }
         Place::Append(slot) => {
-            let mut list = read_list(&k, slot);
+            let mut list = k.list(&format!("{FX}{slot}"));
             list.push(CLSID.to_string());
             note("Appended", slot);
             k.set_multi_string(&format!("{FX}{slot}"), &list.iter().map(String::as_str).collect::<Vec<_>>())
@@ -820,18 +988,36 @@ fn run_on(op: &'static str, devs: Vec<(String, String)>) {
     if gs.is_empty() {
         return;
     }
-    let Ok(exe) = std::env::current_exe() else { return };
+    let names: Vec<&str> = devs.iter().map(|(_, n)| n.as_str()).filter(|n| !n.is_empty()).collect();
+    elevate(op, &gs.join(","), names.join(", "));
+}
+
+/// (background thread, from the window) Arcmix's module comes off every device, ours takes its place.
+pub fn take_over() {
+    if crate::autostart::arcmix_running() {
+        return; // it would write to its module meanwhile; the window says to quit it
+    }
+    match elevate("takeover", "-", "all outputs".into()) {
+        Some(Some(0)) | None => {}
+        Some(None) => logf!("apomod: takeover cancelled"),
+        Some(Some(7)) => crate::tray::balloon("Nothing was changed", "The backup of the audio settings could not be written.", true),
+        Some(Some(c)) => crate::tray::balloon("Arcmix's module is not fully replaced", &format!("Some devices could not be changed (code {c}). Try again, or see the log."), true),
+    }
+}
+
+/// Runs the elevated copy, one at a time: a second click while it runs does nothing (None).
+fn elevate(op: &'static str, arg: &str, names: String) -> Option<Option<u32>> {
+    let exe = std::env::current_exe().ok()?;
     {
-        let Ok(mut b) = BUSY.lock() else { return };
+        let mut b = BUSY.lock().ok()?;
         if b.is_some() {
-            return; // one at a time: a second click while it runs does nothing
+            return None;
         }
-        let names: Vec<&str> = devs.iter().map(|(_, n)| n.as_str()).filter(|n| !n.is_empty()).collect();
-        *b = Some((op, names.join(", ")));
+        *b = Some((op, names));
     }
     crate::server::notify_subs();
-    let r = apo::run_elevated(&exe.to_string_lossy(), &format!("--apomod {op} {}", gs.join(",")));
-    logf!("apomod: {op} on {}: {r:?}", gs.join(","));
+    let r = apo::run_elevated(&exe.to_string_lossy(), &format!("--apomod {op} {arg}"));
+    logf!("apomod: {op} on {arg}: {r:?}");
     std::thread::sleep(std::time::Duration::from_millis(1500));
     MOD_GEN.fetch_add(1, Ordering::AcqRel);
     sync(&crate::config::get());
@@ -839,11 +1025,101 @@ fn run_on(op: &'static str, devs: Vec<(String, String)>) {
         *b = None;
     }
     crate::server::notify_subs();
+    Some(r)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::RefCell, collections::BTreeMap};
+
     use super::*;
+
+    /// A registry key: a single value is a list of one.
+    #[derive(Default, Clone, PartialEq, Debug)]
+    struct Key(RefCell<BTreeMap<String, Vec<String>>>);
+
+    impl Vals for Key {
+        fn get(&self, name: &str) -> Option<String> {
+            self.0.borrow().get(name).and_then(|v| v.first().cloned())
+        }
+        fn list(&self, name: &str) -> Vec<String> {
+            self.0.borrow().get(name).cloned().unwrap_or_default()
+        }
+        fn set(&self, name: &str, v: &str) -> bool {
+            self.set_list(name, &[v])
+        }
+        fn set_list(&self, name: &str, v: &[&str]) -> bool {
+            self.0.borrow_mut().insert(name.into(), v.iter().map(|x| x.to_string()).collect());
+            true
+        }
+        fn del(&self, name: &str) {
+            self.0.borrow_mut().remove(name);
+        }
+    }
+
+    fn key(vals: &[(&str, &[&str])]) -> Key {
+        let k = Key::default();
+        for (n, v) in vals {
+            k.set_list(&if n.starts_with(',') { format!("{FX}{n}") } else { n.to_string() }, v);
+        }
+        k
+    }
+
+    const WIN: &str = "{13AB3EBD-137E-4903-9D89-60BE8277FD17}";
+
+    /// Both modules come off; the device's own values and no notes are left.
+    fn both_off(dev: &Key, ours: &Key, arc: &Key) {
+        undo_both(dev, Some(ours), Some(arc), "{g}");
+        assert!(!has_module_of(dev, &WEYRD) && !has_module_of(dev, &ARCMIX));
+        assert_eq!((ours, arc), (&Key::default(), &Key::default()));
+    }
+
+    #[test]
+    fn arcmix_inside_ours_gives_back_the_windows_effect() {
+        let dev = key(&[(",5", &["{S}"]), (",6", &[CLSID])]);
+        let ours = key(&[("Wrapped {g}", &[&format!(",6|{}", ARCMIX.clsid)])]);
+        assert!(wraps(&ours, "{g}", &ARCMIX) && !wraps(&ours, "{other}", &ARCMIX));
+        both_off(&dev, &ours, &key(&[("Wrapped {g}", &[&format!(",6|{WIN}")])]));
+        assert_eq!(dev, key(&[(",5", &["{S}"]), (",6", &[WIN])]));
+    }
+
+    #[test]
+    fn ours_inside_arcmix_gives_back_the_windows_effect() {
+        let dev = key(&[(",6", &[ARCMIX.clsid])]);
+        both_off(&dev, &key(&[("Wrapped {g}", &[&format!(",6|{WIN}")])]), &key(&[("Wrapped {g}", &[&format!(",6|{CLSID}")])]));
+        assert_eq!(dev, key(&[(",6", &[WIN])]));
+    }
+
+    #[test]
+    fn a_stale_note_is_not_arcmix() {
+        let note = key(&[("Wrapped {g}", &[&format!(",6|{}", ARCMIX.clsid)])]);
+        assert!(!has_arcmix(&key(&[(",6", &[WIN])]), Some(&note), "{g}"));
+        assert!(has_arcmix(&key(&[(",6", &[CLSID])]), Some(&note), "{g}"));
+        assert!(has_arcmix(&key(&[(",6", &[ARCMIX.clsid])]), None, "{g}"));
+    }
+
+    #[test]
+    fn a_shared_list_keeps_the_drivers_effect() {
+        let dev = key(&[(",14", &["{D}", ARCMIX.clsid, CLSID])]);
+        both_off(&dev, &key(&[("Appended {g}", &[",14"])]), &key(&[("Appended {g}", &[",14"])]));
+        assert_eq!(dev, key(&[(",14", &["{D}"])]));
+    }
+
+    #[test]
+    fn a_device_without_effects_is_bare_again() {
+        // Arcmix took both slots and added two values, ours then wrapped one of the slots
+        let dev = key(&[(",2", &[ARCMIX.clsid]), (",6", &[CLSID]), (FX_ASSOC, &[KSNODETYPE_ANY]), (MFX_MODES, &[MODE_DEFAULT])]);
+        both_off(&dev, &key(&[("Wrapped {g}", &[&format!(",6|{}", ARCMIX.clsid)])]), &key(&[("Added {g}", &[&format!("{FX_ASSOC}|{MFX_MODES}")])]));
+        assert_eq!(dev, Key::default());
+    }
+
+    #[test]
+    fn arcmix_alone_on_an_unplugged_device() {
+        let dev = key(&[(",6", &[ARCMIX.clsid])]);
+        assert!(has_module_of(&dev, &ARCMIX));
+        both_off(&dev, &Key::default(), &key(&[("Wrapped {g}", &[&format!(",6|{WIN}")])]));
+        assert_eq!(dev, key(&[(",6", &[WIN])]));
+    }
 
     fn place(slots: &[(&str, &str)]) -> Place {
         plan_by(|s| slots.iter().find(|(k, _)| *k == s).map(|(_, v)| v.to_string()))
