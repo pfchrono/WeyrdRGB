@@ -1,13 +1,14 @@
 //! The light service. Memory and drive lights answer to administrators only, and the app runs without such
 //! rights: this small Windows service (LocalSystem, a copy of the exe in Program Files started with --lights)
-//! has them. All it takes from the app is "list the lights", "show these colours on light N" and "what do the
-//! motherboard's sensors say"; which chip or drive gets which command is decided here.
+//! has them. All it takes from the app is "list the lights", "show these colours on light N", "what do the
+//! motherboard's sensors say" and "keep the memory for games' lights" (room.rs); which chip or drive gets which command is decided here.
 
 pub mod board;
 mod cpu;
 mod drives;
 mod memory;
 mod pawnio;
+pub mod room;
 pub mod setup;
 mod smbus;
 mod watch;
@@ -50,7 +51,7 @@ pub const NAME: &str = "WeyrdRGBLights";
 pub const ARG: &str = "--lights";
 pub const PIPE: &str = r"\\.\pipe\WeyrdRGBLights";
 /// Raise it with any change in this folder: the app then offers to replace the installed service.
-pub const REV: u32 = 3;
+pub const REV: u32 = 4;
 
 // ---------- between the app and the service ----------
 
@@ -83,6 +84,7 @@ const MAX: usize = 64 * 1024;
 const LIST: u8 = b'L';
 const PAINT: u8 = b'P';
 const SENSE: u8 = b'S';
+const GAMES: u8 = b'G';
 
 pub fn send(w: &mut impl Write, body: &[u8]) -> io::Result<()> {
     let mut m = (body.len() as u32).to_le_bytes().to_vec();
@@ -108,6 +110,11 @@ pub fn list_request() -> Vec<u8> {
 
 pub fn sensors_request() -> Vec<u8> {
     vec![SENSE]
+}
+
+/// The answer is what went wrong, empty when nothing did. To be asked again before SILENCE is over.
+pub fn games_request(on: bool) -> Vec<u8> {
+    vec![GAMES, on.into()]
 }
 
 pub fn paint_request(id: u32, colors: &[Rgb]) -> Vec<u8> {
@@ -311,6 +318,7 @@ fn answer(m: &[u8]) -> Result<Option<Vec<u8>>, ()> {
             serde_json::to_vec(&h).map(Some).map_err(|_| ())
         }
         [SENSE] => serde_json::to_vec(&watch::latest()).map(Some).map_err(|_| ()),
+        [GAMES, on @ (0 | 1)] => serde_json::to_vec(&room::want(*on == 1)).map(Some).map_err(|_| ()),
         [PAINT, a, b, c, d, rest @ ..] if rest.len() % 3 == 0 => {
             // a light that is gone meanwhile, or another number of LEDs: nothing to show
             if let Some(x) = lock().slots.get_mut(&u32::from_le_bytes([*a, *b, *c, *d]))
@@ -334,12 +342,31 @@ pub const SILENCE: Duration = Duration::from_secs(10);
 /// Connections at a time.
 const PIPES: usize = 4;
 
+/// Who may do what with a thing made with it.
+pub struct Access(SECURITY_ATTRIBUTES);
+
+impl Access {
+    pub fn new(sddl: &str) -> windows::core::Result<Access> {
+        let mut sd = PSECURITY_DESCRIPTOR::default();
+        unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(sddl), SDDL_REVISION_1, &mut sd, None)? };
+        Ok(Access(SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0, bInheritHandle: false.into() }))
+    }
+
+    pub fn get(&self) -> *const SECURITY_ATTRIBUTES {
+        &self.0
+    }
+}
+
+impl Drop for Access {
+    fn drop(&mut self) {
+        unsafe { LocalFree(Some(HLOCAL(self.0.lpSecurityDescriptor))) };
+    }
+}
+
 /// One end of the pipe. `first` — nobody else may have made the name before.
 fn make_pipe(name: &str, first: bool) -> windows::core::Result<File> {
+    let who = Access::new(WHO)?;
     unsafe {
-        let mut sd = PSECURITY_DESCRIPTOR::default();
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(WHO), SDDL_REVISION_1, &mut sd, None)?;
-        let sa = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0, bInheritHandle: false.into() };
         let h = CreateNamedPipeW(
             &HSTRING::from(name),
             if first { PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_DUPLEX },
@@ -348,11 +375,9 @@ fn make_pipe(name: &str, first: bool) -> windows::core::Result<File> {
             MAX as u32,
             MAX as u32,
             0,
-            Some(&sa),
+            Some(who.get()),
         );
-        let e = windows::core::Error::from_thread();
-        LocalFree(Some(HLOCAL(sd.0)));
-        if h.is_invalid() { Err(e) } else { Ok(File::from_raw_handle(h.0)) }
+        if h.is_invalid() { Err(windows::core::Error::from_thread()) } else { Ok(File::from_raw_handle(h.0)) }
     }
 }
 
@@ -402,6 +427,7 @@ fn serve(name: &str) -> windows::core::Result<()> {
         .collect();
     loop {
         std::thread::sleep(Duration::from_secs(1));
+        room::tidy(SILENCE);
         for (t, heard) in &threads {
             if heard.lock().unwrap_or_else(|p| p.into_inner()).is_some_and(|t| t.elapsed() > SILENCE) {
                 let _ = unsafe { CancelSynchronousIo(HANDLE(t.as_raw_handle())) };
@@ -510,7 +536,7 @@ pub mod tests {
         assert_eq!(b, [8, 0, 0, 0, b'P', 7, 0, 0, 0, 1, 2, 3]);
         assert_eq!(receive(&mut &b[..]).unwrap(), &b[4..]);
         assert!(receive(&mut &[0xff, 0xff, 0xff, 0xff, 1][..]).is_err());
-        assert!(answer(b"").is_err() && answer(b"X").is_err() && answer(&[PAINT, 0, 0]).is_err() && answer(&[PAINT, 0, 0, 0, 0, 1]).is_err());
+        assert!(answer(b"").is_err() && answer(b"X").is_err() && answer(&[PAINT, 0, 0]).is_err() && answer(&[PAINT, 0, 0, 0, 0, 1]).is_err() && answer(&[GAMES, 2]).is_err());
         assert_eq!(answer(&paint_request(u32::MAX, &[[0; 3]])), Ok(None));
     }
 }

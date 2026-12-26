@@ -270,7 +270,12 @@ window.RgbTab = function (h) {
 
   function drawGames() {
     on('swRgbLive', R.games.live);
-    $('rgbLiveSub').textContent = R.games.live && R.chroma_taken ? 'SteelSeries games only: another program holds the Razer Chroma port' : 'Those that send effects to SteelSeries GG or to Razer Chroma over the web interface';
+    $('rgbLiveSub').textContent = !R.games.live ? 'Those that send effects to SteelSeries GG or Razer Chroma'
+      : R.native_missing === 'taken' ? 'Razer’s own Chroma service is running: games that use it keep sending their effects there'
+      : R.chroma_taken ? 'Another program holds the Razer Chroma port: some Chroma games are not heard'
+      : R.native_missing === 'service' ? 'Games such as Warframe also need the light service: see Memory and drive lights below'
+      : R.native_missing === 'library' ? 'Games such as Warframe also need Razer’s file RzChromaSDK64.dll, which is not on this PC'
+      : 'Listening for SteelSeries GG and Razer Chroma games';
     hide('rgbPlaying', !R.playing && !R.live);
     if (R.live) $('rgbPlaying').textContent = '“' + R.live + '” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.';
     else if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';

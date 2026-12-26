@@ -1,11 +1,13 @@
 //! Games that set the lights themselves. Many send their effects to a program on the same PC: to
-//! SteelSeries GG (gamesense.rs) or to Razer's Chroma (chroma.rs). While the user wants it, this
-//! listens in their place. Nothing is put into a game or read from it: it sends or it does not.
+//! SteelSeries GG (gamesense.rs) or to Razer's Chroma, over HTTP (chroma.rs) or with Razer's library
+//! (native.rs, shared.rs). While the user wants it, this listens in their place. Nothing is put into a game or read from it: it sends or it does not.
 //! What comes in ends up as one strip of colours, left to right, that every device shows.
 
 mod chroma;
 mod gamesense;
 mod keys;
+mod native;
+mod shared;
 
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream},
@@ -44,11 +46,12 @@ type Answer = (u16, serde_json::Value);
 struct Desk {
     chroma: chroma::Chroma,
     sense: gamesense::Sense,
+    native: native::Native,
     /// games during which the user chose a look by hand
     overruled: Vec<String>,
 }
 
-static DESK: Mutex<Desk> = Mutex::new(Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, overruled: Vec::new() });
+static DESK: Mutex<Desk> = Mutex::new(Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, overruled: Vec::new() });
 static SERVERS: Mutex<Option<Servers>> = Mutex::new(None);
 
 fn desk() -> MutexGuard<'static, Desk> {
@@ -61,12 +64,13 @@ impl Desk {
     fn there(&mut self, now: Instant) -> Vec<String> {
         let mut all = self.chroma.there(now);
         all.extend(self.sense.there(now));
+        all.extend(self.native.there());
         all.sort_by(|a, b| b.cmp(a));
         all.into_iter().map(|x| x.1).collect()
     }
 
     fn picture(&self, key: &str, now: Instant) -> Option<Live> {
-        self.chroma.picture(key).or_else(|| self.sense.picture(key, now))
+        self.chroma.picture(key).or_else(|| self.native.picture(key, now)).or_else(|| self.sense.picture(key, now))
     }
 
     fn now(&mut self, now: Instant) -> Option<Live> {
@@ -114,6 +118,11 @@ fn strip(g: &Grid, rest: Rgb) -> Screen {
     })
 }
 
+/// The first that is not all dark, or the first: a dark device says less than a lit one.
+fn brightest(all: &[Grid]) -> Option<&Grid> {
+    all.iter().find(|g| g.iter().flatten().any(|c| *c != [0; 3])).or(all.first())
+}
+
 /// A name from outside, for the window and the log.
 fn title(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).take(60).collect::<String>().trim().into()
@@ -130,6 +139,7 @@ struct Servers {
     /// the address in coreProps.json did not answer the last time
     dead: bool,
     check: Instant,
+    native: Option<std::thread::JoinHandle<()>>,
 }
 
 /// (all the time, by the lights' thread) Listens while it is wanted.
@@ -145,6 +155,7 @@ pub fn want(on: bool) {
             let d = &mut *desk();
             d.chroma = chroma::Chroma::NEW;
             d.sense.stop();
+            d.native = native::Native::NEW;
             d.overruled.clear();
         }
         (false, None) => {}
@@ -156,6 +167,11 @@ pub fn chroma_taken() -> bool {
     SERVERS.lock().unwrap_or_else(|p| p.into_inner()).as_ref().is_some_and(|s| !s.chroma)
 }
 
+/// What keeps games with Razer's own library from being heard: "library", "service" or "taken".
+pub fn native_missing() -> &'static str {
+    shared::missing()
+}
+
 const LOOK: Duration = Duration::from_secs(5);
 /// The same one every time if it is free: a running game asks for the address only once.
 const SENSE_PORT: u16 = 47912;
@@ -165,9 +181,11 @@ const SOON: Duration = Duration::from_millis(200);
 
 impl Servers {
     fn open() -> Servers {
-        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: false, sense: None, dead: false, check: Instant::now() };
+        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: false, sense: None, dead: false, check: Instant::now(), native: None };
         s.sense = s.listen(ours(SENSE_PORT), sense_http).or_else(|| s.listen(ours(0), sense_http)).map(|a| a.port());
         s.look_after();
+        let stop = s.stop.clone();
+        s.native = std::thread::Builder::new().name("rgb-chroma".into()).spawn(move || shared::run(&stop)).ok();
         s
     }
 
@@ -218,6 +236,11 @@ impl Servers {
         }
         if let (Some(port), Some(file)) = (self.sense, core_props()) {
             withdraw(&file, port);
+        }
+        // a game is told that nobody listens, also when the app ends
+        let from = Instant::now();
+        while self.native.as_ref().is_some_and(|t| !t.is_finished()) && from.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 }
@@ -332,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_look_chosen_by_hand_stays() {
-        let mut d = Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, overruled: Vec::new() };
+        let mut d = Desk { chroma: chroma::Chroma::NEW, sense: gamesense::Sense::NEW, native: native::Native::NEW, overruled: Vec::new() };
         let t = Instant::now();
         let s = Duration::from_secs;
         let say = |d: &mut Desk, p: &str, v: serde_json::Value, at| assert_eq!(d.sense.answer("POST", p, v.to_string().as_bytes(), at).0, 200);
@@ -361,19 +384,49 @@ mod tests {
         assert_eq!(d.now(t + s(31)).unwrap().name, "G");
     }
 
+    /// Shows what a running game sends, for 50 seconds. The app must not listen meanwhile.
+    #[test]
+    #[ignore = "needs a game that sends its lights"]
+    fn real_game() {
+        let from = Instant::now();
+        let (mut last, mut frames) = (None, 0);
+        while from.elapsed() < Duration::from_secs(50) {
+            want(true);
+            let l = now(Instant::now());
+            if l != last {
+                frames += 1;
+                if frames % 40 == 1 {
+                    let hex = |c: &[f32; 3]| c.iter().map(|v| format!("{:02x}", (v * 255.0) as u8)).collect::<String>();
+                    println!("{:5.1} s {:?}", from.elapsed().as_secs_f32(), l.as_ref().map(|l| (l.name.as_str(), l.strip.iter().step_by(5).map(hex).collect::<Vec<_>>())));
+                }
+                last = l;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        for (k, g) in desk().sense.known() {
+            println!("{k}: {g}");
+        }
+        want(false);
+        println!("{frames} pictures");
+        assert!(frames > 0);
+    }
+
     fn ask(at: SocketAddr, head: &str, body: &str) -> String {
         let mut s = TcpStream::connect(at).unwrap();
         write!(s, "POST /game_event HTTP/1.1\r\n{head}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
         s.shutdown(std::net::Shutdown::Write).unwrap();
         let mut out = String::new();
-        s.read_to_string(&mut out).unwrap();
+        // Windows now and then ends a finished connection with a reset: the answer has to be whole by then
+        if let Err(e) = s.read_to_string(&mut out) {
+            assert!(e.kind() == std::io::ErrorKind::ConnectionReset && (out.ends_with('}') || out.ends_with("Forbidden")), "{e}: {out}");
+        }
         out
     }
 
     /// Over real sockets: a game is heard, a web page is not, and afterwards nobody listens.
     #[test]
     fn listens_and_stops() {
-        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: true, sense: None, dead: false, check: Instant::now() };
+        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: true, sense: None, dead: false, check: Instant::now(), native: None };
         let at = s.listen(ours(0), sense_http).unwrap();
         let body = r#"{"game":"SOCKET","event":"X","data":{"value":1}}"#;
         assert!(ask(at, "Host: 127.0.0.1:1\r\n", body).starts_with("HTTP/1.1 200"));

@@ -9,7 +9,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{Answer, COLS, Grid, Live, ROWS, strip, title};
+use super::{Answer, COLS, Grid, Live, ROWS, brightest, strip, title};
 use crate::{logf, rgb::Rgb};
 
 pub const PORT: u16 = 54235;
@@ -190,11 +190,8 @@ impl Chroma {
 
     pub fn picture(&self, key: &str) -> Option<Live> {
         let s = self.all.iter().find(|s| key.strip_prefix("chroma:").and_then(|n| n.parse().ok()) == Some(s.id))?;
-        let lit = |g: &&Grid| g.iter().flatten().any(|c| *c != [0; 3]);
-        let all = || s.shown.iter().flatten();
-        // a device that is all dark says less than a lit one
-        let g = all().find(lit).or(all().next())?;
-        Some(Live { name: s.name.clone(), strip: strip(g, [0; 3]) })
+        let all: Vec<Grid> = s.shown.iter().flatten().copied().collect();
+        Some(Live { name: s.name.clone(), strip: strip(brightest(&all)?, [0; 3]) })
     }
 }
 

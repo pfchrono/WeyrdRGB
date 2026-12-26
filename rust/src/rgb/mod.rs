@@ -394,6 +394,8 @@ pub struct StateJson {
     live: String,
     /// another program listens for Chroma games
     chroma_taken: bool,
+    /// what keeps games with Razer's own library from being heard
+    native_missing: &'static str,
     devs: Vec<DevJson>,
 }
 
@@ -440,6 +442,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         playing: game::playing(c, s.playing.game()),
         live: s.live.clone().unwrap_or_default(),
         chroma_taken: live::chroma_taken(),
+        native_missing: if c.games.live { live::native_missing() } else { "" },
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }

@@ -1,0 +1,488 @@
+//! Stands in for Razer's Chroma service towards games that use Razer's own library (native.rs): the marks the
+//! library looks for, the leave to send, and the reading of what it sends. The memory itself is made by our
+//! light service (service/room.rs). No game is opened for more than its name and whether it still runs.
+//!
+//! What has to be there and in which order is from neuron, as in native.rs.
+
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU8, Ordering, fence},
+    },
+    time::{Duration, Instant},
+};
+
+use windows::{
+    Win32::{
+        Foundation::{CloseHandle, E_ACCESSDENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, STILL_ACTIVE},
+        System::{
+            Memory::{FILE_MAP_ALL_ACCESS, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile},
+            RemoteDesktop::ProcessIdToSessionId,
+            Threading::{CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, GetExitCodeProcess, OpenEventW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, SetEvent},
+        },
+    },
+    core::{HSTRING, Owned},
+};
+
+use super::{
+    desk,
+    native::{Client, LAYOUTS, clients, newest, record},
+    title,
+};
+use crate::{
+    logf,
+    rgb::{
+        helper,
+        service::{Access, room},
+    },
+    server, util,
+};
+
+/// Whoever made it is the Chroma service of this PC.
+const LEADER: &str = "B1570C3F-8B14-45B0-BCEB-C57ED1F5C589";
+const MARKS: [&str; 4] = ["3DD569A2-BC96-425D-ABEF-A5EF21F4B681", "08B4F43A-DA51-4120-B388-CE0F8CE6F61A", "153ABAD2-474D-4DDF-A39A-A4DE0E66D1C0", "A114B7A2-5A4C-4DCD-9507-0E3FED86AC35"];
+/// One more for each user, with the name behind it.
+const USER_MARK: &str = "63D31EEC-008F-43C9-A58E-ED6949B25A6C";
+/// Set all the time.
+const READY: [&str; 4] = ["86E8A3B0-C718-4997-AF5D-C3677E71F5D8", "9138EDDD-890B-46E2-8B64-E0037E2B332D", "798D9FEC-789F-46FD-B3D9-359C8E81DD11", "841EB9A8-6DA7-479E-94DC-C23B95FFDF43"];
+/// Set by the library after it wrote something; we look by ourselves.
+const NEWS: [&str; 6] = [
+    "60C824F3-B985-436A-BF6E-8FEBC076B2DA",
+    "CB3C8DAE-6F34-4A92-8657-191C8FFDB156",
+    "0DB0CEFA-C51E-4255-87FB-2D36A0159896",
+    "45C97C2C-2D50-4F30-B50E-AFBB1CE22E93",
+    "4D006319-9569-4E38-B0DF-811AA2DF115F",
+    "DA5A60F0-A3C5-4335-A039-BCC6136C61A3",
+];
+/// The library's own, set by us.
+const LOOK_AGAIN: &str = "B8B918C0-9790-47F2-AC7A-F36B8414140C";
+const ONLINE: &str = "A84AF9C8-EFE0-430D-871C-10DA760C2CCD";
+const OFFLINE: &str = "0F9297E6-E80C-47E4-9A8B-1237E50484B7";
+
+/// Where the library signs in,
+const BOOK: &str = "D41D8537-2D95-4AD2-8A77-51DC00946366";
+/// where it looks up who may send: how many, and the number of the first,
+const LEAVE: &str = "D4E1A960-872F-4BF8-B09A-9E54F646D7CE";
+const LEAVE_PID: usize = 0x20C;
+/// and what happened in the user's session.
+const SESSION: &str = "821AA2A2-8215-4A16-BE9D-7CD8CEBDC398";
+const UNLOCKED: u32 = 8;
+
+const FRAME: Duration = Duration::from_millis(20);
+const IDLE: Duration = Duration::from_millis(100);
+/// How often the service is asked to keep the memory: it lets go after 10 s.
+const KEEP: Duration = Duration::from_secs(4);
+/// The library needs a moment between "look again" and "online".
+const BETWEEN: Duration = Duration::from_millis(60);
+
+/// One page of the shared memory. Others write it at any time, so there is never a reference into it.
+struct Page {
+    at: MEMORY_MAPPED_VIEW_ADDRESS,
+    size: usize,
+    /// keeps the name: when the service lets go and makes the memory again, it is this one
+    _handle: Owned<HANDLE>,
+}
+
+impl Drop for Page {
+    fn drop(&mut self) {
+        let _ = unsafe { UnmapViewOfFile(self.at) };
+    }
+}
+
+impl Page {
+    fn open(prefix: &str, id: &str) -> Result<Page, String> {
+        let size = room::PAGES.iter().find(|p| p.0 == id).map(|p| p.1).ok_or("no such page")?;
+        unsafe {
+            let h = Owned::new(OpenFileMappingW(FILE_MAP_ALL_ACCESS.0, false, &room::name(prefix, id)).map_err(|e| e.to_string())?);
+            // fails when the memory is smaller than that
+            let at = MapViewOfFile(*h, FILE_MAP_ALL_ACCESS, 0, 0, size);
+            if at.Value.is_null() { Err(windows::core::Error::from_thread().to_string()) } else { Ok(Page { at, size, _handle: h }) }
+        }
+    }
+
+    fn word(&self, at: usize) -> *mut u32 {
+        assert!(at.is_multiple_of(4) && at + 4 <= self.size);
+        // SAFETY: inside the page, which begins at a multiple of 64 KB
+        unsafe { self.at.Value.cast::<u8>().add(at).cast() }
+    }
+
+    fn get(&self, at: usize) -> u32 {
+        // SAFETY: word() checked the place
+        unsafe { self.word(at).read_volatile() }
+    }
+
+    fn set(&self, at: usize, v: u32) {
+        // SAFETY: word() checked the place
+        unsafe { self.word(at).write_volatile(v) }
+    }
+
+    fn copy(&self, at: usize, len: usize) -> Vec<u8> {
+        (at..at + len).step_by(4).flat_map(|i| self.get(i).to_le_bytes()).collect()
+    }
+
+    /// The newest record of a ring, unless it changes all the time.
+    fn newest(&self, size: usize) -> Option<(u32, Vec<u8>)> {
+        (0..3).find_map(|_| {
+            let head = self.get(0);
+            fence(Ordering::Acquire);
+            let b = self.copy(newest(head, size), size);
+            fence(Ordering::Acquire);
+            (self.get(0) == head).then_some((head, b))
+        })
+    }
+}
+
+/// A program in the book. While its handle is open, Windows gives its number to no other.
+struct Program {
+    who: Client,
+    handle: Option<Owned<HANDLE>>,
+    over: bool,
+}
+
+impl Program {
+    fn new(who: Client) -> Program {
+        match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, who.0) } {
+            Ok(h) => Program { who, handle: Some(unsafe { Owned::new(h) }), over: false },
+            // some games let nobody near: they run
+            Err(e) => Program { who, handle: None, over: e.code() != E_ACCESSDENIED },
+        }
+    }
+
+    fn runs(&mut self) -> bool {
+        if !self.over {
+            self.over = match &self.handle {
+                Some(h) => {
+                    let mut code = 0;
+                    unsafe { GetExitCodeProcess(**h, &mut code) }.is_err() || code != STILL_ACTIVE.0 as u32
+                }
+                None => Program::new(self.who).over,
+            };
+        }
+        !self.over
+    }
+}
+
+pub enum Refused {
+    /// Razer's own service runs, or another program in its place
+    Taken,
+    Failed(String),
+}
+
+impl From<String> for Refused {
+    fn from(e: String) -> Self {
+        Refused::Failed(e)
+    }
+}
+
+struct Desk {
+    prefix: &'static str,
+    /// kept open: they are the marks
+    _marks: Vec<Owned<HANDLE>>,
+    book: Page,
+    leave: Page,
+    session: Page,
+    /// by LAYOUTS, with the number of the last record seen
+    rings: [(Page, u32); 6],
+    programs: Vec<Program>,
+    /// who may send now
+    guest: Option<Client>,
+    /// its library heard so
+    online: bool,
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.dismiss();
+    }
+}
+
+impl Desk {
+    fn open(prefix: &'static str) -> Result<Desk, Refused> {
+        let text = |e: windows::core::Error| Refused::Failed(e.to_string());
+        let who = Access::new(room::WHO).map_err(text)?;
+        let mark = |name: &HSTRING| unsafe { CreateMutexW(Some(who.get()), false, name).map(|h| Owned::new(h)) };
+        let first = unsafe { CreateMutexW(Some(who.get()), false, &room::name(prefix, LEADER)) };
+        let there = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+        let mut marks = match first {
+            Ok(h) => vec![unsafe { Owned::new(h) }],
+            Err(e) if e.code() == E_ACCESSDENIED => return Err(Refused::Taken),
+            Err(e) => return Err(text(e)),
+        };
+        if there {
+            return Err(Refused::Taken);
+        }
+        let page = |id: &str| Page::open(prefix, id);
+        let ring = |i: usize| page(LAYOUTS[i].page).map(|p| (p, 0));
+        let rings = [ring(0)?, ring(1)?, ring(2)?, ring(3)?, ring(4)?, ring(5)?];
+        let (book, leave, session) = (page(BOOK)?, page(LEAVE)?, page(SESSION)?);
+        for id in MARKS {
+            marks.push(mark(&room::name(prefix, id)).map_err(text)?);
+        }
+        let user = std::env::var("USERNAME").unwrap_or_default();
+        marks.push(mark(&HSTRING::from(format!("{prefix}{{{USER_MARK}}}{user}"))).map_err(text)?);
+        for (id, set) in READY.iter().map(|id| (id, true)).chain(NEWS.iter().map(|id| (id, false))) {
+            marks.push(unsafe { CreateEventW(Some(who.get()), true, set, &room::name(prefix, id)).map(|h| Owned::new(h)) }.map_err(text)?);
+        }
+        Ok(Desk { prefix, _marks: marks, book, leave, session, rings, programs: Vec::new(), guest: None, online: false })
+    }
+
+    /// Whether the library is there to hear it.
+    fn ring_bell(&self, id: &str) -> bool {
+        unsafe {
+            let Ok(h) = OpenEventW(EVENT_MODIFY_STATE, false, &room::name(self.prefix, id)) else { return false };
+            let ok = SetEvent(h).is_ok();
+            let _ = CloseHandle(h);
+            ok
+        }
+    }
+
+    /// The program that came last and still runs.
+    fn newest_guest(&mut self) -> Option<Client> {
+        let mut book = clients(&self.book.copy(0, self.book.size));
+        book.retain(|c| c.0 != std::process::id());
+        self.programs.retain(|p| book.contains(&p.who));
+        for c in &book {
+            if !self.programs.iter().any(|p| p.who == *c) {
+                self.programs.push(Program::new(*c));
+            }
+        }
+        book.into_iter().find(|c| self.programs.iter_mut().any(|p| p.who == *c && p.runs()))
+    }
+
+    /// Gives one program leave to send; again while its library is not ready to hear it. What the others left in the rings is not shown.
+    fn admit(&mut self, who: Client) {
+        for (p, seen) in &mut self.rings {
+            *seen = p.get(0);
+        }
+        let mut session = 1;
+        let _ = unsafe { ProcessIdToSessionId(who.0, &mut session) };
+        self.leave.set(LEAVE_PID, who.0);
+        self.session.set(4, UNLOCKED);
+        self.session.set(8, session);
+        fence(Ordering::Release);
+        self.leave.set(0, 1);
+        self.session.set(0, 0);
+        self.ring_bell(LOOK_AGAIN);
+        std::thread::sleep(BETWEEN);
+        self.guest = Some(who);
+        self.online = self.ring_bell(ONLINE);
+    }
+
+    fn dismiss(&mut self) {
+        self.online = false;
+        if self.guest.take().is_some() {
+            self.leave.set(0, 0);
+            self.leave.set(LEAVE_PID, 0);
+            self.ring_bell(OFFLINE);
+        }
+    }
+
+    /// New records, by LAYOUTS.
+    fn news(&mut self) -> Vec<(usize, super::native::Shown)> {
+        let one = |(i, (p, seen)): (usize, &mut (Page, u32))| {
+            if p.get(0) == *seen {
+                return None;
+            }
+            let (head, b) = p.newest(LAYOUTS[i].size)?;
+            *seen = head;
+            record(&b, &LAYOUTS[i]).map(|s| (i, s))
+        };
+        self.rings.iter_mut().enumerate().filter_map(one).collect()
+    }
+}
+
+/// Changes what the window and the lights see, unless it was switched off meanwhile.
+fn tell(stop: &AtomicBool, f: impl FnOnce(&mut super::Desk)) {
+    let mut d = desk();
+    if !stop.load(Ordering::Acquire) {
+        f(&mut d);
+    }
+}
+
+fn name(who: Client) -> String {
+    let path = util::exe_path_of(who.0);
+    let stem = std::path::Path::new(&path).file_stem().map(|s| title(&s.to_string_lossy())).unwrap_or_default();
+    if stem.is_empty() { "A game".into() } else { stem }
+}
+
+/// Lets games in until `stop` or something goes wrong.
+fn host(mut d: Desk, stop: &AtomicBool, mut keep: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    let (mut look, mut ask, mut failed) = (Instant::now(), Instant::now() + KEEP, false);
+    while !stop.load(Ordering::Acquire) {
+        let now = Instant::now();
+        if now >= ask {
+            // once is no reason to send a game away: the service may be busy
+            match keep() {
+                Err(e) if failed => return Err(e),
+                r => failed = r.is_err(),
+            }
+            ask = now + if failed { KEEP / 2 } else { KEEP };
+        }
+        if now >= look {
+            look = now + IDLE;
+            let guest = d.newest_guest();
+            if guest != d.guest {
+                match guest {
+                    Some(who) => {
+                        let n = name(who);
+                        logf!("rgb: “{n}” opened Razer's library");
+                        tell(stop, |x| x.native.enter(who, n, now));
+                        d.online = false;
+                    }
+                    None => {
+                        d.dismiss();
+                        tell(stop, |x| x.native = super::native::Native::NEW);
+                    }
+                }
+            }
+            if let Some(who) = guest.filter(|_| !d.online) {
+                d.admit(who);
+            }
+        }
+        if d.guest.is_some() {
+            let news = d.news();
+            if !news.is_empty() {
+                tell(stop, |x| news.into_iter().for_each(|(i, s)| x.native.show(i, s, now)));
+            }
+        }
+        std::thread::sleep(if d.guest.is_some() { FRAME } else { IDLE });
+    }
+    Ok(())
+}
+
+// ---------- for the window ----------
+
+static STATE: AtomicU8 = AtomicU8::new(0);
+const WAITING: u8 = 0;
+const SERVING: u8 = 1;
+const TAKEN: u8 = 2;
+const NO_SERVICE: u8 = 3;
+
+fn set_state(s: u8) {
+    if STATE.swap(s, Ordering::Relaxed) != s {
+        server::notify_subs();
+    }
+}
+
+/// Razer's library is where games look for it.
+fn library() -> bool {
+    std::env::var_os("SystemRoot").is_some_and(|w| std::path::Path::new(&w).join(r"System32\RzChromaSDK64.dll").exists())
+}
+
+/// What keeps games with Razer's library from being heard; empty — nothing.
+pub fn missing() -> &'static str {
+    match STATE.load(Ordering::Relaxed) {
+        TAKEN => "taken",
+        NO_SERVICE => "service",
+        _ if !library() => "library",
+        _ => "",
+    }
+}
+
+/// (a thread of its own) Until `stop`.
+pub fn run(stop: &AtomicBool) {
+    // switched off and on: the one before first says goodbye
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut said = String::new();
+    while !stop.load(Ordering::Acquire) {
+        let kept = helper::games(true);
+        let e = match kept.map(|_| Desk::open(room::PREFIX)) {
+            Ok(Ok(d)) => {
+                set_state(SERVING);
+                logf!("rgb: listening for games in place of Razer's Chroma service");
+                said.clear();
+                let r = host(d, stop, || helper::games(true));
+                tell(stop, |x| x.native = super::native::Native::NEW);
+                r.err().unwrap_or_default()
+            }
+            Ok(Err(Refused::Taken)) => {
+                set_state(TAKEN);
+                let _ = helper::games(false);
+                "another Chroma service runs".into()
+            }
+            Ok(Err(Refused::Failed(e))) => {
+                set_state(WAITING);
+                e
+            }
+            Err(e) => {
+                set_state(NO_SERVICE);
+                e
+            }
+        };
+        if !e.is_empty() && e != said {
+            logf!("rgb: games with Razer's library are not heard: {e}");
+            said = e;
+        }
+        let from = Instant::now();
+        while !stop.load(Ordering::Acquire) && from.elapsed() < super::LOOK {
+            std::thread::sleep(IDLE);
+        }
+    }
+    let _ = helper::games(false);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        super::native::{
+            FIRST, Shown,
+            tests::{KEYBOARD, sign},
+        },
+        *,
+    };
+
+    impl Page {
+        fn fill(&self, at: usize, b: &[u8]) {
+            b.as_chunks::<4>().0.iter().enumerate().for_each(|(i, w)| self.set(at + 4 * i, u32::from_le_bytes(*w)));
+        }
+    }
+
+    /// The game's side as well, under names that belong to this session only.
+    #[test]
+    fn a_game_comes_and_goes() {
+        const P: &str = r"Local\WeyrdRGB-test-";
+        assert!(matches!(Desk::open(P), Err(Refused::Failed(_))), "no memory yet");
+        let room = room::Room::new(P).unwrap();
+        let mut d = Desk::open(P).ok().unwrap();
+        assert!(matches!(Desk::open(P), Err(Refused::Taken)));
+        let bell = |id| unsafe { Owned::new(CreateEventW(None, true, false, &room::name(P, id)).unwrap()) };
+        assert!(d.newest_guest().is_none());
+        let mut game = std::process::Command::new("cmd").args(["/c", "pause"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let theirs = Page::open(P, BOOK).unwrap();
+        // number 1 is nobody's: Windows gives out multiples of 4
+        theirs.fill(0, &sign(&[(game.id(), 1, 70), (1, 1, 80), (std::process::id(), 1, 90)]));
+        assert_eq!(d.newest_guest(), Some((game.id(), 70)));
+
+        // not ready: it is told once it is
+        d.admit((game.id(), 70));
+        assert!(!d.online);
+        let bells = [LOOK_AGAIN, ONLINE, OFFLINE].map(bell);
+        let rung = |i: usize| unsafe { windows::Win32::System::Threading::WaitForSingleObject(*bells[i], 0) }.0 == 0;
+        // the service was away for a while: the memory it makes then is still ours
+        drop(room);
+        let _room = room::Room::new(P).unwrap();
+
+        let board = Page::open(P, LAYOUTS[0].page).unwrap();
+        board.fill(0, KEYBOARD);
+        d.admit((game.id(), 70));
+        assert!(d.online && rung(0) && rung(1) && !rung(2));
+        let leave = Page::open(P, LEAVE).unwrap();
+        assert_eq!((leave.get(0), leave.get(LEAVE_PID)), (1, game.id()));
+        assert!(d.news().is_empty(), "left by someone before");
+        // the next record: a copy of the last one
+        let (size, head) = (LAYOUTS[0].size, board.get(0));
+        board.fill(FIRST + head as usize % 10 * size, &KEYBOARD[newest(head, size)..][..size]);
+        board.set(0, (head + 1) % 10);
+        assert!(matches!(d.news().as_slice(), [(0, Shown::Still(g))] if g[2][3] == [222, 153, 0]));
+        assert!(d.news().is_empty());
+
+        drop(game.stdin.take());
+        game.wait().unwrap();
+        assert!(d.newest_guest().is_none());
+        d.dismiss();
+        assert!(rung(2) && leave.get(0) == 0);
+        drop(d);
+        assert!(Desk::open(P).is_ok(), "free again");
+    }
+}

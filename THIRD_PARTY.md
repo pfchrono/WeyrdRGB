@@ -26,6 +26,14 @@ The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to 
 
 They are used here under version 3 of the GNU GPL, the same text as [LICENSE](LICENSE).
 
+## neuron — GPL-3.0-or-later
+
+`native.rs` and `shared.rs` in `rust/src/rgb/live` and `room.rs` in `rust/src/rgb/service`, which hear games that use Razer's
+own library, are ported to our code from `crates/neuron-host/src/adapters/chroma_shm.rs` of [neuron](https://github.com/worflor/neuron),
+Copyright (c) 2026 Woflo Labs; changed and shortened in 2026. The files in `rust/src/rgb/live/data` (a table and records of a
+game, for tests) are from there too, unchanged. GPL-3.0-or-later, with an additional permission by its authors that is not
+used here; the same text as [LICENSE](LICENSE). No file of Razer's is included.
+
 ## PawnIO.Modules — LGPL-2.1-or-later
 
 `SmbusPIIX4.bin` and `AMDFamily17.bin` in `rust/src/rgb/service` are the signed modules (release 0.2.12) of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)

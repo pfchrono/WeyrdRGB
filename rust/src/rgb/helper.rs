@@ -16,7 +16,7 @@ use windows::Win32::{Foundation::HANDLE, System::Pipes::GetNamedPipeServerProces
 
 use super::{
     Backend, Device, Poll, Rgb, Zone, conflicts,
-    service::{Hello, Info, PIPE, REV, board::Sensors, list_request, paint_request, receive, send, sensors_request},
+    service::{Hello, Info, PIPE, REV, board::Sensors, games_request, list_request, paint_request, receive, send, sensors_request},
 };
 use crate::logf;
 
@@ -96,6 +96,20 @@ pub fn sensors() -> Option<Sensors> {
     }
     let mut p = connect(PIPE)?;
     send(&mut p, &sensors_request()).and_then(|_| receive(&mut p)).ok().and_then(|m| serde_json::from_slice(&m).ok())
+}
+
+/// (any thread) Has the service keep the memory for games' Chroma lights, or let it go.
+pub fn games(on: bool) -> Result<(), String> {
+    if OTHER_REV.load(Ordering::Relaxed) {
+        return Err("the light service is of another version".into());
+    }
+    let mut p = connect(PIPE).ok_or("no light service")?;
+    let m = send(&mut p, &games_request(on)).and_then(|_| receive(&mut p)).map_err(|e| e.to_string())?;
+    match serde_json::from_slice::<String>(&m) {
+        Ok(e) if e.is_empty() => Ok(()),
+        Ok(e) => Err(e),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 impl Link {
