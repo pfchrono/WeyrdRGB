@@ -9,11 +9,11 @@ use windows::Win32::{
     UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO},
 };
 
-// The app mark (as tools/mkicon.py and the window header): a concave triangle, the "A" of Arcmix —
-// straight sides from the apex and a bottom edge bowed up (a quadratic curve). On a 24-unit box: apex
-// (12, 3), wing tips (3, 20) and (21, 20), control point of the bottom (12, 14). Kept in units of the
-// side: wing inset, apex, wing tips, control point.
-const MARK: (f64, f64, f64, f64) = (3.0 / 24.0, 3.0 / 24.0, 20.0 / 24.0, 14.0 / 24.0);
+// The app mark (as tools/mkicon.py and the window header): the W of WeyrdRGB, a line through five points
+// on a 24-unit box.
+const MARK: [(f64, f64); 5] = [(3.6, 5.2), (8.2, 18.8), (12.0, 9.2), (15.8, 18.8), (20.4, 5.2)];
+/// Half the width of its line, on the same box.
+const MARK_R: f64 = 1.55;
 /// Scale of the mark in the tray icon and the menu: it fills the small icon as the system ones do.
 const MARK_Z: f64 = 1.15;
 /// One colour, as the system tray icons: white on a dark taskbar, near black on a light one.
@@ -225,18 +225,11 @@ fn number_sd(gs: &[Placed], px: f64, py: f64, fat: f64, grow: f64) -> f64 {
     best
 }
 
-/// Approximate signed distance to the mark in a unit box, scaled by z about the centre; the middle of
-/// the mark (between the apex and the wing tips) sits at the centre. Inside both sides and above the
-/// bottom curve; the sharp wing tips come from the plain maximum.
+/// Signed distance to the mark in a unit box, scaled by z about the centre.
 fn sd_mark(x: f64, y: f64, z: f64) -> f64 {
-    let (l, apex, wing, ctl) = MARK;
-    let (x, y) = (0.5 + (x - 0.5) / z, (apex + wing) / 2.0 + (y - 0.5) / z);
-    let side = ((x - 0.5).abs() * (wing - apex) - (y - apex) * (0.5 - l)) / (wing - apex).hypot(0.5 - l);
-    // the control point is over the middle, so x runs linearly with the curve parameter
-    let t = (x - l) / (1.0 - 2.0 * l);
-    let bottom = wing - 2.0 * t * (1.0 - t) * (wing - ctl);
-    let slope = -2.0 * (wing - ctl) * (1.0 - 2.0 * t) / (1.0 - 2.0 * l);
-    side.max((y - bottom) / 1f64.hypot(slope)) * z
+    let (x, y) = (12.0 + (x - 0.5) * 24.0 / z, 12.0 + (y - 0.5) * 24.0 / z);
+    let d = MARK.windows(2).map(|s| sd_segment(x, y, s[0].0, s[0].1, s[1].0, s[1].1)).fold(1e9, f64::min);
+    (d - MARK_R) * z / 24.0
 }
 
 /// The mark alone in one colour (the tray menu title): BGRA, straight alpha, n*n.
@@ -481,11 +474,11 @@ mod tests {
         assert!(orange != yellow && orange != red);
     }
 
-    /// Frames of the tray icon for a look: ARCMIX_ICON_SHEET=<file.png> cargo test -- --ignored icon_sheet
+    /// Frames of the tray icon for a look: WEYRDRGB_ICON_SHEET=<file.png> cargo test -- --ignored icon_sheet
     #[test]
     #[ignore]
     fn icon_sheet() {
-        let Ok(path) = std::env::var("ARCMIX_ICON_SHEET") else { return };
+        let Ok(path) = std::env::var("WEYRDRGB_ICON_SHEET") else { return };
         let (n, z, cols) = (32usize, 4usize, 8usize);
         const THEMES: [([u8; 3], [u8; 3]); 4] = [([0xE9, 0xEA, 0xEE], [0x8F, 0xB2, 0xE3]), ([0xFF, 0x2E, 0x97], [0x19, 0xD3, 0xFF]), ([0x1E, 0xD7, 0x60], [0xB3, 0xB3, 0xB3]), ([0xFF, 0x00, 0x33], [0x3E, 0xA6, 0xFF])];
         let rows: Vec<(Vec<IconParams>, [u8; 3])> = vec![

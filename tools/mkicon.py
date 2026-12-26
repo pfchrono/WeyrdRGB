@@ -1,164 +1,364 @@
-#!/usr/bin/env python3
-"""Draws the app icon (assets/app.ico + assets/app.png): the app mark — a concave triangle, the "A" of
-Arcmix — light on a dark rounded tile (the same mark as the tray icon, rust/src/icon.rs, and the window
-header). Every size is rendered separately (SDF), so small sizes stay sharp. No third-party dependencies.
-"About" keeps the earlier starry icon: --svg prints it (#aboutMark in web/index.html).
-Usage: python3 tools/mkicon.py         — writes the icon files
-       python3 tools/mkicon.py --svg   — prints the vector icon for "About"
+"""Draws the app icon (assets/app.ico, assets/app.png) and the picture in "About" (#aboutMark in web/index.html).
+
+The figure is the one of Weyrd Ren'Py (tools/make_icon.py there): a serpent curled as a crescent moon with a carved
+plait, a W with spear tips and a triquetra. Here the serpent is plain silver, the three
+rings of the triquetra are red, green and blue, and a small RGB stands under the W. The tray icon and the window header show the W alone (rust/src/icon.rs).
+
+    python tools\\mkicon.py       needs Microsoft Edge to turn the drawings into pixels; standard library only
 """
-import math, os, struct, sys, zlib
+import math
+import os
+import re
+import struct
+import subprocess
+import tempfile
+import zlib
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+ROOT = Path(__file__).resolve().parent.parent
+EDGE = Path(os.environ.get("WEYRDRGB_EDGE", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"))
 
-POW = 1.5  # the sides are superellipse quarters (2 would be a quarter ellipse, deeper)
-LAYERS = ['#3B2A9A', '#5631C4', '#7638DD', '#9D44E6', '#C855E2', '#EE74D8', '#FFCDEB']
-# wing tip inset, back layer apex and wing height, step between layers, bottom edge bow
-BIG = (0.16, 0.13, 0.5, 0.036, 0.08)
-PLANET_R = 0.68
-STARS = [(0.19, 0.19, 0.022), (0.8, 0.15, 0.016), (0.87, 0.34, 0.02), (0.11, 0.4, 0.016), (0.9, 0.57, 0.013), (0.33, 0.1, 0.012)]
+SIZES = (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)
+SMALL = 32  # up to this size the plait and the triquetra are too fine to read: the simple drawing
+TINY = 20  # and here only the W on its square with a hint of the moon
 
-
-def hexc(h):
-    return tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
-
-
-def mix(a, b, t):
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
-
-
-def cov(d, n):
-    return min(max(0.5 - d * n, 0.0), 1.0)
+BACK = ("#34343f", "#17171d", "#08080b")
+W, W_HI, INK, EYE, RIM = "#f4f5f8", "#ffffff", "#0b0b10", "#3d8bff", "#8d90a0"
+BODY = "#aeb4c4"
+RGB = ("#ff3b3b", "#2fe064", "#3d8bff")
 
 
-def sd_box(px, py, cx, cy, hw, hh, r):
-    qx = abs(px - cx) - hw + r
-    qy = abs(py - cy) - hh + r
-    return (max(qx, 0) ** 2 + max(qy, 0) ** 2) ** 0.5 + min(max(qx, qy), 0) - r
+# ---- shapes -------------------------------------------------------------------------------------
+
+def _path(points, close=False):
+    return "M" + " L".join("%.2f %.2f" % (x, y) for x, y in points) + ("Z" if close else "")
 
 
-# the mark on a 24-unit box: apex (12, 3), wing tips (3, 20) and (21, 20), control point of the bowed
-# bottom (12, 14) — in units of the side: wing inset, apex, wing tips, control point
-MARK = (3 / 24, 3 / 24, 20 / 24, 14 / 24)
-MARK_Z = 0.8  # size of the mark on the tile
-TILE, INK = '#1C1D20', '#E9EAEE'
+def _stroke(d, colour, width, cap="butt", join="round"):
+    return ('<path d="%s" stroke="%s" stroke-width="%.2f" fill="none" stroke-linecap="%s" stroke-linejoin="%s"/>'
+            % (d, colour, width, cap, join))
 
 
-def sd_mark(x, y, z):
-    """Approximate signed distance to the mark scaled by z about the centre (its middle between the apex
-    and the wing tips at the centre): inside both sides and above the bottom curve."""
-    l, apex, wing, ctl = MARK
-    x, y = 0.5 + (x - 0.5) / z, (apex + wing) / 2 + (y - 0.5) / z
-    side = (abs(x - 0.5) * (wing - apex) - (y - apex) * (0.5 - l)) / math.hypot(wing - apex, 0.5 - l)
-    t = (x - l) / (1 - 2 * l)  # the control point is over the middle: x is linear in the curve parameter
-    bottom = wing - 2 * t * (1 - t) * (wing - ctl)
-    slope = -2 * (wing - ctl) * (1 - 2 * t) / (1 - 2 * l)
-    return max(side, (y - bottom) / math.hypot(1, slope)) * z
+def _ribbon(line, widths, colour):
+    """A line whose width changes along it, as one closed shape (so it has no seams)."""
+    left, right = [], []
+    for n, ((x, y), w) in enumerate(zip(line, widths)):
+        (ax, ay), (bx, by) = line[max(n - 1, 0)], line[min(n + 1, len(line) - 1)]
+        long = math.hypot(bx - ax, by - ay) or 1.0
+        nx, ny = -(by - ay) / long * w / 2, (bx - ax) / long * w / 2
+        left.append((x + nx, y + ny))
+        right.append((x - nx, y - ny))
+    return '<path d="%s" fill="%s"/>' % (_path(left + right[::-1], True), colour)
 
 
-def render(n):
-    """RGBA rows, top to bottom (straight alpha)."""
-    out = bytearray(n * n * 4)
-    tile, ink, rim = hexc(TILE), hexc(INK), hexc('#3A3C41')
-    for yy in range(n):
-        y = (yy + 0.5) / n
-        for xx in range(n):
-            x = (xx + 0.5) / n
-            d = sd_box(x, y, 0.5, 0.5, 0.47, 0.47, 0.215)
-            ta = cov(d, n)
-            if ta <= 0:
-                continue
-            c = mix(tile, rim, cov(abs(d + 0.6 / n) - 0.5 / n, n) * 0.6)  # a faint edge on dark taskbars
-            c = mix(c, ink, cov(sd_mark(x, y, MARK_Z), n))
-            o = (yy * n + xx) * 4
-            out[o:o + 4] = bytes([int(v * 255 + 0.5) for v in c] + [int(ta * 255 + 0.5)])
+class Serpent:
+    """The crescent body, from the thin tail to the neck. Angles are degrees clockwise from the top."""
+
+    STEPS = 80
+
+    def __init__(self, tail, neck, width, cy=131.0, radius=91.0, neck_width=11.0):
+        self.mid = []  # x, y, half width, angle
+        self.cx, self.cy = 128.0, cy
+        peak = width * math.sin(math.pi * 0.82 / 1.25) ** 0.8
+        for n in range(self.STEPS + 1):
+            t = n / self.STEPS
+            angle = tail + (neck - tail) * t
+            if t < 0.82:
+                w = max(width * math.sin(math.pi * t / 1.25) ** 0.8, 1.0)
+            else:
+                w = peak + (neck_width - peak) * (t - 0.82) / 0.18
+            r = radius - (w - 14) * 0.35
+            a = math.radians(angle)
+            self.mid.append((self.cx + r * math.sin(a), cy - r * math.cos(a), w, angle))
+
+    def at(self, q):
+        n = min(int(q), self.STEPS - 1)
+        return [a + (b - a) * (q - n) for a, b in zip(self.mid[n], self.mid[n + 1])]
+
+    def _side(self, sign):
+        return [(x + sign * w * math.sin(math.radians(a)), y - sign * w * math.cos(math.radians(a)))
+                for x, y, w, a in self.mid]
+
+    def outline(self):
+        return _path(self._side(1) + self._side(-1)[::-1], True)
+
+    def plait(self, colour, ink, crossings=15, first=5.0, last=74.0):
+        """Two strands carved into the body, over and under in turn, following its taper."""
+        def strand(k, lo, hi, thick):
+            line, widths = [], []
+            steps = max(int((hi - lo) * 14), 6)
+            for n in range(steps + 1):
+                t = lo + (hi - lo) * n / steps
+                x, y, w, a = self.at(first + (last - first) * t / crossings)
+                h = w * 0.5 * math.sin(math.pi * (t + k))
+                line.append((x + h * math.sin(math.radians(a)), y - h * math.cos(math.radians(a))))
+                widths.append(max(w * thick, 0.8))
+            return line, widths
+
+        out = "".join(_ribbon(*strand(k, 0, crossings, 0.27), ink) for k in (0, 1))
+        for j in range(1, crossings):
+            over = 1 - j % 2
+            out += _ribbon(*strand(over, j - 0.34, j + 0.34, 0.52), colour)
+            out += _ribbon(*strand(over, j - 0.42, j + 0.42, 0.27), ink)
+        return out
+
+
+def _head(x, y, turn, colour, ink, eye, scale):
+    return (f'<g transform="translate({x:.1f} {y:.1f}) rotate({turn}) scale({scale})">'
+            f'<path d="M-13 16 C-13 6 -22 -2 -21 -14 C-20 -26 -10 -42 0 -44 C10 -42 20 -26 21 -14 C22 -2 13 6 13 16Z"'
+            f' fill="{colour}" stroke="{ink}" stroke-width="4"/>'
+            f'<path d="M-19 -12 C-14 -20 -9 -22 -5 -24 C-6 -16 -10 -11 -19 -12Z M19 -12 C14 -20 9 -22 5 -24'
+            f' C6 -16 10 -11 19 -12Z" fill="{eye}"/>'
+            f'<path d="M0 -34 L0 -20 M-7 0 L0 -8 L7 0 M-7 9 L0 1 L7 9" stroke="{ink}" stroke-width="2.6" fill="none"'
+            f' stroke-linecap="round" stroke-linejoin="round"/></g>')
+
+
+def _spear_w(colour, shine, ink, width=14):
+    d = "M68 88 L101 186 L128 116 L155 186 L188 88"
+
+    def line(c, w, opacity=1.0):
+        return (f'<path d="{d}" stroke="{c}" stroke-width="{w}" fill="none" stroke-linejoin="miter"'
+                f' stroke-miterlimit="8" opacity="{opacity}"/>')
+
+    def tip(x, turn):
+        return (f'<g transform="translate({x} 82) rotate({turn})"><path d="M0 -32 L11 -8 L5 5 L-5 5 L-11 -8Z"'
+                f' fill="{colour}" stroke="{ink}" stroke-width="7" paint-order="stroke" stroke-linejoin="round"/>'
+                f'<path d="M0 -30 L0 6 L5 5 L11 -8Z" fill="{ink}" opacity=".28"/></g>')
+
+    return line(ink, width + 8) + line(colour, width) + line(shine, 2.6, 0.8) + tip(66, -18.6) + tip(190, 18.6)
+
+
+class Triquetra:
+    """One line through three points: three half circles, each crossing the other two, over and under in turn."""
+
+    def __init__(self, x, y, reach, steps=60):
+        r = reach / (2 / math.sqrt(3))
+        self.points = []
+        for i in range(3):
+            towards = math.radians(90 - 120 * i)  # the circle's centre, seen from the middle; the first is below
+            cx, cy = x + r / math.sqrt(3) * math.cos(towards), y + r / math.sqrt(3) * math.sin(towards)
+            for n in range(steps):
+                a = towards + math.pi / 2 + math.pi * n / steps
+                self.points.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+        self.steps = steps
+
+    def pieces(self):
+        """(first, last) point numbers in drawing order: the whole line, then what lies on top at each crossing."""
+        s = self.steps
+        return [(0, 3 * s)] + [(i * s + s // 3 - s // 8, i * s + s // 3 + s // 8) for i in range(3)]
+
+    def line(self, first, last):
+        return [self.points[n % len(self.points)] for n in range(first, last + 1)]
+
+    def draw(self, colours, ink, width):
+        """Each of the three half circles in its own colour."""
+        s, out = self.steps, ""
+        ends = [(i * s, i * s + s) for i in range(3)]
+        for first, last in ends:
+            out += _stroke(_path(self.line(first, last)), ink, width * 2, cap="round")
+        for (first, last), colour in zip(ends, colours):
+            out += _stroke(_path(self.line(first, last)), colour, width, cap="round")
+        for first, last in self.pieces()[1:]:  # what lies on top at each crossing
+            out += _stroke(_path(self.line(first, last)), ink, width * 2)
+            out += _stroke(_path(self.line(first - 2, last + 2)), colours[first // s], width)
+        return out
+
+
+# ---- drawings -----------------------------------------------------------------------------------
+
+def _svg(body, defs=""):
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs>%s</defs>%s</svg>' % (defs, body)
+
+
+def _defs():
+    a, b, d = BACK
+    return (f'<radialGradient id="back" cx=".5" cy=".38" r=".8"><stop offset="0" stop-color="{a}"/>'
+            f'<stop offset=".6" stop-color="{b}"/><stop offset="1" stop-color="{d}"/></radialGradient>')
+
+
+SQUARE = '<rect x="5" y="5" width="246" height="246" rx="56" fill="url(#back)"/>'
+
+
+def _letters(x, y):
+    """RGB, each letter in its colour, centred on x."""
+    shapes = ("M0 15 L0 0 L5 0 C11 0 11 8 5 8 L0 8 M5 8 L10 15", "M10 3 C6 -2 0 0 0 7.5 C0 15 6 17 10 13 L10 8.500 L6 8.500",
+              "M0 0 L0 15 L5 15 C12 15 12 7.5 5 7.5 L0 7.5 M5 7.5 C11 7.5 10 0 5 0 L0 0")
+    out = ""
+    for ink, width in ((True, 8), (False, 3.8)):
+        for n, d in enumerate(shapes):
+            out += f'<g transform="translate({x - 19 + 14.5 * n:.1f} {y}) scale(.88)">' + _stroke(d, INK if ink else RGB[n], width) + "</g>"
     return out
 
 
-def svg():
-    """The big icon as SVG on a 100 x 100 box, with more stars, a glow behind the layers and air
-    above the planet."""
-    l, a0, w0, step, sag = BIG
-    a, b, k = 0.5 - l, w0 - a0, 24
-    f = lambda v: ('%.2f' % (v * 100)).rstrip('0').rstrip('.')
-    # one layer at the back position; the others are the same shape moved down
-    left = [(l + a * math.cos(t) ** (2 / POW), a0 + b * math.sin(t) ** (2 / POW)) for t in (math.pi / 2 * i / k for i in range(k + 1))]
-    pts = left[::-1] + [(1 - x, y) for x, y in left[1:]]  # wing → apex → wing
-    tri = 'M' + ' '.join(f(x) + ' ' + f(y) for x, y in pts) + ' Q50 ' + f(w0 - 2 * sag) + ' ' + f(l) + ' ' + f(w0) + 'Z'
-    front_bottom = w0 + (len(LAYERS) - 1) * step - sag
-    stars = STARS + [(0.62, 0.08, 0.01), (0.07, 0.25, 0.009), (0.94, 0.45, 0.009), (0.25, 0.3, 0.008), (0.72, 0.27, 0.008), (0.45, 0.06, 0.007)]
-    # each star twinkles slowly at its own pace (class "tw", the animation is in the page CSS)
-    star = ''.join('<path class="tw" style="--o:{o};animation-duration:{dur}s;animation-delay:-{dl}s" d="M{x} {t}Q{x} {y} {r} {y}Q{x} {y} {x} {bt}Q{x} {y} {lf} {y}Q{x} {y} {x} {t}Z"/>'.format(
-        x=f(sx), y=f(sy), t=f(sy - r), bt=f(sy + r), r=f(sx + r), lf=f(sx - r), o='%.2f' % (0.55 + 0.4 * min(1, r / 0.02)),
-        dur='%.1f' % (3.2 + (i * 7 % 5) * 0.6), dl='%.1f' % (i * 1.7 % 4.5)) for i, (sx, sy, r) in enumerate(stars))
-    layers = ''.join('<use href="#amTri" y="%s" fill="%s" fill-opacity="%.2f"/>' % (f(i * step), c, 0.88 + 0.12 * i / (len(LAYERS) - 1)) for i, c in enumerate(LAYERS))
-    return ('<svg id="aboutMark" width="64" height="64" viewBox="0 0 100 100" aria-hidden="true">\n'
-            '<defs>\n'
-            '<clipPath id="amClip"><rect x="3" y="3" width="94" height="94" rx="21.5"/></clipPath>\n'
-            '<linearGradient id="amSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0C0E2C"/><stop offset="1" stop-color="#1E2460"/></linearGradient>\n'
-            '<radialGradient id="amLow" cx=".5" cy=".95" r=".6"><stop offset="0" stop-color="#3B3F92" stop-opacity=".45"/><stop offset="1" stop-color="#3B3F92" stop-opacity="0"/></radialGradient>\n'
-            '<radialGradient id="amNeb" cx=".72" cy=".22" r=".35"><stop offset="0" stop-color="#7A4BD6" stop-opacity=".16"/><stop offset="1" stop-color="#7A4BD6" stop-opacity="0"/></radialGradient>\n'
-            '<linearGradient id="amPlanet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D3080"/><stop offset=".45" stop-color="#1F225A"/></linearGradient>\n'
-            '<path id="amTri" d="%s"/>\n'
-            '<filter id="amBlur" x="-30%%" y="-30%%" width="160%%" height="160%%"><feGaussianBlur stdDeviation="3"/></filter>\n'
-            '<filter id="amAir" x="-10%%" y="-30%%" width="120%%" height="160%%"><feGaussianBlur stdDeviation="1.4"/></filter>\n'
-            '<filter id="amTile" x="-15%%" y="-15%%" width="130%%" height="135%%"><feDropShadow dx="0" dy="2.5" stdDeviation="2.6" flood-color="#0C0E2C" flood-opacity=".4"/></filter>\n'
-            '</defs>\n'
-            '<rect x="3" y="3" width="94" height="94" rx="21.5" fill="url(#amSky)" filter="url(#amTile)"/>\n'
-            '<g clip-path="url(#amClip)">\n'
-            '<rect width="100" height="100" fill="url(#amLow)"/><rect width="100" height="100" fill="url(#amNeb)"/>\n'
-            '<g fill="#C9C6F2">%s</g>\n'
-            '<use href="#amTri" y="%s" fill="#C855E2" opacity=".45" filter="url(#amBlur)"/>\n'
-            '%s\n'
-            '<circle cx="50" cy="%s" r="%s" fill="none" stroke="#9A97EA" stroke-width="2.2" stroke-opacity=".55" filter="url(#amAir)"/>\n'
-            '<circle cx="50" cy="%s" r="%s" fill="url(#amPlanet)"/>\n'
-            '<circle cx="50" cy="%s" r="%s" fill="none" stroke="#8C89E0" stroke-opacity=".35" stroke-width=".6"/>\n'
-            '</g>\n'
-            '<rect x="3.4" y="3.4" width="93.2" height="93.2" rx="21.1" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width=".8"/>\n'
-            '</svg>') % (tri, star, f(3 * step), layers,
-                         f(front_bottom + 0.012 + PLANET_R), f(PLANET_R), f(front_bottom + 0.012 + PLANET_R), f(PLANET_R),
-                         f(front_bottom + 0.012 + PLANET_R), f(PLANET_R - 0.003))
+def icon(letters=True):
+    """The full drawing, for 40 pixels and up; the letters only where they can be read."""
+    rim = (f'<rect x="11" y="11" width="234" height="234" rx="50" fill="none" stroke="{RIM}" stroke-width="3"'
+           f' opacity=".7"/><rect x="17" y="17" width="222" height="222" rx="45" fill="none" stroke="{RIM}"'
+           ' stroke-width="1.2" opacity=".4"/>')
+    serpent = Serpent(-24, -300, 24)
+    x, y, *_ = serpent.mid[-1]
+    d = serpent.outline()
+    body = (f'<path d="{d}" fill="#000" opacity=".4" transform="translate(0 5)"/>'
+            f'<path d="{d}" fill="{BODY}" stroke="{INK}" stroke-width="5" paint-order="stroke"/>'
+            f'<path d="{d}" fill="none" stroke="#fff" stroke-width="1.6" opacity=".35"/>' + serpent.plait(BODY, INK))
+    letter = f'<g transform="translate(119 {128 if letters else 139}) scale({.65 if letters else .78}) translate(-128 -130)">{_spear_w(W, W_HI, INK)}</g>'
+    return _svg(SQUARE + rim + body + _head(x, y, -61, BODY, INK, EYE, 1.02) + letter
+                + Triquetra(122, 56, 28).draw(RGB, INK, 6) + (_letters(120, 175) if letters else ""), _defs())
 
 
-def png(n, rgba):
-    raw = b''.join(b'\0' + bytes(rgba[y * n * 4:(y + 1) * n * 4]) for y in range(n))
+def icon_small():
+    """The simple drawing for 24 and 32 pixels: moon and W, no plait."""
+    serpent = Serpent(-24, -304, 20, cy=128, radius=92, neck_width=13)
+    x, y, *_ = serpent.mid[-1]
+    d = "M62 78 L100 184 L128 108 L156 184 L194 78"
+    letter = ('<g transform="translate(122 122) scale(1.08) translate(-128 -131)">'
+              + _stroke(d, INK, 37, join="miter") + _stroke(d, W, 25, join="miter") + "</g>")
+    return _svg(SQUARE + f'<path d="{serpent.outline()}" fill="{BODY}"/>'
+                + _head(x - 2, y + 4, -61, BODY, INK, EYE, 1.15) + letter, _defs())
 
-    def chunk(t, d):
-        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 6, 0, 0, 0)) +
-            chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+
+def icon_tiny():
+    """16 and 20 pixels: a large W above the lower rim of the moon."""
+    moon = Serpent(-95, -265, 22, cy=118, radius=104, neck_width=1)
+    letter = _stroke("M50 48 L90 168 L128 82 L166 168 L206 48", W, 29, join="miter")
+    return _svg(SQUARE + f'<path d="{moon.outline()}" fill="{BODY}"/>' + letter, _defs())
 
 
-def dib(n, rgba):
-    """32-bit BMP without the file header (as in ICO resources): BITMAPINFOHEADER, BGRA bottom-up, AND mask."""
-    rows = []
-    for y in range(n - 1, -1, -1):
-        r = rgba[y * n * 4:(y + 1) * n * 4]
-        rows.append(bytes(b for i in range(0, len(r), 4) for b in (r[i + 2], r[i + 1], r[i], r[i + 3])))
-    bgra = b''.join(rows)
-    mask_row = ((n + 31) // 32) * 4
-    hdr = struct.pack('<IiiHHIIiiII', 40, n, n * 2, 1, 32, 0, len(bgra) + mask_row * n, 0, 0, 0, 0)
-    return hdr + bgra + b'\0' * (mask_row * n)
+def drawing_for(size):
+    return icon_tiny() if size <= TINY else icon_small() if size <= SMALL else icon(letters=size >= 64)
+
+
+# ---- pixels -------------------------------------------------------------------------------------
+
+def _own_ids(svg, n):
+    """Several drawings share one page: every id gets the drawing's number."""
+    return svg.replace('id="', 'id="d%d-' % n).replace("url(#", "url(#d%d-" % n)
+
+
+def render(jobs, scratch):
+    """[(svg, width, height)] -> [rows of straight-alpha RGBA], through one picture of a page that shows them all."""
+    page, places, top = "", [], 0
+    for n, (svg, w, h) in enumerate(jobs):
+        page += '<div style="position:absolute;left:0;top:%dpx;width:%dpx;height:%dpx">%s</div>' % (
+            top, w, h, _own_ids(svg, n).replace("<svg ", '<svg width="%d" height="%d" style="display:block" ' % (w, h), 1))
+        places.append((top, w, h))
+        top += h + 4
+    html, shot = scratch / "page.html", scratch / "page.png"
+    html.write_text('<!doctype html><body style="margin:0;background:transparent">' + page, encoding="utf-8")
+    shot.unlink(missing_ok=True)
+    subprocess.run([str(EDGE), "--headless=new", "--disable-gpu", "--user-data-dir=" + str(scratch / "edge"),
+                    "--default-background-color=00000000", "--force-device-scale-factor=1", "--hide-scrollbars",
+                    "--window-size=%d,%d" % (max(w for _, w, _ in places) + 200, top + 200), "--screenshot=" + str(shot),
+                    html.as_uri()], check=True, capture_output=True, timeout=120)
+    rows = read_png(shot.read_bytes())
+    return [[bytes(row[:w * 4]) for row in rows[y:y + h]] for y, w, h in places]
+
+
+def read_png(data):
+    """Rows of RGBA of an 8-bit RGB or RGBA picture."""
+    at, idat = 8, b""
+    while at < len(data):
+        size, kind = struct.unpack_from(">I4s", data, at)
+        chunk = data[at + 8:at + 8 + size]
+        if kind == b"IHDR":
+            width, height, depth, colour = struct.unpack_from(">IIBB", chunk)
+        elif kind == b"IDAT":
+            idat += chunk
+        at += 12 + size
+    if depth != 8 or colour not in (2, 6):
+        raise ValueError("unexpected picture format")
+    step = 4 if colour == 6 else 3
+    raw, stride, before, rows = zlib.decompress(idat), width * step, bytearray(width * step), []
+    for y in range(height):
+        kind = raw[y * (stride + 1)]
+        row = _unfilter(kind, bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)]), before, step)
+        before = row
+        if step == 3:
+            row = b"".join(bytes(row[i:i + 3]) + b"\xff" for i in range(0, stride, 3))
+        rows.append(bytes(row))
+    return rows
+
+
+def _unfilter(kind, row, up, step):
+    for i in range(len(row) if kind else 0):
+        a, b, c = (row[i - step], up[i], up[i - step]) if i >= step else (0, up[i], 0)
+        if kind == 1:
+            add = a
+        elif kind == 2:
+            add = b
+        elif kind == 3:
+            add = (a + b) // 2
+        else:
+            p, q, r = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+            add = a if p <= q and p <= r else b if q <= r else c
+        row[i] = (row[i] + add) & 255
+    return row
+
+
+def png(rows):
+    """An RGBA picture; each row is stored whole or as differences, whichever looks smaller."""
+    width, height = len(rows[0]) // 4, len(rows)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    raw, up = bytearray(), bytes(width * 4)
+    for row in rows:
+        kinds = (row, bytes([(v - (row[i - 4] if i >= 4 else 0)) & 255 for i, v in enumerate(row)]),
+                 bytes([(v - u) & 255 for v, u in zip(row, up)]))
+        kind = min(range(3), key=lambda k: sum(min(v, 256 - v) for v in kinds[k]))
+        raw += bytes([kind]) + kinds[kind]
+        up = row
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+
+
+def _dib(rows):
+    """The classic icon bitmap: header, bottom-up BGRA, then an (unused, all zero) 1-bit mask."""
+    size = len(rows)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+    pixels = bytearray()
+    for row in reversed(rows):
+        for i in range(0, len(row), 4):
+            pixels += bytes((row[i + 2], row[i + 1], row[i], row[i + 3]))
+    return header + bytes(pixels) + bytes((size + 31) // 32 * 4 * size)
+
+
+def ico(images):
+    """images: [(size, bytes)] -> an .ico file."""
+    offset = 6 + 16 * len(images)
+    head, body = struct.pack("<HHH", 0, 1, len(images)), b""
+    for size, data in images:
+        head += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset + len(body))
+        body += data
+    return head + body
+
+
+def icon_file(rendered):
+    """[(size, rows)] -> an .ico file: the largest size as PNG, the others as classic bitmaps."""
+    return ico([(size, png(rows) if size == 256 else _dib(rows)) for size, rows in rendered])
+
+
+def write_about():
+    """The drawing inside the page: its ids must not meet the page's own."""
+    page = ROOT / "web" / "index.html"
+    text = page.read_bytes().decode("utf-8")
+    svg = re.sub(r'(id="|url\(#)', r"\1am-", icon()).replace(
+        "<svg ", '<svg id="aboutMark" width="64" height="64" aria-hidden="true" ', 1)
+    text, n = re.subn(r'<svg id="aboutMark".*?</svg>', lambda _: svg, text, count=1, flags=re.S)
+    if n != 1:
+        raise SystemExit("no #aboutMark in web/index.html")
+    page.write_bytes(text.encode("utf-8"))
 
 
 def main():
-    if '--svg' in sys.argv:
-        print(svg())
-        return
-    os.makedirs(os.path.join(ROOT, 'assets'), exist_ok=True)
-    imgs = [(n, render(n)) for n in SIZES]
-    entries, blobs = [], []
-    off = 6 + 16 * len(imgs)
-    for n, rgba in imgs:
-        data = png(n, rgba) if n >= 256 else dib(n, rgba)
-        entries.append(struct.pack('<BBBBHHII', n % 256, n % 256, 0, 0, 1, 32, len(data), off))
-        blobs.append(data)
-        off += len(data)
-    with open(os.path.join(ROOT, 'assets/app.ico'), 'wb') as f:
-        f.write(struct.pack('<HHH', 0, 1, len(imgs)) + b''.join(entries) + b''.join(blobs))
-    with open(os.path.join(ROOT, 'assets/app.png'), 'wb') as f:
-        f.write(png(*imgs[-1]))
-    print('assets/app.ico:', len(imgs), 'sizes')
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
+        rendered = list(zip(SIZES, render([(drawing_for(s), s, s) for s in SIZES], Path(scratch))))
+    (ROOT / "assets" / "app.ico").write_bytes(icon_file(rendered))
+    (ROOT / "assets" / "app.png").write_bytes(png(rendered[-1][1]))
+    write_about()
+    print("wrote assets/app.ico (%d sizes), assets/app.png and #aboutMark" % len(SIZES))
 
 
-main()
+if __name__ == "__main__":
+    main()
