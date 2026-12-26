@@ -8,3 +8,4 @@ rust/apo/target/
 .idea/
 *.zip
 tools/mock/icons/
+/RELEASE_NOTES.md

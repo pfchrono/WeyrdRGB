@@ -1,6 +1,6 @@
 # Every push: the build without warnings, the tests and the translations check.
-# A tag v*: the release build is packed into WeyrdRGB-<version>.zip (and the bare WeyrdRGB-<version>.exe
-# for the app's "Update") and published as a release right away (the app's update check sees
+# A tag v* (tools/release.py --tag): the release build is packed into the installer, WeyrdRGB-<version>.zip and
+# the bare WeyrdRGB-<version>.exe for the app's "Update", and published as a release right away (the app's update check sees
 # published releases only).
 name: CI
 
@@ -54,7 +54,17 @@ jobs:
         working-directory: rust
         run: cargo build --release
 
-      - name: Pack the zip
+      - name: The tag is the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" <(tr -d '\r' < rust/Cargo.toml)
+
+      - name: Inno Setup
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: test -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" || choco install innosetup -y --no-progress
+
+      - name: Pack
         if: startsWith(github.ref, 'refs/tags/v')
         run: python tools/package.py
 
@@ -65,4 +75,5 @@ jobs:
           files: |
             WeyrdRGB-*.zip
             WeyrdRGB-*.exe
+          body_path: RELEASE_NOTES.md
           draft: false

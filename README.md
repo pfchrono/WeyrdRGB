@@ -32,6 +32,24 @@ ASUS Aura (`LightingService`) repaints the motherboard and fan header while it r
 
 The audio features do not start while the original Arcmix runs: both would set the same volumes and talk to the same headset. If Arcmix left its sound module on your outputs, the RGB page offers to replace it with WeyrdRGB's.
 
+## Install and update
+
+The releases page has `WeyrdRGB-<version>-setup.exe`. It installs for the current user and offers what is missing on the PC, each from its author through winget: WebView2 (needed), PawnIO (memory lights) and OpenRGB (devices without a driver here). The zip is the portable copy.
+
+**Settings → About** checks GitHub for a newer release, on request and once a day (can be turned off). Nothing installs until you click Update.
+
+## Release
+
+Commits are named `feat: …`, `fix: …` and so on; the next version comes from them.
+
+```
+python tools/release.py --dry-run   # what the next version would be
+python tools/release.py             # writes it with CHANGELOG.md and commits
+python tools/release.py --tag       # tags it; pushing the tag publishes the release
+```
+
+GitHub Actions builds the installer. To build it here, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `python tools/package.py` after a release build.
+
 ## Build
 
 Rust (MSVC) on Windows. The audio module is embedded in the app, so it comes first:

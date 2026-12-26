@@ -1,0 +1,144 @@
+; The installer: iscc /DVer=<version> /DExe=<path to weyrdrgb.exe> tools\installer.iss  (tools/package.py runs it)
+; WeyrdRGB goes into the user's own programs folder: no administrator needed, and its "Update" can
+; replace the exe. The extras are installed from their authors by Windows Package Manager, only when ticked.
+
+#ifndef Ver
+  #error Pass the version: /DVer=1.2.3
+#endif
+#ifndef Exe
+  #define Exe "..\rust\target\release\weyrdrgb.exe"
+#endif
+
+[Setup]
+; the same id finds the installed copy again (rust/src/update.rs knows it too)
+AppId=WeyrdRGB
+AppName=WeyrdRGB
+AppVersion={#Ver}
+AppVerName=WeyrdRGB {#Ver}
+AppPublisher=WeyrdRGB contributors
+AppPublisherURL=https://github.com/pfchrono/WeyrdRGB
+AppUpdatesURL=https://github.com/pfchrono/WeyrdRGB/releases
+VersionInfoVersion={#Ver}
+PrivilegesRequired=lowest
+DefaultDirName={autopf}\WeyrdRGB
+DisableProgramGroupPage=yes
+DisableDirPage=auto
+LicenseFile=..\LICENSE
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0
+AppMutex=Local\WeyrdRGBSingleton
+SetupIconFile=..\assets\app.ico
+UninstallDisplayIcon={app}\WeyrdRGB.exe
+WizardStyle=modern
+Compression=lzma2
+SolidCompression=yes
+OutputDir=..
+OutputBaseFilename=WeyrdRGB-{#Ver}-setup
+
+[Files]
+Source: "{#Exe}"; DestDir: "{app}"; DestName: "WeyrdRGB.exe"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\web\OFL-Onest.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Tasks]
+Name: autostart; Description: "Start WeyrdRGB with Windows"; Flags: checkedonce
+Name: desktop; Description: "Desktop shortcut"; Flags: unchecked
+Name: webview; Description: "Microsoft Edge WebView2 Runtime (needed for the window)"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Check: NeedWebView
+Name: pawnio; Description: "PawnIO driver by namazso: for lights on memory sticks. It lets programs run as administrator reach hardware directly"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedPawnIO
+Name: openrgb; Description: "OpenRGB: for memory, drives and brands WeyrdRGB has no driver for yet"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedOpenRGB
+
+[Icons]
+Name: "{autoprograms}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"
+Name: "{autodesktop}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"; Tasks: desktop
+
+[Registry]
+; the same value as Settings -> General -> Start with Windows
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WeyrdRGB"; ValueData: """{app}\WeyrdRGB.exe"""; Tasks: autostart
+
+[Run]
+Filename: "{app}\WeyrdRGB.exe"; Description: "Start WeyrdRGB"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: files; Name: "{app}\WeyrdRGB.exe.old"
+Type: files; Name: "{app}\WeyrdRGB.exe.new"
+
+[Code]
+const
+  WebViewKey = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function HasWebView(Root: Integer; Key: String): Boolean;
+var
+  V: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', V) and (V <> '') and (V <> '0.0.0.0');
+end;
+
+function NeedWebView: Boolean;
+begin
+  Result := not (HasWebView(HKLM32, 'SOFTWARE\' + WebViewKey) or HasWebView(HKCU, 'Software\' + WebViewKey));
+end;
+
+function NeedPawnIO: Boolean;
+begin
+  Result := not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\PawnIO');
+end;
+
+function NeedOpenRGB: Boolean;
+begin
+  Result := not (FileExists(ExpandConstant('{commonpf64}\OpenRGB\OpenRGB.exe')) or RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\OpenRGB'));
+end;
+
+procedure GetExtra(Task, Name, Id, Site: String);
+var
+  Code: Integer;
+  Args: String;
+begin
+  if not WizardIsTaskSelected(Task) then
+    exit;
+  WizardForm.StatusLabel.Caption := 'Downloading and installing ' + Name + '...';
+  Args := '/c winget install --id ' + Id + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity';
+  if not Exec(ExpandConstant('{cmd}'), Args, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    SuppressibleMsgBox(Name + ' could not be installed. You can get it from ' + Site + ' later. WeyrdRGB itself is installed.', mbInformation, MB_OK, IDOK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep <> ssPostInstall then
+    exit;
+  GetExtra('webview', 'WebView2 Runtime', 'Microsoft.EdgeWebView2Runtime', 'https://developer.microsoft.com/microsoft-edge/webview2');
+  { the driver first: OpenRGB looks for memory when it starts }
+  GetExtra('pawnio', 'PawnIO', 'namazso.PawnIO', 'https://pawnio.eu');
+  GetExtra('openrgb', 'OpenRGB', 'OpenRGB.OpenRGB', 'https://openrgb.org');
+end;
+
+{ Takes the sound module off the outputs (asks for permission when it is on any) and the autostart entry away.
+  The program is the only thing that can do it, so it stays when this fails, unless the user says otherwise. }
+procedure TakeModuleOff;
+var
+  Exe: String;
+  Code: Integer;
+begin
+  Exe := ExpandConstant('{app}\WeyrdRGB.exe');
+  while FileExists(Exe) do
+  begin
+    if Exec(Exe, '--uninstall', '', SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0) then
+      exit;
+    case SuppressibleMsgBox('The WeyrdRGB sound module could not be taken off your audio outputs. It needs administrator permission.' + #13#10#13#10 +
+      'Retry: ask again. Ignore: uninstall anyway and leave the module on. Abort: keep WeyrdRGB.', mbError, MB_ABORTRETRYIGNORE, IDABORT) of
+      IDABORT: Abort;
+      IDIGNORE: exit;
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    TakeModuleOff;
+  if CurUninstallStep = usPostUninstall then
+    if DirExists(ExpandConstant('{userappdata}\WeyrdRGB')) then
+      if SuppressibleMsgBox('Delete your WeyrdRGB settings and light profiles too?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
+        DelTree(ExpandConstant('{userappdata}\WeyrdRGB'), True, True, True);
+end;
