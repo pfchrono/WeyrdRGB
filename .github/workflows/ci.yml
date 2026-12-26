@@ -1,5 +1,5 @@
 # Every push: the build without warnings, the tests and the translations check.
-# A tag v*: the release build is packed into Arcmix-<version>.zip (and the bare Arcmix-<version>.exe
+# A tag v*: the release build is packed into WeyrdRGB-<version>.zip (and the bare WeyrdRGB-<version>.exe
 # for the app's "Update") and published as a release right away (the app's update check sees
 # published releases only).
 name: CI
@@ -63,6 +63,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            Arcmix-*.zip
-            Arcmix-*.exe
+            WeyrdRGB-*.zip
+            WeyrdRGB-*.exe
           draft: false
