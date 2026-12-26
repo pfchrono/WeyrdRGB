@@ -6,6 +6,7 @@
 mod chroma;
 mod gamesense;
 mod keys;
+pub mod library;
 mod native;
 mod shared;
 

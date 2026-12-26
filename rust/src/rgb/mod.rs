@@ -198,6 +198,8 @@ pub struct Patch {
     aura: String,
     /// "install" the driver for memory lights
     memory: String,
+    /// "fetch" Razer's library for games
+    library: String,
     /// "install" (or replace) | "remove" our light service
     service: String,
 }
@@ -221,6 +223,17 @@ pub fn patch(p: Patch) {
         std::thread::spawn(|| {
             let ok = conflicts::install_memory_driver();
             shared().memory = if ok { "" } else { "failed" };
+            server::notify_subs();
+        });
+    }
+    if p.library == "fetch" && std::mem::replace(&mut shared().library, "busy") != "busy" {
+        std::thread::spawn(|| {
+            let r = live::library::fetch();
+            shared().library = match r {
+                Ok(()) => "",
+                Err(live::library::Failed::Download) => "unreachable",
+                Err(live::library::Failed::Place) => "failed",
+            };
             server::notify_subs();
         });
     }
@@ -345,6 +358,8 @@ struct Shared {
     aura: &'static str,
     /// the driver for memory lights: "" fine, "missing", "busy" installing, "failed"
     memory: &'static str,
+    /// fetching Razer's library: "", "busy", "unreachable", "failed" (not put in place)
+    library: &'static str,
     /// our light service: "" not known yet, "on", "missing", "stopped", "old", "busy" with it, "failed" to
     /// install
     service: &'static str,
@@ -354,7 +369,7 @@ struct Shared {
     live: Option<String>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new(), playing: game::Playing::NONE, live: None });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", library: "", service: "", devs: Vec::new(), playing: game::Playing::NONE, live: None });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -382,6 +397,7 @@ pub struct StateJson {
     err: String,
     aura: &'static str,
     memory: &'static str,
+    library: &'static str,
     service: &'static str,
     /// the light service can be installed from this copy of the app
     installed: bool,
@@ -435,6 +451,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         err: s.err.clone(),
         aura: s.aura,
         memory: s.memory,
+        library: s.library,
         service: s.service,
         installed: service::setup::installed(),
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),

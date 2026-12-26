@@ -122,7 +122,7 @@ fn hash(data: &[u8]) -> Result<[u8; 32], String> {
     Ok(h)
 }
 
-fn sha256(data: &[u8]) -> Result<String, String> {
+pub fn sha256(data: &[u8]) -> Result<String, String> {
     Ok(hash(data)?.iter().map(|b| format!("{b:02x}")).collect())
 }
 

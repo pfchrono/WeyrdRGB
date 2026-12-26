@@ -38,7 +38,7 @@ use super::{
 use crate::{
     logf,
     rgb::{
-        helper,
+        helper, known,
         service::{Access, room},
     },
     server, util,
@@ -388,8 +388,16 @@ fn tell(stop: &AtomicBool, f: impl FnOnce(&mut super::Desk)) {
 }
 
 fn name(who: Client) -> String {
-    let path = util::exe_path_of(who.0);
-    let stem = std::path::Path::new(&path).file_stem().map(|s| title(&s.to_string_lossy())).unwrap_or_default();
+    name_of(std::path::Path::new(&util::exe_path_of(who.0)))
+}
+
+/// The game's name if we know it, or else that of its file.
+fn name_of(exe: &std::path::Path) -> String {
+    let file = exe.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    if let Some(k) = known::of(&file) {
+        return k.name.into();
+    }
+    let stem = exe.file_stem().map(|s| title(&s.to_string_lossy())).unwrap_or_default();
     if stem.is_empty() { "A game".into() } else { stem }
 }
 
@@ -452,17 +460,12 @@ fn set_state(s: u8) {
     }
 }
 
-/// Razer's library is where games look for it.
-fn library() -> bool {
-    std::env::var_os("SystemRoot").is_some_and(|w| std::path::Path::new(&w).join(r"System32\RzChromaSDK64.dll").exists())
-}
-
 /// What keeps games with Razer's library from being heard; empty — nothing.
 pub fn missing() -> &'static str {
     match STATE.load(Ordering::Relaxed) {
         TAKEN => "taken",
         NO_SERVICE => "service",
-        _ if !library() => "library",
+        _ if !super::library::there() => "library",
         _ => "",
     }
 }
@@ -524,6 +527,12 @@ mod tests {
         fn fill(&self, at: usize, b: &[u8]) {
             b.as_chunks::<4>().0.iter().enumerate().for_each(|(i, w)| self.set(at + 4 * i, u32::from_le_bytes(*w)));
         }
+    }
+
+    #[test]
+    fn names() {
+        let n = |p: &str| name_of(p.as_ref());
+        assert_eq!([n(r"C:\Games\Warframe.x64.exe"), n(r"C:\Games\Other Game.exe"), n("")], ["Warframe", "Other Game", "A game"]);
     }
 
     /// The game's side as well, under names that belong to this session only.

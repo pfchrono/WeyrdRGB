@@ -145,7 +145,7 @@ fn main() {
         std::process::exit(apomod::elevated(args.get(2).map_or("", |s| s.as_str()), args.get(3).map_or("", |s| s.as_str())));
     }
     if args.get(1).is_some_and(|a| a == rgb::conflicts::ELEVATED_ARG) {
-        std::process::exit(rgb::conflicts::elevated(args.get(2).map_or("", |s| s.as_str())));
+        std::process::exit(rgb::conflicts::elevated(args.get(2).map_or("", |s| s.as_str()), args.get(3).map_or("", |s| s.as_str())));
     }
     if args.get(1).is_some_and(|a| a == update::CHECK_ARG) {
         return; // it starts: all an update wants to know

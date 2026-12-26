@@ -76,6 +76,11 @@ fn ask(op: &str) -> bool {
     r == Some(0)
 }
 
+/// (background thread; Windows asks for administrator rights) Has Razer's library put in Windows' folder.
+pub fn place_library(from: &std::path::Path) -> bool {
+    ask(&format!("library-place \"{}\"", from.display()))
+}
+
 /// The driver for memory lights is installed.
 pub fn memory_driver() -> bool {
     open(PAWNIO, SERVICE_QUERY_STATUS).is_some()
@@ -104,12 +109,13 @@ pub fn set_light_service(install: bool) -> bool {
 }
 
 /// The elevated copy of the app: does that one thing and gives the exit code.
-pub fn elevated(op: &str) -> i32 {
+pub fn elevated(op: &str, arg: &str) -> i32 {
     match op {
         "aura-start" => turn(AURA, true),
         "aura-stop" => turn(AURA, false),
         "lights-install" => super::service::setup::install(),
         "lights-remove" => super::service::setup::remove(),
+        "library-place" => super::live::library::place(arg.as_ref()),
         _ => 2,
     }
 }

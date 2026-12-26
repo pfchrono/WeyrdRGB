@@ -147,6 +147,26 @@ window.RgbTab = function (h) {
       failed: 'The driver was not installed. Try again, or get it from its website.' }[m] || '';
   }
 
+  // Razer's library for games: offered while it is all that is missing
+  var razOpen = false, razWas = '';
+  $('razBtn').onclick = function () { razOpen = !razOpen; drawLibrary(); };
+  $('razGet').onclick = function () { razOpen = false; send({ library: 'fetch' }); };
+  $('razTerms').onclick = function () { api('/api/open', { url: 'https://www.razer.com/legal/razer-end-user-license-agreement' }); };
+  $('razSite').onclick = function () { api('/api/open', { url: 'https://www.razer.com/synapse-4' }); };
+  function drawLibrary() {
+    var busy = R.library === 'busy', ask = R.games.live && R.native_missing === 'library';
+    if (!ask || busy) razOpen = false;
+    // with the other way to get it in sight
+    else if (R.library === 'unreachable' && razWas !== 'unreachable') razOpen = true;
+    razWas = R.library;
+    hide('razRow', !ask && !busy); hide('razBtn', busy); hide('razBox', !razOpen);
+    hide('razSite', R.library !== 'unreachable');
+    $('razBtn').setAttribute('aria-expanded', String(razOpen));
+    $('razSub').textContent = { busy: 'Getting it from Razer. Windows may ask for permission…',
+      unreachable: 'It could not be downloaded from Razer. Try again later, or install Razer Synapse, which brings it too.',
+      failed: 'The file was not put in place. Try again.' }[R.library] || 'RzChromaSDK64.dll is not on this PC';
+  }
+
   $('arcBtn').onclick = function () { this.disabled = true; api('/api/apo', { op: 'takeover' }); };
   function drawArcmix(s) {
     var m = s.apoMod, n = m.arcmix, busy = m.busy === 'takeover';
@@ -274,8 +294,9 @@ window.RgbTab = function (h) {
       : R.native_missing === 'taken' ? 'Razer’s own Chroma service is running: games that use it keep sending their effects there'
       : R.chroma_taken ? 'Another program holds the Razer Chroma port: some Chroma games are not heard'
       : R.native_missing === 'service' ? 'Games such as Warframe also need the light service: see Memory and drive lights below'
-      : R.native_missing === 'library' ? 'Games such as Warframe also need Razer’s file RzChromaSDK64.dll, which is not on this PC'
+      : R.native_missing === 'library' ? 'Listening. Games such as Warframe also need a file from Razer: see below'
       : 'Listening for SteelSeries GG and Razer Chroma games';
+    drawLibrary();
     hide('rgbPlaying', !R.playing && !R.live);
     if (R.live) $('rgbPlaying').textContent = '“' + R.live + '” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.';
     else if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';

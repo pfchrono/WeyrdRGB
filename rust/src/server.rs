@@ -44,7 +44,7 @@ web_file!(rgb_js, "rgb.js");
 pub(crate) const FONT_TTF: &[u8] = include_bytes!("../../web/onest.ttf");
 
 /// Links the page may open in the browser.
-pub const OPEN_URLS: [&str; 8] = [
+pub const OPEN_URLS: [&str; 10] = [
     "https://vb-audio.com/Cable/",
     "https://shop.vb-audio.com/en/audio-apps/12-vb-cable-ab.html",
     "https://github.com/Swiftlyx/OpenChatMix",
@@ -53,6 +53,8 @@ pub const OPEN_URLS: [&str; 8] = [
     "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/",
     crate::apo::DOWNLOAD_PAGE,
     "https://pawnio.eu/",
+    "https://www.razer.com/legal/razer-end-user-license-agreement",
+    "https://www.razer.com/synapse-4",
     crate::update::RELEASES_PAGE,
 ];
 
