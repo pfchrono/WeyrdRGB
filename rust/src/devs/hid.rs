@@ -47,8 +47,10 @@ const SHOWN_EQ: [&str; 1] = ["arctis_7.yaml"];
 pub struct HidIface {
     pub path: String,
     pub mi: i32,
+    pub vid: u16,
     pub pid: u16,
     pub usage_page: u16,
+    pub usage: u16,
     pub in_len: u16,
     pub out_len: u16,
     pub feat_len: u16,
@@ -103,18 +105,26 @@ impl WriteErr {
 /// Writes a report through an overlapped handle (open_ov) on the caller's thread: waits up to
 /// WRITE_WAIT_MS, then cancels the write.
 fn write_ov(h: HANDLE, buf: Vec<u8>) -> Result<(), WriteErr> {
+    transfer(h, buf, WRITE_WAIT_MS, |data, ov| unsafe { WriteFile(h, Some(data), None, Some(ov)) }).map(|_| ())
+}
+
+/// One overlapped read or write, cancelled after `ms`; gives the buffer cut to what was transferred.
+fn transfer(h: HANDLE, buf: Vec<u8>, ms: u32, start: impl FnOnce(&mut [u8], *mut OVERLAPPED) -> windows::core::Result<()>) -> Result<Vec<u8>, WriteErr> {
     let ev = H(unsafe { CreateEventW(None, true, false, None) }.map_err(|e| WriteErr::Failed(e.to_string()))?);
     // boxed: a write the driver never gives back keeps its OVERLAPPED and buffer (leaked, never freed under it)
     let mut io = Box::new((OVERLAPPED { hEvent: ev.0, ..Default::default() }, buf));
     let (ov, data) = &mut *io;
-    if let Err(e) = unsafe { WriteFile(h, Some(data.as_slice()), None, Some(ov as *mut OVERLAPPED)) } {
+    if let Err(e) = start(data, ov) {
         if e.code() != ERROR_IO_PENDING.to_hresult() {
             return Err(WriteErr::Failed(e.to_string()));
         }
     }
-    if unsafe { WaitForSingleObject(ev.0, WRITE_WAIT_MS) } == WAIT_OBJECT_0 {
+    if unsafe { WaitForSingleObject(ev.0, ms) } == WAIT_OBJECT_0 {
         let mut n = 0u32;
-        return unsafe { GetOverlappedResult(h, ov as *const OVERLAPPED, &mut n, false) }.map_err(|e| WriteErr::Failed(e.to_string()));
+        unsafe { GetOverlappedResult(h, ov, &mut n, false) }.map_err(|e| WriteErr::Failed(e.to_string()))?;
+        let mut buf = std::mem::take(data);
+        buf.truncate(n as usize);
+        return Ok(buf);
     }
     let _ = unsafe { CancelIoEx(h, Some(ov as *const OVERLAPPED)) };
     if unsafe { WaitForSingleObject(ev.0, 1000) } != WAIT_OBJECT_0 {
@@ -125,8 +135,62 @@ fn write_ov(h: HANDLE, buf: Vec<u8>) -> Result<(), WriteErr> {
     Err(WriteErr::Timeout)
 }
 
-/// All HID interfaces of SteelSeries (VID 0x1038) with the interface number and capabilities.
+/// An open HID interface for whole reports; the first byte is the report number.
+pub struct Port {
+    h: H,
+    in_len: usize,
+    out_len: usize,
+    feat_len: usize,
+}
+
+impl Port {
+    pub fn open(hi: &HidIface) -> Option<Port> {
+        Some(Port { h: open_ov(&hi.path)?, in_len: hi.in_len.into(), out_len: hi.out_len.into(), feat_len: hi.feat_len.into() })
+    }
+
+    pub fn write(&self, data: &[u8]) -> Result<(), String> {
+        write_ov(self.h.0, padded(data, self.out_len)?).map_err(WriteErr::text)
+    }
+
+    pub fn feature(&self, data: &[u8]) -> Result<(), String> {
+        let b = padded(data, self.feat_len)?;
+        if unsafe { HidD_SetFeature(self.h.0, b.as_ptr() as *const c_void, b.len() as u32) } { Ok(()) } else { Err("HidD_SetFeature failed".into()) }
+    }
+
+    /// None — nothing came within `ms`.
+    pub fn read(&self, ms: u32) -> Option<Vec<u8>> {
+        transfer(self.h.0, vec![0u8; self.in_len], ms, |b, ov| unsafe { ReadFile(self.h.0, Some(b), None, Some(ov)) }).ok()
+    }
+}
+
+/// Windows takes reports of the interface's own length only.
+fn padded(data: &[u8], len: usize) -> Result<Vec<u8>, String> {
+    if data.len() > len {
+        return Err(format!("report of {} bytes, the device takes {len}", data.len()));
+    }
+    let mut b = data.to_vec();
+    b.resize(len, 0);
+    Ok(b)
+}
+
+/// The number after "vid"/"pid" in a lower-case path: "vid_054c" for USB, "vid&0002054c" for Bluetooth.
+fn path_id(lp: &str, key: &str) -> u16 {
+    let hex = |k: usize| {
+        let s = lp[k + 3..].strip_prefix(['_', '&'])?;
+        u32::from_str_radix(s.split(|c: char| !c.is_ascii_hexdigit()).next()?, 16).ok()
+    };
+    lp.match_indices(key).find_map(|(k, _)| hex(k)).unwrap_or(0) as u16
+}
+
+/// All HID interfaces of SteelSeries (VID 0x1038) on USB with the interface number and capabilities.
 pub fn enum_hid() -> Vec<HidIface> {
+    let mut all = find(|vid, _| vid == 0x1038);
+    all.retain(|h| h.path.to_lowercase().contains("vid_1038")); // Bluetooth has another form
+    all
+}
+
+/// The HID interfaces whose vendor and product are wanted; only those are opened.
+pub fn find(want: impl Fn(u16, u16) -> bool) -> Vec<HidIface> {
     let mut res = Vec::new();
     unsafe {
         let guid: GUID = HidD_GetHidGuid();
@@ -150,21 +214,21 @@ pub fn enum_hid() -> Vec<HidIface> {
             let w = std::slice::from_raw_parts(buf.as_ptr().add(4) as *const u16, (need as usize - 4) / 2);
             let path = util::from_wide(w);
             let lp = path.to_lowercase();
-            if !lp.contains("vid_1038") {
+            let (vid, pid) = (path_id(&lp, "vid"), path_id(&lp, "pid"));
+            if !want(vid, pid) {
                 continue;
             }
-            let pid = lp.find("pid_").and_then(|k| lp.get(k + 4..k + 8)).and_then(|h| u16::from_str_radix(h, 16).ok()).unwrap_or(0);
             // a device without several interfaces — interface 0
             let mi = lp.find("&mi_").and_then(|k| lp.get(k + 4..k + 6)).and_then(|h| i32::from_str_radix(h, 16).ok()).unwrap_or(0);
             // access 0 — capabilities only (system collections open this way too)
             let Some(h) = open(&path, 0) else { continue };
-            let mut hi = HidIface { path, mi, pid, container: crate::audio::btbatt::container(di.DevInst), ..Default::default() };
+            let mut hi = HidIface { path, mi, vid, pid, container: crate::audio::btbatt::container(di.DevInst), ..Default::default() };
             let mut ppd = PHIDP_PREPARSED_DATA::default();
             if HidD_GetPreparsedData(h.0, &mut ppd) {
                 let mut caps = HIDP_CAPS::default();
                 let _ = HidP_GetCaps(ppd, &mut caps);
                 let _ = HidD_FreePreparsedData(ppd);
-                (hi.usage_page, hi.in_len, hi.out_len, hi.feat_len) = (caps.UsagePage, caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength);
+                (hi.usage_page, hi.usage, hi.in_len, hi.out_len, hi.feat_len) = (caps.UsagePage, caps.Usage, caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength);
             }
             res.push(hi);
         }

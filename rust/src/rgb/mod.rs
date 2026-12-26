@@ -2,7 +2,9 @@
 
 pub mod conflicts;
 mod effects;
+mod lights;
 mod openrgb;
+mod usb;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -41,6 +43,8 @@ pub struct Device {
     /// OpenRGB's device type
     pub kind: u32,
     pub name: String,
+    /// where it is connected: the path of its HID interface, or OpenRGB's words for it
+    pub at: String,
     pub leds: usize,
     pub zones: Vec<Zone>,
 }
@@ -52,7 +56,7 @@ pub enum Poll {
     Closed,
 }
 
-/// Access to the lights. OpenRGB is the first one; drivers of our own take its place device by device.
+/// Access to the lights: our own drivers (usb) and OpenRGB, joined in lights.rs.
 trait Backend {
     fn devices(&mut self) -> Result<Vec<Device>, String>;
     /// Switches a device from its own effects to colours set by software.
@@ -60,6 +64,10 @@ trait Backend {
     fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String>;
     fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String>;
     fn poll(&mut self) -> Poll;
+    /// Why OpenRGB cannot be used; Ok while it answers.
+    fn openrgb(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 // ---------- settings ----------
@@ -251,6 +259,7 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
 
 #[derive(Default)]
 struct Shared {
+    /// OpenRGB answers
     connected: bool,
     err: String,
     aura: &'static str,
@@ -458,6 +467,11 @@ impl Session {
     }
 }
 
+fn show(s: &Session) {
+    let link = s.b.openrgb();
+    set_link(link.is_ok(), link.err().as_deref().unwrap_or(""), s.devs.clone());
+}
+
 fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
     let changed = {
         let mut s = shared();
@@ -469,7 +483,7 @@ fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
         changed
     };
     if changed {
-        logf!("rgb: {}", if connected { format!("{} devices", shared().devs.len()) } else { format!("no connection: {err}") });
+        logf!("rgb: {} devices, OpenRGB: {}", shared().devs.len(), if connected { "connected" } else { err });
         server::notify_subs();
     }
 }
@@ -525,9 +539,9 @@ fn run() {
         }
         if session.is_none() && now >= retry {
             retry = now + Duration::from_secs(5);
-            match openrgb::OpenRgb::connect().and_then(|b| Session::open(Box::new(b), &c)) {
+            match Session::open(Box::new(lights::Lights::new()), &c) {
                 Ok(s) => {
-                    set_link(true, "", s.devs.clone());
+                    show(&s);
                     session = Some(s);
                 }
                 Err(e) => set_link(false, &e, Vec::new()),
@@ -547,13 +561,13 @@ fn run() {
 
 fn pass(s: &mut Session, c: &RgbCfg, rescan: bool) -> Result<(), String> {
     let changed = match s.b.poll() {
-        Poll::Closed => return Err("OpenRGB closed the connection".into()),
+        Poll::Closed => return Err("the connection was closed".into()),
         Poll::Changed => true,
         Poll::Idle => false,
     };
     if changed || rescan {
         s.scan(c)?;
-        set_link(true, "", s.devs.clone());
+        show(s);
     }
     if RESTART.swap(false, Ordering::AcqRel) {
         s.controlled = false;
@@ -601,7 +615,7 @@ mod tests {
     }
 
     fn setup() -> Rc<RefCell<Log>> {
-        let dev = |id, name: &str, max| Device { id, kind: 0, name: name.into(), leds: 2, zones: vec![Zone { name: "z".into(), min: 2, max, leds: 2 }] };
+        let dev = |id, name: &str, max| Device { id, kind: 0, name: name.into(), at: String::new(), leds: 2, zones: vec![Zone { name: "z".into(), min: 2, max, leds: 2 }] };
         Rc::new(RefCell::new(Log { devs: vec![dev(0, "RAM", 2), dev(1, "RAM", 2), dev(2, "Board", 100)], ..Default::default() }))
     }
 

@@ -1,5 +1,5 @@
 //! Client of the OpenRGB SDK server (binary packets over TCP on this PC). It speaks protocol 3 of the
-//! SDK, which every OpenRGB since 0.7 accepts. A temporary backend: see `Backend` in mod.rs.
+//! SDK, which every OpenRGB since 0.7 accepts. It serves the devices we have no driver for yet: see lights.rs.
 
 use std::{
     io::{Read, Write},
@@ -211,9 +211,11 @@ fn parse_device(id: u32, b: &[u8]) -> Option<Device> {
     r.u32()?; // size of the block
     let kind = r.u32()?;
     let name = r.string()?;
-    for _ in 0..5 {
-        r.string()?; // vendor, description, version, serial, location
+    for _ in 0..4 {
+        r.string()?; // vendor, description, version, serial
     }
+    let at = r.string()?;
+    let at = at.strip_prefix("HID: ").unwrap_or(&at).to_string();
     let modes = r.u16()?;
     r.u32()?; // active mode
     for _ in 0..modes {
@@ -236,7 +238,7 @@ fn parse_device(id: u32, b: &[u8]) -> Option<Device> {
         r.u32()?;
     }
     let leds = r.u16()? as usize;
-    Some(Device { id, kind, name, leds, zones })
+    Some(Device { id, kind, name, at, leds, zones })
 }
 
 #[cfg(test)]
@@ -284,7 +286,7 @@ mod tests {
     #[test]
     fn device_description() {
         let d = parse_device(3, &sample()).unwrap();
-        assert_eq!((d.id, d.name.as_str(), d.leds), (3, "ASUS PRIME", 2));
+        assert_eq!((d.id, d.name.as_str(), d.at.as_str(), d.leds), (3, "ASUS PRIME", "x", 2));
         assert_eq!(d.zones.len(), 2);
         assert!(d.zones[1].resizable() && !d.zones[0].resizable());
         assert_eq!(d.zones[1].max, 500);

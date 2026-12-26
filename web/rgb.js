@@ -105,8 +105,8 @@ window.RgbTab = function (h) {
   function drawMemory() {
     var m = R.memory, ask = m === 'missing' || m === 'failed';
     var found = R.devs.some(function (d) { return d.kind === 1; });
-    hide('memRow', !m || m === 'missing' && found);
-    if (!ask || found) memOpen = false;
+    hide('memRow', !m || m === 'missing' && (found || !R.connected));
+    if (!ask || found || !R.connected) memOpen = false;
     hide('memBtn', !ask); hide('memBox', !memOpen);
     $('memBtn').setAttribute('aria-expanded', String(memOpen));
     $('memSub').textContent = { missing: 'RGB memory needs a small driver', busy: 'Installing. Windows may ask for permission…', restart: 'Driver installed. Restart OpenRGB to find your memory.',
@@ -189,7 +189,7 @@ window.RgbTab = function (h) {
     if (l.fx !== 'fade') slot = 'c1';
     var colored = /^(static|breathe|fade)$/.test(l.fx), c = l[slot] || l.c1;
     on('rgbOn', R.on);
-    $('rgbInfo').textContent = !R.connected ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
+    $('rgbInfo').textContent = !R.devs.length ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
     hide('rgbErr', R.connected || !R.err);
     hide('rgbAura', R.aura !== 'running'); hide('rgbAuraOff', R.aura !== 'stopped');
     bri.set(R.brightness); if (!bri.busy()) $('rgbBriV').textContent = R.brightness + '%';

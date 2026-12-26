@@ -7,9 +7,20 @@ One Windows tray app for every light in the PC, and for the sound of a SteelSeri
 
 ## Status
 
-Lights are reached through a running [OpenRGB](https://openrgb.org) server on `127.0.0.1:6742`. That is a stopgap: `rust/src/rgb/mod.rs` has a `Backend` trait so drivers of our own can take its place.
+WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 
-Whatever OpenRGB finds shows up in WeyrdRGB by itself: motherboards, memory, graphics cards, coolers, fan and strip controllers, keyboards, mice, headsets, monitors, cases and some smart lights. See its [supported devices](https://openrgb.org/devices.html). Tested here: Corsair Vengeance RGB Pro memory, DualSense, SteelSeries Apex 3, Razer Nommo Chroma, ASUS PRIME X570-PRO with fans on its addressable header, Seagate FireCuda.
+| Device | Checked on the real thing |
+|---|---|
+| Sony DualSense, over USB | yes |
+| Sony DualSense over Bluetooth, DualSense Edge | no |
+| SteelSeries Apex 3 | yes |
+| SteelSeries Apex 3 TKL | no |
+| Razer Nommo Chroma | yes |
+| ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
+
+Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: memory, drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). Checked that way: Corsair Vengeance RGB Pro memory and a Seagate FireCuda. The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
+
+To add a device of a protocol we know, add a line to `MODELS` in `rust/src/rgb/usb/mod.rs`. A new protocol is a file beside it with a `Driver`.
 
 On Windows, OpenRGB needs the [PawnIO](https://pawnio.eu) driver for memory such as Corsair Vengeance RGB. Without it the memory is not found. The RGB page offers to install it, or do it yourself and restart OpenRGB:
 

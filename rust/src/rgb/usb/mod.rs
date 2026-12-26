@@ -1,0 +1,319 @@
+//! Our own drivers for lights on USB and Bluetooth. A new device of a known protocol is a line in
+//! MODELS; a new protocol is a file with a `Driver`.
+
+mod aura;
+mod razer;
+mod sony;
+mod steelseries;
+
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use super::{Backend, Device, Poll, Rgb, Zone};
+use crate::{
+    devs::hid::{self, HidIface, Port},
+    logf,
+};
+
+/// Whole HID reports to and from one interface.
+trait Wire {
+    fn write(&self, report: &[u8]) -> Result<(), String>;
+    fn feature(&self, report: &[u8]) -> Result<(), String>;
+    /// None — nothing came within `ms`.
+    fn read(&self, ms: u32) -> Option<Vec<u8>>;
+}
+
+impl Wire for Port {
+    fn write(&self, report: &[u8]) -> Result<(), String> {
+        Port::write(self, report)
+    }
+    fn feature(&self, report: &[u8]) -> Result<(), String> {
+        Port::feature(self, report)
+    }
+    fn read(&self, ms: u32) -> Option<Vec<u8>> {
+        Port::read(self, ms)
+    }
+}
+
+type Link = Box<dyn Wire>;
+
+trait Driver {
+    fn zones(&self) -> Vec<Zone>;
+    /// Switches the device from its own effects to colours set by software.
+    fn take_control(&mut self) -> Result<(), String>;
+    fn resize(&mut self, _zone: usize, _leds: u32) {}
+    /// A colour for each LED, zone after zone.
+    fn write(&mut self, colors: &[Rgb]) -> Result<(), String>;
+}
+
+struct Model {
+    vid: u16,
+    pid: u16,
+    /// interface number, None — any
+    mi: Option<i32>,
+    /// usage page and usage, None — any
+    usage: Option<(u16, u16)>,
+    /// OpenRGB's device type
+    kind: u32,
+    /// OpenRGB's name, so settings made with it stay; "" — a motherboard, named by Windows
+    name: &'static str,
+    open: fn(Link, &HidIface) -> Result<Box<dyn Driver>, String>,
+}
+
+const BOARD: u32 = 0;
+const KEYBOARD: u32 = 5;
+const GAMEPAD: u32 = 10;
+const SPEAKER: u32 = 12;
+
+const fn model(vid: u16, pid: u16, kind: u32, name: &'static str, open: fn(Link, &HidIface) -> Result<Box<dyn Driver>, String>) -> Model {
+    Model { vid, pid, mi: None, usage: None, kind, name, open }
+}
+
+const MODELS: &[Model] = &[
+    model(0x054c, 0x0ce6, GAMEPAD, "Sony DualSense", sony::open),
+    model(0x054c, 0x0df2, GAMEPAD, "Sony DualSense Edge", sony::open),
+    Model { mi: Some(3), ..model(0x1038, 0x161a, KEYBOARD, "SteelSeries Apex 3", steelseries::open_10) },
+    Model { mi: Some(1), usage: Some((0xffc0, 1)), ..model(0x1038, 0x1622, KEYBOARD, "SteelSeries Apex 3 TKL", steelseries::open_8) },
+    Model { mi: Some(1), usage: Some((1, 3)), ..model(0x1532, 0x0517, SPEAKER, "Razer Nommo Chroma", razer::open_nommo) },
+    model(0x0b05, 0x18f3, BOARD, "", aura::open),
+    model(0x0b05, 0x1939, BOARD, "", aura::open),
+    Model { usage: Some((0xff72, 0xa1)), ..model(0x0b05, 0x19af, BOARD, "", aura::open) },
+    model(0x0b05, 0x1aa6, BOARD, "", aura::open),
+    model(0x0b05, 0x1bed, BOARD, "", aura::open),
+];
+
+fn model_of(h: &HidIface) -> Option<&'static Model> {
+    MODELS.iter().find(|m| (m.vid, m.pid) == (h.vid, h.pid) && m.mi.is_none_or(|i| i == h.mi) && m.usage.is_none_or(|u| u == (h.usage_page, h.usage)))
+}
+
+fn board_name() -> String {
+    let name = crate::util::reg_open_hklm64(r"HARDWARE\DESCRIPTION\System\BIOS").and_then(|k| k.string("BaseBoardProduct")).unwrap_or_default();
+    format!("ASUS {}", if name.trim().is_empty() { "motherboard" } else { name.trim() })
+}
+
+struct Open {
+    id: u32,
+    path: String,
+    kind: u32,
+    name: String,
+    drv: Box<dyn Driver>,
+}
+
+pub struct Usb {
+    open: Vec<Open>,
+    next_id: u32,
+    /// interfaces that did not work → how often in a row, when to try them again
+    failed: HashMap<String, (usize, Instant)>,
+    look: Instant,
+    changed: bool,
+}
+
+const LOOK: Duration = Duration::from_secs(3);
+/// Seconds until the next try after one failure, two, more: each try takes every device over again.
+const RETRY: [u64; 3] = [10, 30, 300];
+
+fn note_failure(failed: &mut HashMap<String, (usize, Instant)>, path: String, now: Instant) {
+    let e = failed.entry(path).or_insert((0, now));
+    *e = (e.0 + 1, now + Duration::from_secs(RETRY[e.0.min(RETRY.len() - 1)]));
+}
+
+impl Usb {
+    pub fn new() -> Self {
+        let mut u = Usb { open: Vec::new(), next_id: 0, failed: HashMap::new(), look: Instant::now(), changed: false };
+        u.look();
+        u
+    }
+
+    /// Opens what was plugged in and drops what is gone.
+    fn look(&mut self) {
+        let now = Instant::now();
+        self.look = now + LOOK;
+        let found: Vec<(HidIface, &Model)> = hid::find(|v, p| MODELS.iter().any(|m| (m.vid, m.pid) == (v, p))).into_iter().filter_map(|h| model_of(&h).map(|m| (h, m))).collect();
+        let before = self.open.len();
+        self.open.retain(|o| found.iter().any(|(h, _)| h.path == o.path));
+        self.changed |= self.open.len() != before;
+        self.failed.retain(|p, _| found.iter().any(|(h, _)| h.path == *p));
+        for (h, m) in found {
+            if self.failed.get(&h.path).is_some_and(|(_, t)| *t > now) || self.open.iter().any(|o| o.path == h.path) {
+                continue;
+            }
+            let name = if m.name.is_empty() { board_name() } else { m.name.into() };
+            match Port::open(&h).ok_or("cannot be opened".to_string()).and_then(|p| (m.open)(Box::new(p), &h)) {
+                Ok(drv) => {
+                    logf!("rgb: own driver for {name}");
+                    self.open.push(Open { id: self.next_id, path: h.path, kind: m.kind, name, drv });
+                    self.next_id += 1;
+                    self.changed = true;
+                }
+                Err(e) => {
+                    logf!("rgb: {name}: {e}");
+                    note_failure(&mut self.failed, h.path, now);
+                }
+            }
+        }
+    }
+
+    /// A device that fails is let go and tried again later; the others go on.
+    fn on(&mut self, id: u32, f: impl FnOnce(&mut dyn Driver) -> Result<(), String>) -> Result<(), String> {
+        let Some(i) = self.open.iter().position(|o| o.id == id) else { return Ok(()) };
+        if let Err(e) = f(self.open[i].drv.as_mut()) {
+            let o = self.open.remove(i);
+            logf!("rgb: {}: {e}", o.name);
+            note_failure(&mut self.failed, o.path, Instant::now());
+            self.changed = true;
+        }
+        Ok(())
+    }
+}
+
+impl Backend for Usb {
+    fn devices(&mut self) -> Result<Vec<Device>, String> {
+        let one = |o: &Open| {
+            let zones = o.drv.zones();
+            Device { id: o.id, kind: o.kind, name: o.name.clone(), at: o.path.clone(), leds: zones.iter().map(|z| z.leds as usize).sum(), zones }
+        };
+        Ok(self.open.iter().map(one).collect())
+    }
+
+    fn take_control(&mut self, id: u32) -> Result<(), String> {
+        self.on(id, |d| d.take_control())
+    }
+
+    fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String> {
+        self.on(id, |d| {
+            d.resize(zone as usize, leds);
+            Ok(())
+        })
+    }
+
+    fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String> {
+        self.on(id, |d| d.write(colors))?;
+        if let Some(o) = self.open.iter().find(|o| o.id == id) {
+            self.failed.remove(&o.path); // it works
+        }
+        Ok(())
+    }
+
+    fn poll(&mut self) -> Poll {
+        if Instant::now() >= self.look {
+            self.look();
+        }
+        if std::mem::take(&mut self.changed) { Poll::Changed } else { Poll::Idle }
+    }
+}
+
+fn fixed(name: &str, leds: u32) -> Zone {
+    Zone { name: name.into(), min: leds, max: leds, leds }
+}
+
+/// Puts the colours into a report one after another.
+fn put(report: &mut [u8], colors: &[Rgb]) {
+    for (b, c) in report.chunks_exact_mut(3).zip(colors) {
+        b.copy_from_slice(c);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        cell::RefCell,
+        collections::VecDeque,
+        rc::Rc,
+    };
+
+    use super::*;
+
+    /// Keeps what is sent and answers a request with the replies prepared for it.
+    #[derive(Default)]
+    pub struct Log {
+        pub sent: Vec<Vec<u8>>,
+        pub replies: Vec<(Vec<u8>, Vec<u8>)>,
+        pub waiting: VecDeque<Vec<u8>>,
+    }
+
+    #[derive(Clone, Default)]
+    pub struct Fake(pub Rc<RefCell<Log>>);
+
+    impl Wire for Fake {
+        fn write(&self, r: &[u8]) -> Result<(), String> {
+            let mut l = self.0.borrow_mut();
+            if let Some(i) = l.replies.iter().position(|(q, _)| r.starts_with(q)) {
+                let a = l.replies.remove(i).1;
+                l.waiting.push_back(a);
+            }
+            l.sent.push(r.to_vec());
+            Ok(())
+        }
+        fn feature(&self, r: &[u8]) -> Result<(), String> {
+            Wire::write(self, r)
+        }
+        fn read(&self, _: u32) -> Option<Vec<u8>> {
+            self.0.borrow_mut().waiting.pop_front()
+        }
+    }
+
+    #[test]
+    fn a_failing_device_is_tried_less_and_less() {
+        struct Broken;
+        impl Driver for Broken {
+            fn zones(&self) -> Vec<Zone> {
+                vec![fixed("z", 1)]
+            }
+            fn take_control(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn write(&mut self, _: &[Rgb]) -> Result<(), String> {
+                Err("stuck".into())
+            }
+        }
+        let mut u = Usb { open: Vec::new(), next_id: 0, failed: HashMap::new(), look: Instant::now(), changed: false };
+        for wait in [10, 30, 300, 300] {
+            u.open.push(Open { id: 7, path: "p".into(), kind: 0, name: "x".into(), drv: Box::new(Broken) });
+            u.take_control(7).unwrap();
+            u.write(7, &[[0; 3]]).unwrap();
+            assert!(u.open.is_empty() && std::mem::take(&mut u.changed));
+            let left = u.failed["p"].1 - Instant::now();
+            assert!(left.as_secs().abs_diff(wait) <= 1, "{left:?}");
+        }
+    }
+
+    #[test]
+    fn models_are_told_apart_by_interface() {
+        let h = |vid, pid, mi, usage_page, usage| HidIface { vid, pid, mi, usage_page, usage, ..Default::default() };
+        let name = |h: &HidIface| model_of(h).map(|m| m.name);
+        assert_eq!(name(&h(0x1532, 0x0517, 1, 1, 3)), Some("Razer Nommo Chroma"));
+        assert_eq!(name(&h(0x1532, 0x0517, 0, 12, 1)), None);
+        assert_eq!(name(&h(0x1038, 0x161a, 0, 1, 6)), None);
+        assert_eq!(name(&h(0x0b05, 0x19af, 2, 0xff72, 0xa1)), Some(""));
+        assert_eq!(name(&h(0x0b05, 0x19af, 2, 1, 1)), None);
+    }
+
+    /// The devices of this PC: `cargo test real_usb -- --ignored --nocapture`. Changes no light.
+    #[test]
+    #[ignore]
+    fn real_usb() {
+        let t = Instant::now();
+        let mut u = Usb::new();
+        println!("opened in {:?}", t.elapsed());
+        for d in u.devices().unwrap() {
+            println!("{} at {}: {:?}", d.name, d.at, d.zones);
+        }
+    }
+
+    /// Paints every device green 25 times: `cargo test real_paint -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_paint() {
+        let mut u = Usb::new();
+        for d in u.devices().unwrap() {
+            u.take_control(d.id).unwrap();
+            let t = Instant::now();
+            for _ in 0..25 {
+                u.write(d.id, &vec![[0, 255, 0]; d.leds]).unwrap();
+            }
+            println!("{}: {:?} a frame, still open: {}", d.name, t.elapsed() / 25, u.open.iter().any(|o| o.id == d.id));
+        }
+    }
+}

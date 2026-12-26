@@ -8,6 +8,18 @@ WeyrdRGB is a fork of [Arcmix](https://github.com/Fenderenko/Arcmix) by Fenderen
 and the module in the Windows audio engine are its code, changed since. Licensed under the GNU GPL v3, the same text as
 [LICENSE](LICENSE).
 
+## OpenRGB — GPL-2.0-or-later
+
+The light drivers in `rust/src/rgb/usb` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
+(commit 68d357c), by these authors and other contributors:
+
+- `sony.rs`: SonyDualSenseController by Flora Aubry
+- `steelseries.rs`: SteelSeriesApexTZoneController by Edbgon, SteelSeriesApex8ZoneController by Chris M (Dr_No) and Paul K. Gerke
+- `razer.rs`: RazerController by Adam Honse (CalcProgrammer1), which builds on [OpenRazer](https://github.com/openrazer/openrazer)
+- `aura.rs`: AsusAuraUSBController by Martin Hartl (inlart)
+
+They are used here under version 3 of the GNU GPL, the same text as [LICENSE](LICENSE).
+
 ## Linux-Arctis-Manager — GPL-3.0
 
 [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) by elegos and contributors.
