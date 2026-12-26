@@ -19,7 +19,9 @@ fn record(secs: u64) -> windows::core::Result<Vec<f32>> {
         let c: IAudioClient2 = dev.Activate(CLSCTX_ALL, None)?;
         let props = AudioClientProperties { cbSize: size_of::<AudioClientProperties>() as u32, Options: AUDCLNT_STREAMOPTIONS_RAW, ..Default::default() };
         if c.SetClientProperties(&props).is_err() {
-            println!("This microphone has no raw mode: switch \"Process microphone\" off in WeyrdRGB for a fair comparison.");
+            println!("This microphone cannot be recorded without Windows' effects.");
+            println!("Switch \"Process microphone\" OFF in WeyrdRGB (Microphone tab), then press Enter. Switch it on again after.");
+            let _ = std::io::stdin().read_line(&mut String::new());
         }
         // 48 kHz mono float, converted by Windows
         let f = WAVEFORMATEX { wFormatTag: 3, nChannels: 1, nSamplesPerSec: 48000, nAvgBytesPerSec: 192000, nBlockAlign: 4, wBitsPerSample: 32, cbSize: 0 };
