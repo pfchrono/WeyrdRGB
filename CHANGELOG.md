@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (2026-12-26)
+
+### New
+
+- Lights of Corsair and Logitech devices on USB, ported from OpenRGB
+
 ## 0.11.0 (2026-12-26)
 
 ### New
