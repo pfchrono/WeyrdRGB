@@ -44,9 +44,17 @@ def sign(exe, ver):
     subprocess.run(['pwsh', '-NoProfile', '-File', os.path.join(ROOT, 'tools', 'sign.ps1'), '-Exe', exe, '-Ver', ver], check=True)
 
 
+def no_home(exe):
+    """The name of the PC's user is nobody's business."""
+    home, data = os.path.expanduser('~').lower(), open(exe, 'rb').read().lower()
+    if any(h.encode(c) in data for h in (home, home.replace('\\', '/')) for c in ('utf-8', 'utf-16-le')):
+        sys.exit('this exe has your user folder in it: build it with tools/build.py')
+
+
 def main():
     ver = version()
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'rust', 'target', 'release', 'weyrdrgb.exe')
+    no_home(exe)
     title = f'WeyrdRGB {ver}'
     readme = open(os.path.join(ROOT, 'tools', 'release', 'README.txt'), encoding='utf-8').read()
     readme = readme.replace('{version}', ver).replace('{rule}', '=' * len(title))

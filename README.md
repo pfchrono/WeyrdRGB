@@ -21,7 +21,8 @@ needed for the equalizer or the microphone.
   need the light service and Razer's signed `RzChromaSDK64.dll` in `System32`. WeyrdRGB does not come with that file, but
   can download and start Razer's own Chroma SDK installer, which brings it (Razer's license applies). That installer also
   adds Razer's Chroma services; **Pause** in the same place keeps them from taking those games' lights. Tried
-  with Warframe; other games may need a fix or two.
+  with Warframe; other games may need a fix or two. Running that installer from WeyrdRGB and **Pause** have not been
+  tried on a real PC yet.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.
@@ -139,7 +140,7 @@ python tools/release.py --big       # the same for a big feature: 0.4.1 -> 0.5.0
 python tools/release.py --tag       # tags it
 ```
 
-Releases are built here and uploaded: install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `python tools/package.py` after a release build.
+Releases are built here and uploaded: install [Inno Setup 6](https://jrsoftware.org/isinfo.php) then run `python tools/build.py` and `python tools/package.py`.
 
 Updates are signed here, not on GitHub, so that nobody who gets into the account can send one out. `pwsh tools/sign.ps1 -NewKey` makes the key once, `-Backup <file>` copies it under a password: without the key, copies already installed can only be updated by hand. From then on `tools/package.py` writes `WeyrdRGB-<version>.exe.sig`; upload it with the exe. GitHub Actions only builds and tests.
 
