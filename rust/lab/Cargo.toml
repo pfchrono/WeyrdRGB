@@ -1,0 +1,20 @@
+[package]
+name = "denoise-lab"
+version = "0.1.0"
+edition = "2024"
+description = "Compares the noise suppressors of WeyrdRGB on one recording"
+license = "GPL-3.0-only"
+publish = false
+
+[lints.rust]
+unexpected_cfgs = "allow"
+
+[dependencies]
+deep_filter = { path = "../df" }
+ndarray = "0.15"
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_System_Com", "Win32_Security", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
+
+[workspace]
+
+[profile.release]
+lto = "thin"

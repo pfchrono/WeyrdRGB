@@ -36,6 +36,12 @@ and [AMDFamily17.p](https://github.com/namazso/PawnIO.Modules/blob/main/AMDFamil
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), Copyright (C) LibreHardwareMonitor and
 Contributors, partial Copyright (C) Michael Möller and Contributors. The Mozilla Public License 2.0 is at https://mozilla.org/MPL/2.0/.
 
+## DeepFilterNet — MIT or Apache-2.0
+
+`rust/df` and `rust/models/DeepFilterNet3_onnx.tar.gz` are the runtime and the DeepFilterNet 3 model of
+[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) by Hendrik Schröter (commit 7b14b89), unchanged; the license texts are
+in `rust/df`. Used by the comparison tool `rust/lab` only; the app does not contain them.
+
 ## Linux-Arctis-Manager — GPL-3.0
 
 [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) by elegos and contributors.

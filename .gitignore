@@ -9,3 +9,6 @@ rust/apo/target/
 *.zip
 tools/mock/icons/
 /RELEASE_NOTES.md
+rust/lab/target/
+rust/df/target/
+denoise-lab-result/
