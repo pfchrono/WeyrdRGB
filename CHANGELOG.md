@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.3 (2026-12-26)
+
+### Fixed
+
+- The diagnostic report blanks out who made it
+
 ## 0.16.2 (2026-12-26)
 
 ### New
