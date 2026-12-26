@@ -10,15 +10,24 @@ and the module in the Windows audio engine are its code, changed since. Licensed
 
 ## OpenRGB — GPL-2.0-or-later
 
-The light drivers in `rust/src/rgb/usb` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
+The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
 (commit 68d357c), by these authors and other contributors:
 
 - `sony.rs`: SonyDualSenseController by Flora Aubry
 - `steelseries.rs`: SteelSeriesApexTZoneController by Edbgon, SteelSeriesApex8ZoneController by Chris M (Dr_No) and Paul K. Gerke
 - `razer.rs`: RazerController by Adam Honse (CalcProgrammer1), which builds on [OpenRazer](https://github.com/openrazer/openrazer)
 - `aura.rs`: AsusAuraUSBController by Martin Hartl (inlart)
+- `drives.rs`: SeagateController by Adam Honse (CalcProgrammer1)
+- `memory.rs`: CorsairDRAMController by Adam Honse (CalcProgrammer1) and Erik Gilling (konkers)
 
 They are used here under version 3 of the GNU GPL, the same text as [LICENSE](LICENSE).
+
+## PawnIO.Modules — LGPL-2.1-or-later
+
+`rust/src/rgb/service/SmbusPIIX4.bin` is the signed module SmbusPIIX4 of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)
+by namazso, unchanged; Copyright (C) 2025 Steve-Tech. The light service loads it into the PawnIO driver to reach the memory bus of AMD
+chipsets. Its source is [SmbusPIIX4.p](https://github.com/namazso/PawnIO.Modules/blob/main/SmbusPIIX4.p); the license text is in
+[docs/licenses/LGPL-2.1.txt](docs/licenses/LGPL-2.1.txt) (LGPL-2.1.txt beside the program).
 
 ## Linux-Arctis-Manager — GPL-3.0
 
@@ -193,9 +202,9 @@ These are separate programs that the user installs. WeyrdRGB contains none of th
 
 - [OpenRGB](https://openrgb.org) by Adam Honse (CalcProgrammer1) and contributors, GPL-2.0. WeyrdRGB talks to its SDK server
   over a local network connection to reach the lights.
-- [PawnIO](https://pawnio.eu) by namazso, a signed kernel driver. OpenRGB needs it on Windows to reach lights on the SMBus, such as
-  Corsair memory. [Its source](https://github.com/namazso/PawnIO) is GPL-2.0-or-later with an exception for programs
-  that only use its device interface; its [modules](https://github.com/namazso/PawnIO.Modules) are LGPL-2.1.
+- [PawnIO](https://pawnio.eu) by namazso, a signed kernel driver. WeyrdRGB's light service and OpenRGB need it to reach lights on the SMBus,
+  such as Corsair memory. [Its source](https://github.com/namazso/PawnIO) is GPL-2.0-or-later with an exception for programs
+  that only use its device interface.
 
 ## Not included
 

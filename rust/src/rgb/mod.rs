@@ -2,8 +2,10 @@
 
 pub mod conflicts;
 mod effects;
+mod helper;
 mod lights;
 mod openrgb;
+pub mod service;
 mod usb;
 
 use std::{
@@ -164,6 +166,8 @@ pub struct Patch {
     aura: String,
     /// "install" the driver for memory lights
     memory: String,
+    /// "install" (or replace) | "remove" our light service
+    service: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -178,12 +182,19 @@ pub fn patch(p: Patch) {
     if p.memory == "install" && std::mem::replace(&mut shared().memory, "busy") != "busy" {
         std::thread::spawn(|| {
             let ok = conflicts::install_memory_driver();
-            let now = match ok {
-                false => "failed",
-                true if conflicts::restart_openrgb() => "",
-                true => "restart",
-            };
-            shared().memory = now;
+            shared().memory = if ok { "" } else { "failed" };
+            server::notify_subs();
+        });
+    }
+    if matches!(p.service.as_str(), "install" | "remove") && std::mem::replace(&mut shared().service, "busy") != "busy" {
+        let install = p.service == "install";
+        std::thread::spawn(move || {
+            let ok = conflicts::set_light_service(install);
+            if ok {
+                helper::OTHER_REV.store(false, Ordering::Relaxed); // the new one says which it is
+            }
+            shared().service = if install && !ok { "failed" } else { "" };
+            refresh_aura();
             server::notify_subs();
         });
     }
@@ -263,13 +274,15 @@ struct Shared {
     connected: bool,
     err: String,
     aura: &'static str,
-    /// the driver for memory lights: "" fine, "missing", "busy" installing, "failed", "restart" —
-    /// installed, the user has to restart OpenRGB
+    /// the driver for memory lights: "" fine, "missing", "busy" installing, "failed"
     memory: &'static str,
+    /// our light service: "" not known yet, "on", "missing", "stopped", "old", "busy" with it, "failed" to
+    /// install
+    service: &'static str,
     devs: Vec<(String, Device)>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", devs: Vec::new() });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new() });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -294,6 +307,7 @@ pub struct StateJson {
     err: String,
     aura: &'static str,
     memory: &'static str,
+    service: &'static str,
     profiles: Vec<String>,
     devs: Vec<DevJson>,
 }
@@ -331,6 +345,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         err: s.err.clone(),
         aura: s.aura,
         memory: s.memory,
+        service: s.service,
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
@@ -339,19 +354,32 @@ pub fn state(c: &RgbCfg) -> StateJson {
 /// What is known about the memory driver after a look at it.
 fn memory_now(was: &'static str, installed: bool) -> &'static str {
     match (was, installed) {
-        ("busy" | "restart", _) | ("failed", false) => was,
+        ("busy", _) | ("failed", false) => was,
         (_, true) => "",
         (_, false) => "missing",
     }
 }
 
+/// The same about our light service; `state` as `conflicts::light_service_state` gives it.
+fn service_now(was: &'static str, state: &str, other_rev: bool) -> &'static str {
+    match (was, state, other_rev) {
+        ("busy", ..) => was,
+        (_, "running", false) => "on",
+        ("failed", ..) => was,
+        (_, "running", true) => "old",
+        (_, "", _) => "missing",
+        _ => "stopped",
+    }
+}
+
 fn refresh_aura() {
-    let (now, driver) = (conflicts::aura(), conflicts::memory_driver());
+    let (now, driver, ours) = (conflicts::aura(), conflicts::memory_driver(), conflicts::light_service_state());
     let changed = {
         let mut s = shared();
         let memory = memory_now(s.memory, driver);
-        let changed = (s.aura, s.memory) != (now, memory);
-        (s.aura, s.memory) = (now, memory);
+        let service = service_now(s.service, ours, helper::OTHER_REV.load(Ordering::Relaxed));
+        let changed = (s.aura, s.memory, s.service) != (now, memory, service);
+        (s.aura, s.memory, s.service) = (now, memory, service);
         changed
     };
     if changed {
@@ -476,9 +504,6 @@ fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
     let changed = {
         let mut s = shared();
         let changed = s.connected != connected || s.err != err || s.devs != devs;
-        if !connected && s.memory == "restart" {
-            s.memory = ""; // OpenRGB went away: it is being restarted
-        }
         (s.connected, s.err, s.devs) = (connected, err.to_string(), devs);
         changed
     };
@@ -715,8 +740,16 @@ mod tests {
         assert_eq!(memory_now("missing", true), "");
         assert_eq!(memory_now("failed", false), "failed");
         assert_eq!(memory_now("failed", true), "");
-        // these end by themselves
-        assert_eq!((memory_now("busy", true), memory_now("restart", true)), ("busy", "restart"));
+        assert_eq!(memory_now("busy", true), "busy"); // ends by itself
+    }
+
+    #[test]
+    fn the_light_service_state() {
+        assert_eq!((service_now("", "", false), service_now("missing", "running", false), service_now("on", "running", true)), ("missing", "on", "old"));
+        assert_eq!((service_now("on", "stopped", false), service_now("stopped", "running", false)), ("stopped", "on"));
+        // told until it works: a refused permission, a service that does not start
+        assert_eq!((service_now("failed", "", false), service_now("failed", "running", true), service_now("failed", "stopped", false)), ("failed", "failed", "failed"));
+        assert_eq!((service_now("failed", "running", false), service_now("busy", "running", false)), ("on", "busy"));
     }
 
     #[test]

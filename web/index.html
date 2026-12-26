@@ -26,7 +26,7 @@
     <div class="row"><div class="grow"><div class="rgbh">Lights</div><div class="sub" id="rgbInfo"></div></div><button class="sw" id="rgbOn" role="switch" aria-label="Lights"><i></i></button></div>
     <div class="slv"><span>Brightness</span><b id="rgbBriV"></b></div><div id="rgbBri" aria-label="Brightness"></div>
   </div>
-  <div class="note hide" id="rgbErr">Missing a light? Memory, drives and some brands still need OpenRGB, and it is not running.</div>
+  <div class="note hide" id="rgbErr">No lights found. Some brands still need OpenRGB, and it is not running.</div>
   <div class="note warn hide" id="rgbAura">ASUS Aura is running and keeps repainting your motherboard and fans.<div class="chips" style="margin-top:8px"><button class="chip acc" id="rgbAuraBtn">Pause Aura</button></div></div>
   <div class="card">
     <div class="seg" id="rgbSync"><button data-v="all">All together</button><button data-v="dev">Per device</button></div>
@@ -50,8 +50,10 @@
   <div class="card">
     <div class="row"><div class="grow"><div>Audio features</div><div class="sub" id="audioSub"></div></div><button class="sw" id="swAudio" role="switch" aria-label="Audio features"><i></i></button></div>
     <div class="note warn hide" id="arcBox"><div id="arcText"></div><div class="chips" style="margin-top:8px"><button class="chip acc" id="arcBtn">Replace Arcmix's module</button></div></div>
+    <div class="row hide" id="svcRow"><div class="grow"><div>Memory and drive lights</div><div class="sub" id="svcSub" role="status"></div></div><button class="chip" id="svcBtn"></button></div>
+    <div class="note hide" id="svcBox">Windows lets only administrators reach these lights, and WeyrdRGB does not run as one. A small part of it would run as a Windows service instead. It only paints Seagate FireCuda drives and Corsair DDR4 memory. Windows asks for permission once.<div class="chips" style="margin-top:8px"><button class="chip acc" id="svcInstall">Install light service</button></div></div>
     <div class="row hide" id="memRow"><div class="grow"><div>Lights on memory sticks</div><div class="sub" id="memSub"></div></div><button class="chip" id="memBtn" aria-expanded="false" aria-controls="memBox">Set up</button></div>
-    <div class="note hide" id="memBox"><b>PawnIO</b> by namazso. Free software: GPL-2.0 or later.<div class="sub" style="margin-top:4px;line-height:1.5">A signed Windows driver, separate from WeyrdRGB. OpenRGB uses it to reach memory lights, such as Corsair Vengeance RGB. It lets programs with administrator rights access hardware directly. The official version is downloaded with Windows Package Manager. Windows asks for permission, and you can uninstall it in Windows Settings.</div><div class="chips" style="margin-top:8px"><button class="chip acc" id="memInstall">Install PawnIO</button><button class="chip" id="memSite">Its website</button></div></div>
+    <div class="note hide" id="memBox"><b>PawnIO</b> by namazso. Free software: GPL-2.0 or later.<div class="sub" style="margin-top:4px;line-height:1.5">A signed Windows driver, separate from WeyrdRGB. WeyrdRGB's light service uses it to reach memory lights, such as Corsair Vengeance RGB. It lets programs with administrator rights access hardware directly. The official version is downloaded with Windows Package Manager. Windows asks for permission, and you can uninstall it in Windows Settings.</div><div class="chips" style="margin-top:8px"><button class="chip acc" id="memInstall">Install PawnIO</button><button class="chip" id="memSite">Its website</button></div></div>
     <div class="row hide" id="rgbAuraOff"><div class="grow"><div>ASUS Aura is stopped</div><div class="sub">It comes back when Windows restarts</div></div><button class="chip" id="rgbAuraBack">Start it</button></div>
   </div>
 </section>

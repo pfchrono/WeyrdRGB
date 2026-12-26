@@ -38,6 +38,9 @@ fn main() {
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("weyrdrgb.res");
     fs::write(&out, res).unwrap();
     println!("cargo:rustc-link-arg-bins={}", out.display());
+    // the DLLs of Windows come from its own folder only, never from beside the exe: a copy of it runs with
+    // administrator rights
+    println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
 }
 
 struct Icon {

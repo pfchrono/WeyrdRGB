@@ -44,6 +44,7 @@ def main():
         ('README.txt', readme.replace('\r\n', '\n').replace('\n', '\r\n').encode('utf-8')),
         ('LICENSE.txt', crlf(os.path.join(ROOT, 'LICENSE'))),
         ('THIRD_PARTY.md', open(os.path.join(ROOT, 'THIRD_PARTY.md'), 'rb').read()),
+        ('LGPL-2.1.txt', crlf(os.path.join(ROOT, 'docs', 'licenses', 'LGPL-2.1.txt'))),
         ('OFL-Onest.txt', crlf(os.path.join(ROOT, 'web', 'OFL-Onest.txt'))),
     ]
     out = os.path.join(ROOT, f'WeyrdRGB-{ver}.zip')

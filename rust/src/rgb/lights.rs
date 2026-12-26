@@ -1,19 +1,23 @@
-//! All lights of the PC: those our own drivers reach, then the rest through OpenRGB while it runs.
+//! All lights of the PC: those our own drivers reach, in the app or in our light service, then
+//! the rest through OpenRGB while it runs.
 
 use std::{
     sync::mpsc::{self, Receiver, TryRecvError},
     time::{Duration, Instant},
 };
 
-use super::{Backend, Device, Poll, Rgb, keyed, openrgb::OpenRgb, usb::Usb};
+use super::{Backend, Device, Poll, Rgb, helper::Helper, keyed, openrgb::OpenRgb, usb::Usb};
 use crate::config;
 
 /// Set in the numbers of OpenRGB's devices.
 const THEIRS: u32 = 1 << 31;
+/// Set in the numbers of the light service's devices.
+const HELPER: u32 = 1 << 30;
 const RETRY: Duration = Duration::from_secs(5);
 
 pub struct Lights {
     own: Usb,
+    helper: Helper,
     orgb: Option<OpenRgb>,
     /// a connection being made: without a server that takes a while
     joining: Option<Receiver<Result<OpenRgb, String>>>,
@@ -26,7 +30,7 @@ pub struct Lights {
 
 impl Lights {
     pub fn new() -> Self {
-        Lights { own: Usb::new(), orgb: None, joining: None, retry: Instant::now(), stuck: 0, err: String::new(), changed: false }
+        Lights { own: Usb::new(), helper: Helper::new(), orgb: None, joining: None, retry: Instant::now(), stuck: 0, err: String::new(), changed: false }
     }
 
     fn lost(&mut self, e: String) {
@@ -61,6 +65,7 @@ impl Lights {
 impl Backend for Lights {
     fn devices(&mut self) -> Result<Vec<Device>, String> {
         let mut devs = self.own.devices()?;
+        devs.extend(self.helper.devices()?.into_iter().map(|d| Device { id: d.id | HELPER, ..d }));
         match self.orgb.as_mut().map(|o| o.devices()) {
             Some(Ok(theirs)) => {
                 self.stuck = 0;
@@ -92,6 +97,7 @@ impl Backend for Lights {
     fn poll(&mut self) -> Poll {
         self.join();
         self.changed |= matches!(self.own.poll(), Poll::Changed);
+        self.changed |= matches!(self.helper.poll(), Poll::Changed);
         match self.orgb.as_mut().map(|o| o.poll()) {
             Some(Poll::Changed) => self.changed = true,
             Some(Poll::Closed) => self.lost("OpenRGB closed the connection".into()),
@@ -108,6 +114,9 @@ impl Backend for Lights {
 impl Lights {
     /// Losing OpenRGB does not stop our own devices.
     fn on(&mut self, id: u32, f: impl FnOnce(&mut dyn Backend, u32) -> Result<(), String>) -> Result<(), String> {
+        if id & HELPER != 0 && id & THEIRS == 0 {
+            return f(&mut self.helper, id & !HELPER);
+        }
         if id & THEIRS == 0 {
             return f(&mut self.own, id);
         }

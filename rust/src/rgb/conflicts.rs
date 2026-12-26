@@ -1,23 +1,21 @@
 //! Other software around the lights: services that write to them too (only those seen to fight with ours
-//! are listed), and the driver OpenRGB needs for memory.
+//! are listed), the driver for memory, and the elevated copy that installs our light service.
 
 use windows::{
     Win32::System::Services::{
-        CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_CONTROL_STOP, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
-        SERVICE_START, SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
+        CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QueryServiceStatus, QueryServiceStatusEx, SC_HANDLE, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_CONTROL_STOP, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
+        SERVICE_START, SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STATUS_PROCESS, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
     },
     core::{HSTRING, PCWSTR},
 };
 
 /// ASUS Aura: its service redraws the motherboard and its addressable header.
 const AURA: &str = "LightingService";
-/// PawnIO, a signed driver by namazso: OpenRGB reaches the SMBus, where memory lights are, through it.
+/// PawnIO, a signed driver by namazso: the way to the SMBus, where memory lights are.
 const PAWNIO: &str = "PawnIO";
-/// OpenRGB, when it is installed as a service.
-const OPENRGB: &str = "OpenRGB";
 pub const ELEVATED_ARG: &str = "--service";
 
-struct Service(SC_HANDLE);
+pub(super) struct Service(pub(super) SC_HANDLE);
 
 impl Drop for Service {
     fn drop(&mut self) {
@@ -25,7 +23,7 @@ impl Drop for Service {
     }
 }
 
-fn open(name: &str, access: u32) -> Option<Service> {
+pub(super) fn open(name: &str, access: u32) -> Option<Service> {
     unsafe {
         let m = Service(OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT).ok()?);
         OpenServiceW(m.0, &HSTRING::from(name), access).ok().map(Service)
@@ -40,7 +38,25 @@ fn state(s: &Service) -> Option<SERVICE_STATUS_CURRENT_STATE> {
 
 /// "" — Aura is not installed, "running", "stopped".
 pub fn aura() -> &'static str {
-    match open(AURA, SERVICE_QUERY_STATUS).as_ref().and_then(state) {
+    run_state(AURA)
+}
+
+/// The same of our light service.
+pub fn light_service_state() -> &'static str {
+    run_state(super::service::NAME)
+}
+
+/// The process of our light service while it runs: only that one is trusted on its pipe.
+pub fn light_service_pid() -> Option<u32> {
+    let s = open(super::service::NAME, SERVICE_QUERY_STATUS)?;
+    let mut st = SERVICE_STATUS_PROCESS::default();
+    let buf = unsafe { std::slice::from_raw_parts_mut((&raw mut st).cast::<u8>(), size_of_val(&st)) };
+    unsafe { QueryServiceStatusEx(s.0, SC_STATUS_PROCESS_INFO, Some(buf), &mut 0) }.ok()?;
+    (st.dwProcessId != 0).then_some(st.dwProcessId)
+}
+
+fn run_state(name: &str) -> &'static str {
+    match open(name, SERVICE_QUERY_STATUS).as_ref().and_then(state) {
         None => "",
         Some(SERVICE_STOPPED) => "stopped",
         Some(_) => "running",
@@ -76,10 +92,15 @@ pub fn install_memory_driver() -> bool {
     memory_driver()
 }
 
-/// (background thread) OpenRGB looks for devices when it starts. False: it is no service, or it did not
-/// restart, so the user has to do it.
-pub fn restart_openrgb() -> bool {
-    open(OPENRGB, SERVICE_QUERY_STATUS).is_some() && ask("openrgb-restart")
+/// Our light service is installed.
+pub fn light_service() -> bool {
+    open(super::service::NAME, SERVICE_QUERY_STATUS).is_some()
+}
+
+/// (background thread; Windows asks for administrator rights) Installs or replaces our light service, or
+/// removes it.
+pub fn set_light_service(install: bool) -> bool {
+    ask(if install { "lights-install" } else { "lights-remove" })
 }
 
 /// The elevated copy of the app: does that one thing and gives the exit code.
@@ -87,16 +108,14 @@ pub fn elevated(op: &str) -> i32 {
     match op {
         "aura-start" => turn(AURA, true),
         "aura-stop" => turn(AURA, false),
-        "openrgb-restart" => match turn(OPENRGB, false) {
-            0 => turn(OPENRGB, true),
-            e => e,
-        },
+        "lights-install" => super::service::setup::install(),
+        "lights-remove" => super::service::setup::remove(),
         _ => 2,
     }
 }
 
 /// Starts or stops a service and waits until it is so.
-fn turn(name: &str, run: bool) -> i32 {
+pub(super) fn turn(name: &str, run: bool) -> i32 {
     let (access, want) = if run { (SERVICE_START, SERVICE_RUNNING) } else { (SERVICE_STOP, SERVICE_STOPPED) };
     let Some(s) = open(name, access | SERVICE_QUERY_STATUS) else { return 3 };
     if state(&s) == Some(want) {

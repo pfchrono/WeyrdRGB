@@ -40,14 +40,15 @@ OutputBaseFilename=WeyrdRGB-{#MyVer}-setup
 Source: "{#MyExe}"; DestDir: "{app}"; DestName: "WeyrdRGB.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\licenses\LGPL-2.1.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\web\OFL-Onest.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
 Name: autostart; Description: "Start WeyrdRGB with Windows"; Flags: checkedonce
 Name: desktop; Description: "Desktop shortcut"; Flags: unchecked
 Name: webview; Description: "Microsoft Edge WebView2 Runtime (needed for the window)"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Check: NeedWebView
-Name: pawnio; Description: "PawnIO driver by namazso: for lights on memory sticks. It lets programs run as administrator reach hardware directly"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedPawnIO
-Name: openrgb; Description: "OpenRGB: for memory, drives and brands WeyrdRGB has no driver for yet"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedOpenRGB
+Name: pawnio; Description: "PawnIO driver by namazso: for lights on Corsair memory. It lets programs run as administrator reach hardware directly"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedPawnIO
+Name: openrgb; Description: "OpenRGB: only for brands WeyrdRGB has no driver for yet"; GroupDescription: "Missing on this PC, downloaded from their authors:"; Flags: unchecked; Check: NeedOpenRGB
 
 [Icons]
 Name: "{autoprograms}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"
@@ -113,7 +114,7 @@ begin
   GetExtra('openrgb', 'OpenRGB', 'OpenRGB.OpenRGB', 'https://openrgb.org');
 end;
 
-{ Takes the sound module off the outputs (asks for permission when it is on any) and the autostart entry away.
+{ Takes the sound module, the light service (asks for permission when there is any) and the autostart entry away.
   The program is the only thing that can do it, so it stays when this fails, unless the user says otherwise. }
 procedure TakeModuleOff;
 var
@@ -125,8 +126,8 @@ begin
   begin
     if Exec(Exe, '--uninstall', '', SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0) then
       exit;
-    case SuppressibleMsgBox('The WeyrdRGB sound module could not be taken off your audio outputs. It needs administrator permission.' + #13#10#13#10 +
-      'Retry: ask again. Ignore: uninstall anyway and leave the module on. Abort: keep WeyrdRGB.', mbError, MB_ABORTRETRYIGNORE, IDABORT) of
+    case SuppressibleMsgBox('The WeyrdRGB sound module or light service could not be removed. That needs administrator permission.' + #13#10#13#10 +
+      'Retry: ask again. Ignore: uninstall anyway and leave it installed. Abort: keep WeyrdRGB.', mbError, MB_ABORTRETRYIGNORE, IDABORT) of
       IDABORT: Abort;
       IDIGNORE: exit;
     end;

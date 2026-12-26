@@ -130,6 +130,9 @@ pub fn windows_version() -> (u32, u32, u32) {
 fn main() {
     // the elevated copy for the one-time Equalizer APO setup: it does that and exits (no window, no mutex)
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == rgb::service::ARG) {
+        std::process::exit(rgb::service::main());
+    }
     if args.get(1).is_some_and(|a| a == "--apo-setup") {
         std::process::exit(apo::elevated_setup(args.get(2).map_or("", |s| s.as_str())));
     }

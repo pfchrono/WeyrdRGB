@@ -97,6 +97,24 @@ window.RgbTab = function (h) {
     api('/api/cfg', { audio: want }).then(function () { return api('/api/restart', {}); }).then(failed, function () { failed(); });
   };
 
+  // our light service, for lights only administrators reach
+  var svcOpen = false;
+  $('svcBtn').onclick = function () {
+    if (R.service === 'on') send({ service: 'remove' });
+    else if (R.service === 'old' || R.service === 'stopped') send({ service: 'install' });
+    else { svcOpen = !svcOpen; drawService(); }
+  };
+  $('svcInstall').onclick = function () { svcOpen = false; send({ service: 'install' }); };
+  function drawService() {
+    var v = R.service, ask = v === 'missing' || v === 'failed';
+    if (!ask) svcOpen = false;
+    hide('svcRow', !v); hide('svcBtn', v === 'busy'); hide('svcBox', !svcOpen);
+    $('svcSub').textContent = { missing: 'FireCuda drives and Corsair memory need a small service', on: 'Light service is running', old: 'The light service is from another version', stopped: 'The light service is stopped', busy: 'Working. Windows may ask for permission…',
+      failed: 'The service was not installed. Try again.' }[v] || '';
+    $('svcBtn').textContent = v === 'on' ? 'Remove' : v === 'old' ? 'Update' : v === 'stopped' ? 'Start' : 'Set up';
+    if (ask) $('svcBtn').setAttribute('aria-expanded', String(svcOpen)); else $('svcBtn').removeAttribute('aria-expanded');
+  }
+
   // the driver for memory lights: offered while it is missing and no memory was found without it
   var memOpen = false;
   $('memBtn').onclick = function () { memOpen = !memOpen; drawMemory(); };
@@ -105,11 +123,12 @@ window.RgbTab = function (h) {
   function drawMemory() {
     var m = R.memory, ask = m === 'missing' || m === 'failed';
     var found = R.devs.some(function (d) { return d.kind === 1; });
-    hide('memRow', !m || m === 'missing' && (found || !R.connected));
-    if (!ask || found || !R.connected) memOpen = false;
-    hide('memBtn', !ask); hide('memBox', !memOpen);
+    var off = found || R.service !== 'on';
+    hide('memRow', !m || m === 'missing' && off);
+    if (!ask || off) memOpen = false;
+    hide('memBtn', !ask || off); hide('memBox', !memOpen);
     $('memBtn').setAttribute('aria-expanded', String(memOpen));
-    $('memSub').textContent = { missing: 'RGB memory needs a small driver', busy: 'Installing. Windows may ask for permission…', restart: 'Driver installed. Restart OpenRGB to find your memory.',
+    $('memSub').textContent = { missing: 'RGB memory needs a small driver', busy: 'Installing. Windows may ask for permission…',
       failed: 'The driver was not installed. Try again, or get it from its website.' }[m] || '';
   }
 
@@ -190,7 +209,7 @@ window.RgbTab = function (h) {
     var colored = /^(static|breathe|fade)$/.test(l.fx), c = l[slot] || l.c1;
     on('rgbOn', R.on);
     $('rgbInfo').textContent = !R.devs.length ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
-    hide('rgbErr', R.connected || !R.err);
+    hide('rgbErr', R.connected || !R.err || R.devs.length);
     hide('rgbAura', R.aura !== 'running'); hide('rgbAuraOff', R.aura !== 'stopped');
     bri.set(R.brightness); if (!bri.busy()) $('rgbBriV').textContent = R.brightness + '%';
     press('rgbSync', R.sync ? 'all' : 'dev');
@@ -207,7 +226,7 @@ window.RgbTab = function (h) {
     speed.set(l.speed, force);
     sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100) + ')';
     if (document.activeElement !== $('rgbHex')) $('rgbHex').value = c.toUpperCase();
-    drawDevs(); drawProfiles(); drawMemory();
+    drawDevs(); drawProfiles(); drawService(); drawMemory();
   }
 
   return function (s) {

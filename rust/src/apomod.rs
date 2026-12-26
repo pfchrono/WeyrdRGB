@@ -408,8 +408,10 @@ pub fn sync(c: &Config) {
 
 // ---------- installing (the elevated copy) ----------
 
+use crate::rgb::service::setup::program_files;
+
 fn dll_path() -> Result<PathBuf, String> {
-    let dir = PathBuf::from(std::env::var("ProgramFiles").map_err(|e| e.to_string())?).join("WeyrdRGB");
+    let dir = program_files().ok_or("no Program Files")?.join("WeyrdRGB");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let main = dir.join("WeyrdRGBApo.dll");
     if std::fs::read(&main).is_ok_and(|b| b == DLL) {
@@ -628,9 +630,9 @@ fn undo<V: Vals>(k: &V, notes: Option<&V>, guid: &str, who: &Owner) {
 /// %ProgramFiles%\WeyrdRGB\backup (only administrators write there). For mending by hand: importing one
 /// brings the old values back but does not delete the new ones, and the audio services have to restart.
 fn backup(guids: &[String]) -> bool {
-    let Some(pf) = std::env::var_os("ProgramFiles") else { return false };
+    let Some(pf) = program_files() else { return false };
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let dir = PathBuf::from(pf).join("WeyrdRGB").join("backup").join(t.to_string());
+    let dir = pf.join("WeyrdRGB").join("backup").join(t.to_string());
     if std::fs::create_dir_all(&dir).is_err() {
         return false;
     }
@@ -811,7 +813,8 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
         return takeover();
     }
     if op == "clean" {
-        return clean();
+        let (lights, module) = (crate::rgb::service::setup::remove(), clean());
+        return if module == 0 { lights } else { module };
     }
     let gs: Vec<&str> = guids.split(',').collect();
     if !gs.iter().all(|g| valid_guid(g)) {
@@ -867,11 +870,11 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
     }
 }
 
-/// (the uninstaller) Takes the module off every output and out of Windows; asks for permission only when
+/// (the uninstaller) Takes the module and the light service out of Windows; asks for permission only when
 /// there is something to take away. 0 — done or nothing to do.
 pub fn uninstall() -> i32 {
     let there = |p: &str| util::reg_open_hklm64(p).is_some();
-    if !there(OUR_KEY) && !there(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}")) {
+    if !crate::rgb::conflicts::light_service() && !there(OUR_KEY) && !there(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}")) {
         return 0;
     }
     let Ok(exe) = std::env::current_exe() else { return 1 };
@@ -907,7 +910,7 @@ fn clean() -> i32 {
     for k in keys {
         let _ = std::process::Command::new("reg").args(["delete", &format!(r"HKLM\{k}"), "/f", "/reg:64"]).creation_flags_no_window().status();
     }
-    let Some(dir) = std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("WeyrdRGB")) else { return 0 };
+    let Some(dir) = program_files().map(|p| p.join("WeyrdRGB")) else { return 0 };
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
         if name.starts_with("weyrdrgbapo") && name.ends_with(".dll") {

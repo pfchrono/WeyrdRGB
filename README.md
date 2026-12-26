@@ -17,12 +17,16 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 | SteelSeries Apex 3 TKL | no |
 | Razer Nommo Chroma | yes |
 | ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
+| Seagate FireCuda HDD, external (light service) | not yet |
+| Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | not yet |
 
-Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: memory, drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). Checked that way: Corsair Vengeance RGB Pro memory and a Seagate FireCuda. The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
+Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: other memory and drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
 
 To add a device of a protocol we know, add a line to `MODELS` in `rust/src/rgb/usb/mod.rs`. A new protocol is a file beside it with a `Driver`.
 
-On Windows, OpenRGB needs the [PawnIO](https://pawnio.eu) driver for memory such as Corsair Vengeance RGB. Without it the memory is not found. The RGB page offers to install it, or do it yourself and restart OpenRGB:
+Windows lets only administrators reach memory and drive lights, and WeyrdRGB does not run as one. The RGB page offers to install the *light service* for them: a copy of the program in Program Files that runs as `WeyrdRGBLights`. It takes only colours from the app, touches only the devices named above, and can be removed on the same page; uninstalling WeyrdRGB removes it too.
+
+Memory also needs the signed [PawnIO](https://pawnio.eu) driver. The RGB page offers to install it, or do it yourself:
 
 ```
 winget install namazso.PawnIO
