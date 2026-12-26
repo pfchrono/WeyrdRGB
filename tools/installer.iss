@@ -1,24 +1,24 @@
-; The installer: iscc /DVer=<version> /DExe=<path to weyrdrgb.exe> tools\installer.iss  (tools/package.py runs it)
+; The installer: iscc /DMyVer=<version> /DMyExe=<path to weyrdrgb.exe> tools\installer.iss  (tools/package.py runs it)
 ; WeyrdRGB goes into the user's own programs folder: no administrator needed, and its "Update" can
 ; replace the exe. The extras are installed from their authors by Windows Package Manager, only when ticked.
 
-#ifndef Ver
-  #error Pass the version: /DVer=1.2.3
+#ifndef MyVer
+  #error Pass the version: /DMyVer=1.2.3
 #endif
-#ifndef Exe
-  #define Exe "..\rust\target\release\weyrdrgb.exe"
+#ifndef MyExe
+  #define MyExe "..\rust\target\release\weyrdrgb.exe"
 #endif
 
 [Setup]
 ; the same id finds the installed copy again (rust/src/update.rs knows it too)
 AppId=WeyrdRGB
 AppName=WeyrdRGB
-AppVersion={#Ver}
-AppVerName=WeyrdRGB {#Ver}
+AppVersion={#MyVer}
+AppVerName=WeyrdRGB {#MyVer}
 AppPublisher=WeyrdRGB contributors
 AppPublisherURL=https://github.com/pfchrono/WeyrdRGB
 AppUpdatesURL=https://github.com/pfchrono/WeyrdRGB/releases
-VersionInfoVersion={#Ver}
+VersionInfoVersion={#MyVer}
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\WeyrdRGB
 DisableProgramGroupPage=yes
@@ -34,10 +34,10 @@ WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
 OutputDir=..
-OutputBaseFilename=WeyrdRGB-{#Ver}-setup
+OutputBaseFilename=WeyrdRGB-{#MyVer}-setup
 
 [Files]
-Source: "{#Exe}"; DestDir: "{app}"; DestName: "WeyrdRGB.exe"; Flags: ignoreversion
+Source: "{#MyExe}"; DestDir: "{app}"; DestName: "WeyrdRGB.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\web\OFL-Onest.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -55,7 +55,7 @@ Name: "{autodesktop}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"; Tasks: desktop
 
 [Registry]
 ; the same value as Settings -> General -> Start with Windows
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WeyrdRGB"; ValueData: """{app}\WeyrdRGB.exe"""; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WeyrdRGB"; ValueData: """{app}\WeyrdRGB.exe"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
 Filename: "{app}\WeyrdRGB.exe"; Description: "Start WeyrdRGB"; Flags: nowait postinstall skipifsilent

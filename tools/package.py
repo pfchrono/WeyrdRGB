@@ -60,7 +60,7 @@ def main():
     write_notes(ver)
     iscc = inno()
     if iscc:
-        subprocess.run([iscc, '/Qp', f'/DVer={ver}', f'/DExe={os.path.abspath(exe)}', os.path.join(ROOT, 'tools', 'installer.iss')], check=True)
+        subprocess.run([iscc, '/Qp', f'/DMyVer={ver}', f'/DMyExe={os.path.abspath(exe)}', os.path.join(ROOT, 'tools', 'installer.iss')], check=True)
         print(os.path.join(ROOT, f'WeyrdRGB-{ver}-setup.exe'))
     elif os.environ.get('CI'):
         sys.exit('Inno Setup 6 is missing: no installer')
