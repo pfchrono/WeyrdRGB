@@ -461,6 +461,17 @@ mod tests {
         assert!(TRUSTED.trim().is_empty() || hex64(TRUSTED).is_some());
     }
 
+    /// The packed exe of this version against the key in the app: `cargo test real_signature -- --ignored`.
+    #[test]
+    #[ignore]
+    fn real_signature() {
+        let exe = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{APP_NAME}-{APP_VER}.exe"));
+        let sum = sha256(&fs::read(&exe).unwrap()).unwrap();
+        let sig = fs::read_to_string(format!("{}.sig", exe.display())).unwrap();
+        assert!(signed(TRUSTED, APP_VER, &sum, &sig));
+        assert!(!signed(TRUSTED, "99.0.0", &sum, &sig) && !signed(TRUSTED, APP_VER, &"0".repeat(64), &sig));
+    }
+
     /// Asks GitHub: `cargo test real_check -- --ignored --nocapture`.
     #[test]
     #[ignore]
