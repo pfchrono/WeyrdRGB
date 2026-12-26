@@ -24,7 +24,7 @@
 <section class="view" id="rgb">
   <div class="card">
     <div class="row"><div class="grow"><div class="rgbh">Lights</div><div class="sub" id="rgbInfo"></div></div><button class="sw" id="rgbOn" role="switch" aria-label="Lights"><i></i></button></div>
-    <div class="slv"><span>Brightness</span><b id="rgbBriV"></b></div><div id="rgbBri" aria-label="Brightness"></div>
+    <div class="slv"><span>Overall brightness</span><b id="rgbBriV"></b></div><div id="rgbBri" aria-label="Overall brightness"></div>
     <div class="row" style="margin-top:8px"><div class="grow"><div>Dark while screens are off</div><div class="sub">When Windows turns the screens off to save power</div></div><button class="sw" id="swRgbSleep" role="switch" aria-label="Dark while screens are off"><i></i></button></div>
   </div>
   <div class="note hide" id="rgbErr">No lights found. Some brands still need OpenRGB, and it is not running.</div>
@@ -42,6 +42,7 @@
       <div id="rgbSw"></div>
       <div class="slv"><span>Hue</span></div><div id="rgbHue" aria-label="Hue"></div>
       <div class="slv"><span>Strength</span></div><div id="rgbSat" aria-label="Color strength"></div>
+      <div class="slv"><span>Brightness</span><b id="rgbValV"></b></div><div id="rgbVal" aria-label="Color brightness"></div>
       <div class="row"><div class="grow">Exact color</div><input class="tin" id="rgbHex" maxlength="7" spellcheck="false" aria-label="Color as #RRGGBB"></div>
     </div>
     <div id="rgbSpeedBox"><div class="slv"><span>Speed</span></div><div id="rgbSpeed" aria-label="Speed"></div></div>

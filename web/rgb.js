@@ -18,18 +18,24 @@ window.RgbTab = function (h) {
   function hide(id, v) { $(id).classList.toggle('hide', !!v); }
   function press(id, v) { $(id).querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === v)); }); }
 
-  // ---------- colours: hue 0..360 and strength 0..100 at full brightness ----------
-  function toHex(hue, sat) {
+  // ---------- colours: hue 0..360, strength and brightness 0..100 ----------
+  function toHex(hue, sat, val) {
     return '#' + [5, 3, 1].map(function (n) {
       var k = (n + hue / 60) % 6, v = 1 - sat / 100 * Math.max(0, Math.min(k, 4 - k, 1));
-      return ('0' + Math.round(v * 255).toString(16)).slice(-2);
+      return ('0' + Math.round(v * 255 * val / 100).toString(16)).slice(-2);
     }).join('').toUpperCase();
   }
   function fromHex(hex) {
     var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); });
     var mx = Math.max.apply(0, c), d = mx - Math.min.apply(0, c), hue = 0;
     if (d) hue = mx === c[0] ? (c[1] - c[2]) / d : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
-    return { h: Math.round((hue * 60 + 360) % 360), s: mx ? Math.round(d / mx * 100) : 0 };
+    return { h: Math.round((hue * 60 + 360) % 360), s: mx ? Math.round(d / mx * 100) : 0, v: Math.round(mx / 2.55) };
+  }
+  // the same but for rounding
+  function near(a, b) { return [1, 3, 5].every(function (i) { return Math.abs(parseInt(a.substr(i, 2), 16) - parseInt(b.substr(i, 2), 16)) < 3; }); }
+  // a full colour at a brightness
+  function dimmed(hex, val) {
+    return '#' + [1, 3, 5].map(function (i) { return ('0' + Math.round(parseInt(hex.substr(i, 2), 16) * val / 100).toString(16)).slice(-2); }).join('').toUpperCase();
   }
 
   function dev() { return R.devs.filter(function (d) { return d.key === sel; })[0]; }
@@ -63,8 +69,9 @@ window.RgbTab = function (h) {
 
   var hue = Slider($('rgbHue'), { min: 0, max: 359, step: 1, key: 5, wheel: 5, cls: 'hue', onInput: recolor });
   var sat = Slider($('rgbSat'), { min: 0, max: 100, step: 1, key: 5, wheel: 5, cls: 'hue', onInput: recolor });
+  var val = Slider($('rgbVal'), { min: 0, max: 100, step: 1, key: 5, wheel: 5, cls: 'hue', onInput: recolor });
   hue.track.style.background = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
-  function recolor() { setColor(toHex(hue.get(), sat.get())); }
+  function recolor() { setColor(toHex(hue.get(), sat.get(), val.get())); }
   var speed = Slider($('rgbSpeed'), { min: 1, max: 100, step: 1, key: 5, wheel: 5, onInput: function (v) { change({ speed: v }); } });
   var sendBri = throttle(function (v) { setRest({ brightness: v }); }, 50);
   var bri = Slider($('rgbBri'), { min: 0, max: 100, step: 1, key: 5, wheel: 5, onInput: function (v) { $('rgbBriV').textContent = v + '%'; sendBri(v); } });
@@ -74,7 +81,7 @@ window.RgbTab = function (h) {
     $(snd ? 'rgbFxSnd' : 'rgbFx').querySelectorAll('button').forEach(function (b) { b.onclick = function () { change({ fx: b.dataset.v }); }; });
   });
   $('rgbSw').innerHTML = SW.map(function (c) { return '<button class="rgbsw" data-v="' + c + '" aria-label="' + c + '" title="' + c + '" style="background:' + c + '"></button>'; }).join('');
-  $('rgbSw').querySelectorAll('button').forEach(function (b) { b.onclick = function () { setColor(b.dataset.v, true); }; });
+  $('rgbSw').querySelectorAll('button').forEach(function (b) { b.onclick = function () { setColor(dimmed(b.dataset.v, val.get() || 100), true); }; }); // keeps the brightness
   $('rgbSlot').querySelectorAll('button').forEach(function (b) { b.onclick = function () { slot = b.dataset.v; draw(true); }; });
   $('rgbOn').onclick = function () { setRest({ on: !R.on }); };
   $('swRgbSleep').onclick = function () { setRest({ sleep: !R.sleep }); };
@@ -280,17 +287,21 @@ window.RgbTab = function (h) {
     press('rgbSync', R.sync ? 'all' : 'dev');
     $('rgbFor').textContent = R.sync ? 'All devices' : (sel || 'Device');
     press('rgbFx', l.fx); press('rgbFxSnd', l.fx); hide('rgbHears', !HEARS.test(l.fx));
-    $('rgbHears').textContent = l.fx === 'screen' ? 'Copies the colors of the main screen, left to right. No picture is kept.' : 'Follows what this PC plays, never the microphone. Nothing is recorded.'; press('rgbSlot', slot); press('rgbSw', c.toUpperCase());
+    $('rgbHears').textContent = l.fx === 'screen' ? 'Copies the colors of the main screen, left to right. No picture is kept.' : 'Follows what this PC plays, never the microphone. Nothing is recorded.'; press('rgbSlot', slot); 
     hide('rgbColor', !colored); hide('rgbSlot', !TWO.test(l.fx));
     hide('rgbSpeedBox', /^(static|gradient|off)$/.test(l.fx) || HEARS.test(l.fx));
     // the sliders keep their own values while these still make this colour (a weak colour has no exact hue)
-    if (force || c.toUpperCase() !== toHex(hue.get(), sat.get())) {
+    if (force || c.toUpperCase() !== toHex(hue.get(), sat.get(), val.get())) {
       var v = fromHex(c);
       if (v.s) hue.set(v.h, force);
-      sat.set(v.s, force);
+      if (v.v) sat.set(v.s, force); // black has neither
+      val.set(v.v, force);
     }
+    press('rgbSw', val.get() ? SW.filter(function (x) { return near(dimmed(x, val.get()), c); })[0] : '');
+    $('rgbValV').textContent = val.get() + '%';
     speed.set(l.speed, force);
-    sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100) + ')';
+    sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100, 100) + ')';
+    val.track.style.background = 'linear-gradient(90deg,#000,' + toHex(hue.get(), sat.get(), 100) + ')';
     if (document.activeElement !== $('rgbHex')) $('rgbHex').value = c.toUpperCase();
     drawDevs(); drawProfiles(); drawService(); drawMemory();
   }
