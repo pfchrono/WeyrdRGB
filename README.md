@@ -81,16 +81,20 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 |---|---|
 | Sony DualSense, over USB and Bluetooth | yes |
 | Sony DualSense Edge | no |
-| SteelSeries Apex 3 | yes |
-| SteelSeries Apex 3 TKL | no |
-| Razer Nommo Chroma | yes |
+| SteelSeries keyboards: Apex 3, 5, 7, 9, Pro, M750, 350 and their TKL and Mini versions | Apex 3 |
+| SteelSeries mice and mats: Aerox 3, 5, 9, Rival (not the 5 and 650), Sensei TEN and 310, QCK Prism | no |
+| Razer keyboards, keypads, laptops, mice, mats, headsets, speakers and accessories, 198 models | Nommo Chroma |
 | ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
 | Seagate FireCuda HDD, external (light service) | taken over by our driver, colours not confirmed |
 | Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | Vengeance RGB Pro taken over by our driver, colours not confirmed |
 
 Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: other memory and drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
 
-To add a device of a protocol we know, add a line to `MODELS` in `rust/src/rgb/usb/mod.rs`. A new protocol is a file beside it with a `Driver`.
+What has not been checked follows OpenRGB's code to the byte as far as we can tell, but nobody has seen it work here yet. Reports are welcome.
+
+Not driven by us, though OpenRGB does: Razer's Hanbo cooler, its addressable RGB controller and devices behind another device's receiver; SteelSeries' Arctis headsets and Rival 5 (what shows a color may also store it in the device, too often for its memory), the Siberia 350 and the Rival 650. The light of the Aerox 5 and 9 that reacts to clicks is left as it is.
+
+To add a device of a protocol we know, add a line to the `SPECS` of its maker or to `MODELS` in `rust/src/rgb/usb/mod.rs`. The Razer list is written by `tools/razer_models.py` from OpenRGB's sources. A new protocol is a file beside them with a `Driver`.
 
 Windows lets only administrators reach memory and drive lights, and WeyrdRGB does not run as one. The RGB page offers to install the *light service* for them: a copy of the program in Program Files that runs as `WeyrdRGBLights`. It takes only colours from the app, touches only the devices named above, and can be removed on the same page; uninstalling WeyrdRGB removes it too.
 

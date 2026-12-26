@@ -166,6 +166,7 @@ impl Backend for Helper {
             at: i.at.clone(),
             leds: i.leds as usize,
             zones: vec![Zone { name: i.zone.clone(), min: i.leds, max: i.leds, leds: i.leds }],
+            cols: Vec::new(),
         };
         Ok(lock(&self.0).lights.iter().map(one).collect())
     }

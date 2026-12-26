@@ -91,6 +91,10 @@ impl Backend for Lights {
         self.on(id, |b, id| b.take_control(id))
     }
 
+    fn release(&mut self, id: u32) -> Result<(), String> {
+        self.on(id, |b, id| b.release(id))
+    }
+
     fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String> {
         self.on(id, |b, id| b.resize_zone(id, zone, leds))
     }
@@ -165,7 +169,7 @@ mod tests {
 
     fn board(at: &str, leds: u32) -> Device {
         let zone = |min, max, leds| Zone { name: "z".into(), min, max, leds };
-        Device { id: 1, kind: 0, name: "Board".into(), at: at.into(), leds: 0, zones: vec![zone(8, 8, 8), zone(0, 500, leds)] }
+        Device { id: 1, kind: 0, name: "Board".into(), at: at.into(), leds: 0, zones: vec![zone(8, 8, 8), zone(0, 500, leds)], cols: Vec::new() }
     }
 
     #[test]

@@ -11,7 +11,7 @@ window.RgbTab = function (h) {
   // effects with a second colour, and those with colours of their own
   var TWO = /^(gradient|fade|wave|wipe|chase|meter)$/, NONE = /^(fire|aurora|ocean|cycle|rainbow|off|spectrum|party|screen)$/, HEARS = /^(pulse|meter|spectrum|party|screen)$/;
   var SW = ['#FF0000', '#FF5A00', '#FFC800', '#00FF00', '#00FFC8', '#00A0FF', '#3000FF', '#8A2BFF', '#FF00C8', '#FFFFFF'];
-  var KIND = { 0: 'Motherboard', 1: 'Memory', 2: 'Graphics card', 3: 'Cooler', 4: 'LED strip', 5: 'Keyboard', 6: 'Mouse', 7: 'Mouse mat', 8: 'Headset', 9: 'Headset stand', 10: 'Gamepad', 11: 'Light', 12: 'Speaker', 13: 'Virtual', 14: 'Drive', 15: 'Case' };
+  var KIND = { 0: 'Motherboard', 1: 'Memory', 2: 'Graphics card', 3: 'Cooler', 4: 'LED strip', 5: 'Keyboard', 6: 'Mouse', 7: 'Mouse mat', 8: 'Headset', 9: 'Headset stand', 10: 'Gamepad', 11: 'Light', 12: 'Speaker', 13: 'Virtual', 14: 'Drive', 15: 'Case', 16: 'Microphone', 17: 'Accessory', 18: 'Keypad', 19: 'Laptop', 20: 'Monitor' };
 
   function send(o) { return api('/api/rgb', o); }
   function on(id, v) { $(id).setAttribute('aria-checked', v ? 'true' : 'false'); }

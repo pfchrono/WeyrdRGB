@@ -238,7 +238,7 @@ fn parse_device(id: u32, b: &[u8]) -> Option<Device> {
         r.u32()?;
     }
     let leds = r.u16()? as usize;
-    Some(Device { id, kind, name, at, leds, zones })
+    Some(Device { id, kind, name, at, leds, zones, cols: Vec::new() })
 }
 
 #[cfg(test)]

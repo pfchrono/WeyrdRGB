@@ -3,6 +3,7 @@
 
 mod aura;
 mod razer;
+mod razer_models;
 mod sony;
 mod steelseries;
 
@@ -44,8 +45,20 @@ trait Driver {
     /// Switches the device from its own effects to colours set by software.
     fn take_control(&mut self) -> Result<(), String>;
     fn resize(&mut self, _zone: usize, _leds: u32) {}
+    /// See `Device::cols`.
+    fn columns(&self) -> Vec<u8> {
+        Vec::new()
+    }
+    /// Called all the time, also while nothing is written.
+    fn idle(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     /// A colour for each LED, zone after zone.
     fn write(&mut self, colors: &[Rgb]) -> Result<(), String>;
+    /// The lights are not ours any more; without a way back the last colours stay.
+    fn release(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 struct Model {
@@ -55,6 +68,9 @@ struct Model {
     mi: Option<i32>,
     /// usage page and usage, None — any
     usage: Option<(u16, u16)>,
+    /// the shortest output and feature reports, with the number in front, that will do
+    out: u16,
+    feat: u16,
     /// OpenRGB's device type
     kind: u32,
     /// OpenRGB's name, so settings made with it stay; "" — a motherboard, named by Windows
@@ -64,19 +80,19 @@ struct Model {
 
 const BOARD: u32 = 0;
 const KEYBOARD: u32 = 5;
+const MOUSE: u32 = 6;
+const MOUSEMAT: u32 = 7;
 const GAMEPAD: u32 = 10;
-const SPEAKER: u32 = 12;
+const KEYPAD: u32 = 18;
+const LAPTOP: u32 = 19;
 
 const fn model(vid: u16, pid: u16, kind: u32, name: &'static str, open: fn(Link, &HidIface) -> Result<Box<dyn Driver>, String>) -> Model {
-    Model { vid, pid, mi: None, usage: None, kind, name, open }
+    Model { vid, pid, mi: None, usage: None, out: 0, feat: 0, kind, name, open }
 }
 
 const MODELS: &[Model] = &[
     model(0x054c, 0x0ce6, GAMEPAD, "Sony DualSense", sony::open),
     model(0x054c, 0x0df2, GAMEPAD, "Sony DualSense Edge", sony::open),
-    Model { mi: Some(3), ..model(0x1038, 0x161a, KEYBOARD, "SteelSeries Apex 3", steelseries::open_10) },
-    Model { mi: Some(1), usage: Some((0xffc0, 1)), ..model(0x1038, 0x1622, KEYBOARD, "SteelSeries Apex 3 TKL", steelseries::open_8) },
-    Model { mi: Some(1), usage: Some((1, 3)), ..model(0x1532, 0x0517, SPEAKER, "Razer Nommo Chroma", razer::open_nommo) },
     model(0x0b05, 0x18f3, BOARD, "", aura::open),
     model(0x0b05, 0x1939, BOARD, "", aura::open),
     Model { usage: Some((0xff72, 0xa1)), ..model(0x0b05, 0x19af, BOARD, "", aura::open) },
@@ -84,8 +100,14 @@ const MODELS: &[Model] = &[
     model(0x0b05, 0x1bed, BOARD, "", aura::open),
 ];
 
+fn models() -> impl Iterator<Item = &'static Model> {
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model))
+}
+
 fn model_of(h: &HidIface) -> Option<&'static Model> {
-    MODELS.iter().find(|m| (m.vid, m.pid) == (h.vid, h.pid) && m.mi.is_none_or(|i| i == h.mi) && m.usage.is_none_or(|u| u == (h.usage_page, h.usage)))
+    models().find(|m| {
+        (m.vid, m.pid) == (h.vid, h.pid) && m.mi.is_none_or(|i| i == h.mi) && m.usage.is_none_or(|u| u == (h.usage_page, h.usage)) && h.out_len >= m.out && h.feat_len >= m.feat
+    })
 }
 
 fn board_name() -> String {
@@ -130,7 +152,7 @@ impl Usb {
     fn look(&mut self) {
         let now = Instant::now();
         self.look = now + LOOK;
-        let found: Vec<(HidIface, &Model)> = hid::find(|v, p| MODELS.iter().any(|m| (m.vid, m.pid) == (v, p))).into_iter().filter_map(|h| model_of(&h).map(|m| (h, m))).collect();
+        let found: Vec<(HidIface, &Model)> = hid::find(|v, p| models().any(|m| (m.vid, m.pid) == (v, p))).into_iter().filter_map(|h| model_of(&h).map(|m| (h, m))).collect();
         let before = self.open.len();
         self.open.retain(|o| found.iter().any(|(h, _)| h.path == o.path));
         self.changed |= self.open.len() != before;
@@ -140,7 +162,9 @@ impl Usb {
                 continue;
             }
             let name = if m.name.is_empty() { board_name() } else { m.name.into() };
-            match Port::open(&h).ok_or("cannot be opened".to_string()).and_then(|p| (m.open)(Box::new(p), &h)) {
+            // all its reports are feature reports: it works without access too
+            let port = Port::open(&h).or_else(|| (m.out == 0 && m.feat > 0).then(|| Port::open_features(&h)).flatten());
+            match port.ok_or("cannot be opened".to_string()).and_then(|p| (m.open)(Box::new(p), &h)) {
                 Ok(drv) => {
                     logf!("rgb: own driver for {name}");
                     self.open.push(Open { id: self.next_id, path: h.path, kind: m.kind, name, drv });
@@ -172,13 +196,17 @@ impl Backend for Usb {
     fn devices(&mut self) -> Result<Vec<Device>, String> {
         let one = |o: &Open| {
             let zones = o.drv.zones();
-            Device { id: o.id, kind: o.kind, name: o.name.clone(), at: o.path.clone(), leds: zones.iter().map(|z| z.leds as usize).sum(), zones }
+            Device { id: o.id, kind: o.kind, name: o.name.clone(), at: o.path.clone(), leds: zones.iter().map(|z| z.leds as usize).sum(), zones, cols: o.drv.columns() }
         };
         Ok(self.open.iter().map(one).collect())
     }
 
     fn take_control(&mut self, id: u32) -> Result<(), String> {
         self.on(id, |d| d.take_control())
+    }
+
+    fn release(&mut self, id: u32) -> Result<(), String> {
+        self.on(id, |d| d.release())
     }
 
     fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String> {
@@ -199,6 +227,9 @@ impl Backend for Usb {
     fn poll(&mut self) -> Poll {
         if Instant::now() >= self.look {
             self.look();
+        }
+        for id in self.open.iter().map(|o| o.id).collect::<Vec<_>>() {
+            let _ = self.on(id, |d| d.idle());
         }
         if std::mem::take(&mut self.changed) { Poll::Changed } else { Poll::Idle }
     }
@@ -281,13 +312,25 @@ mod tests {
 
     #[test]
     fn models_are_told_apart_by_interface() {
-        let h = |vid, pid, mi, usage_page, usage| HidIface { vid, pid, mi, usage_page, usage, ..Default::default() };
+        let h = |vid, pid, mi, usage_page, usage| HidIface { vid, pid, mi, usage_page, usage, out_len: 65, feat_len: 91, ..Default::default() };
         let name = |h: &HidIface| model_of(h).map(|m| m.name);
         assert_eq!(name(&h(0x1532, 0x0517, 1, 1, 3)), Some("Razer Nommo Chroma"));
         assert_eq!(name(&h(0x1532, 0x0517, 0, 12, 1)), None);
         assert_eq!(name(&h(0x1038, 0x161a, 0, 1, 6)), None);
         assert_eq!(name(&h(0x0b05, 0x19af, 2, 0xff72, 0xa1)), Some(""));
         assert_eq!(name(&h(0x0b05, 0x19af, 2, 1, 1)), None);
+        // the mouse part of the same interface takes no reports
+        assert_eq!(name(&HidIface { out_len: 0, ..h(0x1038, 0x1702, 0, 1, 2) }), None);
+        assert_eq!(name(&h(0x1038, 0x1702, 0, 0xffc0, 1)), Some("SteelSeries Rival 100"));
+    }
+
+    #[test]
+    fn a_place_belongs_to_one_model() {
+        let all: Vec<&Model> = models().collect();
+        assert!(all.len() > 250);
+        for (i, a) in all.iter().enumerate() {
+            assert!(all[i + 1..].iter().all(|b| (a.vid, a.pid, a.mi, a.usage) != (b.vid, b.pid, b.mi, b.usage)), "{} twice", a.name);
+        }
     }
 
     /// The devices of this PC: `cargo test real_usb -- --ignored --nocapture`. Changes no light.

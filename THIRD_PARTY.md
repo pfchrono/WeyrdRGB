@@ -11,11 +11,12 @@ and the module in the Windows audio engine are its code, changed since. Licensed
 ## OpenRGB — GPL-2.0-or-later
 
 The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
-(commit 68d357c), by these authors and other contributors:
+(commit 68d357c; Razer and SteelSeries: commit be4e3c0), by these authors and other contributors:
 
 - `sony.rs`: SonyDualSenseController by Flora Aubry
-- `steelseries.rs`: SteelSeriesApexTZoneController by Edbgon, SteelSeriesApex8ZoneController by Chris M (Dr_No) and Paul K. Gerke
-- `razer.rs`: RazerController by Adam Honse (CalcProgrammer1), which builds on [OpenRazer](https://github.com/openrazer/openrazer)
+- `steelseries.rs`: SteelSeriesController by Eric Samuelson (Edbgon), Chris M (Dr_No), Paul K. Gerke, Filipe S. (filipesn), Joseph East (dripsnek),
+  Florian Heilmann (FHeilmann), David Lee (RAMChYLD), B Horn (bahorn), Bobby Quantum (BobbyQuantum), Ensar S (esensar) and A Ingram (Woodsy900)
+- `razer.rs`, `razer_models.rs`: RazerController by Adam Honse (CalcProgrammer1) and Greg Sandstrom (superstrom), which builds on [OpenRazer](https://github.com/openrazer/openrazer)
 - `aura.rs`: AsusAuraUSBController by Martin Hartl (inlart)
 - `drives.rs`: SeagateController by Adam Honse (CalcProgrammer1)
 - `memory.rs`: CorsairDRAMController by Adam Honse (CalcProgrammer1) and Erik Gilling (konkers)

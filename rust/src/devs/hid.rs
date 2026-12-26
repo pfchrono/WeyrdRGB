@@ -80,8 +80,8 @@ fn open_rw(path: &str) -> Option<H> {
 }
 
 /// A handle for output reports: writes on it can be waited for with a timeout and cancelled.
-fn open_ov(path: &str) -> Option<H> {
-    unsafe { CreateFileW(&HSTRING::from(path), GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None) }.ok().map(H)
+fn open_ov(path: &str, access: u32) -> Option<H> {
+    unsafe { CreateFileW(&HSTRING::from(path), access, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, None) }.ok().map(H)
 }
 
 /// How long a report write may take before it is cancelled.
@@ -145,7 +145,16 @@ pub struct Port {
 
 impl Port {
     pub fn open(hi: &HidIface) -> Option<Port> {
-        Some(Port { h: open_ov(&hi.path)?, in_len: hi.in_len.into(), out_len: hi.out_len.into(), feat_len: hi.feat_len.into() })
+        Self::with(hi, GENERIC_READ.0 | GENERIC_WRITE.0)
+    }
+
+    /// For feature reports only: Windows keeps mice and keyboards to itself, but these go through without access.
+    pub fn open_features(hi: &HidIface) -> Option<Port> {
+        Self::with(hi, 0)
+    }
+
+    fn with(hi: &HidIface, access: u32) -> Option<Port> {
+        Some(Port { h: open_ov(&hi.path, access)?, in_len: hi.in_len.into(), out_len: hi.out_len.into(), feat_len: hi.feat_len.into() })
     }
 
     pub fn write(&self, data: &[u8]) -> Result<(), String> {
@@ -264,7 +273,7 @@ pub fn write_report(hi: &HidIface, data: &[u8]) -> bool {
     if n < data.len() {
         return false;
     }
-    let Some(h) = open_ov(&hi.path) else { return false };
+    let Some(h) = open_ov(&hi.path, GENERIC_READ.0 | GENERIC_WRITE.0) else { return false };
     let mut buf = vec![0u8; n];
     buf[..data.len()].copy_from_slice(data);
     match write_ov(h.0, buf) {
@@ -1420,7 +1429,7 @@ fn run_generic(g: Arc<GenDev>) {
         if let Some(h) = open_rw(&x.path) {
             s.wh.insert(x.path.clone(), h);
             if x.out_len > 0
-                && let Some(h) = open_ov(&x.path)
+                && let Some(h) = open_ov(&x.path, GENERIC_READ.0 | GENERIC_WRITE.0)
             {
                 s.ow.insert(x.path.clone(), h);
             }

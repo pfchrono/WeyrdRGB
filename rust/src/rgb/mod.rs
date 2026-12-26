@@ -54,6 +54,8 @@ pub struct Device {
     pub at: String,
     pub leds: usize,
     pub zones: Vec<Zone>,
+    /// the column of each LED on a keyboard, so that effects run across it and not key by key; empty — a line
+    pub cols: Vec<u8>,
 }
 
 pub enum Poll {
@@ -71,6 +73,10 @@ trait Backend {
     fn devices(&mut self) -> Result<Vec<Device>, String>;
     /// Switches a device from its own effects to colours set by software.
     fn take_control(&mut self, id: u32) -> Result<(), String>;
+    /// Gives a device its own effects back where it needs to be told.
+    fn release(&mut self, _id: u32) -> Result<(), String> {
+        Ok(())
+    }
     fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String>;
     fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String>;
     fn poll(&mut self) -> Poll;
@@ -327,6 +333,8 @@ static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
+/// the lights' thread has let everything go
+static DONE: AtomicBool = AtomicBool::new(false);
 
 fn shared() -> MutexGuard<'static, Shared> {
     SHARED.lock().unwrap_or_else(|p| p.into_inner())
@@ -527,7 +535,11 @@ impl Session {
     /// Draws what is due at `now`.
     fn draw(&mut self, c: &RgbCfg, now: Instant) -> Result<(), String> {
         if !c.on {
-            self.controlled = false;
+            if std::mem::take(&mut self.controlled) {
+                for (_, d) in &self.devs {
+                    self.b.release(d.id)?;
+                }
+            }
             return Ok(());
         }
         if !self.controlled {
@@ -547,7 +559,7 @@ impl Session {
             }
             t.at = now;
             t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)) % ROUNDS } else { 0.0 };
-            let f = frame(look, d.leds, t.phase, c.brightness, &around);
+            let f = across(look, d, t.phase, c.brightness, &around);
             if f != t.shown || now.duration_since(t.sent) >= RESEND {
                 self.b.write(d.id, &f)?;
                 (t.shown, t.sent) = (f, now);
@@ -555,6 +567,17 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// The colours of a device: by column where it has them, along the line otherwise.
+fn across(look: &Look, d: &Device, phase: f64, brightness: i32, around: &Around) -> Vec<Rgb> {
+    // with these every LED goes its own way
+    if d.cols.is_empty() || matches!(look.fx.as_str(), "twinkle" | "fire") {
+        return frame(look, d.leds, phase, brightness, around);
+    }
+    let wide = d.cols.iter().max().map_or(0, |c| usize::from(*c) + 1);
+    let line = frame(look, wide, phase, brightness, around);
+    d.cols.iter().map(|c| line[usize::from(*c)]).collect()
 }
 
 fn show(s: &Session) {
@@ -586,15 +609,22 @@ pub fn start() {
             // a panic in a pass drops the connection and starts over
             while !STOP.load(Ordering::Acquire) {
                 crate::util::safely("rgb", run);
-                std::thread::sleep(Duration::from_secs(1));
+                if !STOP.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
             }
+            DONE.store(true, Ordering::Release);
         })
         .ok();
 }
 
-/// The lights keep the last colours after the app quits.
+/// The lights keep the last colours after the app quits, but for devices that want to be let go: they get a moment.
 pub fn shutdown() {
     STOP.store(true, Ordering::Release);
+    let end = Instant::now() + Duration::from_millis(400);
+    while !DONE.load(Ordering::Acquire) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn run() {
@@ -699,6 +729,7 @@ mod tests {
     struct Log {
         devs: Vec<Device>,
         taken: Vec<u32>,
+        released: Vec<u32>,
         writes: Vec<(u32, Vec<Rgb>)>,
     }
 
@@ -710,6 +741,10 @@ mod tests {
         }
         fn take_control(&mut self, id: u32) -> Result<(), String> {
             self.0.borrow_mut().taken.push(id);
+            Ok(())
+        }
+        fn release(&mut self, id: u32) -> Result<(), String> {
+            self.0.borrow_mut().released.push(id);
             Ok(())
         }
         fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String> {
@@ -729,7 +764,7 @@ mod tests {
     }
 
     fn setup() -> Rc<RefCell<Log>> {
-        let dev = |id, name: &str, max| Device { id, kind: 0, name: name.into(), at: String::new(), leds: 2, zones: vec![Zone { name: "z".into(), min: 2, max, leds: 2 }] };
+        let dev = |id, name: &str, max| Device { id, kind: 0, name: name.into(), at: String::new(), leds: 2, zones: vec![Zone { name: "z".into(), min: 2, max, leds: 2 }], cols: Vec::new() };
         Rc::new(RefCell::new(Log { devs: vec![dev(0, "RAM", 2), dev(1, "RAM", 2), dev(2, "Board", 100)], ..Default::default() }))
     }
 
@@ -749,6 +784,32 @@ mod tests {
         let c = RgbCfg::default();
         Session::open(Box::new(Fake(l.clone())), &c).unwrap().draw(&c, Instant::now()).unwrap();
         assert!(l.borrow().taken.is_empty() && l.borrow().writes.is_empty());
+    }
+
+    #[test]
+    fn turned_off_every_device_is_released_once() {
+        let l = setup();
+        let mut c = RgbCfg::default();
+        apply(&mut c, red(), None);
+        let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
+        s.draw(&c, Instant::now()).unwrap();
+        assert!(l.borrow().released.is_empty());
+        c.on = false;
+        s.draw(&c, Instant::now()).unwrap();
+        s.draw(&c, Instant::now()).unwrap();
+        assert_eq!(l.borrow().released, [0, 1, 2]);
+    }
+
+    #[test]
+    fn effects_run_across_a_keyboard() {
+        let look = |fx: &str| Look { fx: fx.into(), ..Default::default() };
+        let mut d = setup().borrow().devs[0].clone();
+        (d.leds, d.cols) = (6, vec![0, 1, 2, 0, 1, 2]);
+        let f = across(&look("rainbow"), &d, 0.3, 100, &Around::default());
+        assert_eq!(f[..3], f[3..]);
+        assert_eq!(f[..3], frame(&look("rainbow"), 3, 0.3, 100, &Around::default()));
+        let own = across(&look("fire"), &d, 0.3, 100, &Around::default());
+        assert_eq!(own, frame(&look("fire"), 6, 0.3, 100, &Around::default()));
     }
 
     #[test]
