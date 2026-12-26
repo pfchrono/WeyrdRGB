@@ -5,7 +5,7 @@
 //!
 //! curves.bin — written by the app (a temporary file renamed over it): a header and the curve of each
 //! device. live.bin — written by the module while it processes sound: the endpoints and the tick count
-//! of their last buffer.
+//! of their last buffer. mic.bin — written by the app like the curves: the processing of microphones.
 //!
 //! Inside the module the curves sit in process memory under a seqlock: its file thread makes `seq` odd,
 //! writes, makes it even again; a reader copies its entry and takes it only if `seq` was even and
@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64};
 pub const DIR: &str = "WeyrdRGB";
 pub const CURVES: &str = "curves.bin";
 pub const LIVE: &str = "live.bin";
+pub const MIC: &str = "mic.bin";
 /// wrap.txt — written by the installer (elevated, so users cannot change it): per line an endpoint GUID
 /// and the effect the module took the slot from; the module runs that effect inside itself.
 pub const WRAP: &str = "wrap.txt";
@@ -48,6 +49,58 @@ impl Entry {
     pub const EMPTY: Entry = Entry { guid: [0; GUID_LEN], on: 0, preamp_db: 0.0, n: 0, freq: [0.0; BANDS], gain_db: [0.0; BANDS], q: [0.0; BANDS] };
 }
 
+/// The processing of one microphone (dsp::MicProc).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MicEntry {
+    pub guid: [u16; GUID_LEN],
+    /// 0 — pass the sound unchanged
+    pub on: u32,
+    pub denoise: u32,
+    /// dsp::order_code
+    pub order: u32,
+    /// dB; ≤ −100 — off
+    pub gate: f32,
+    /// dB; ≥ 0 — off
+    pub ceil: f32,
+    pub comp_db: f32,
+    /// ≤ 1 — off
+    pub comp_ratio: f32,
+    pub comp_gain: f32,
+}
+
+const MIC_MAGIC: u32 = 0x4349_4d57; // "WMIC"
+const MIC_VERSION: u32 = 1;
+pub const MIC_SIZE: usize = HEAD + ENTRIES * std::mem::size_of::<MicEntry>();
+
+/// mic.bin: magic, version, count and a spare word, then ENTRIES entries.
+#[allow(dead_code)] // used by the app
+pub fn encode_mics(entries: &[MicEntry]) -> Vec<u8> {
+    let n = entries.len().min(ENTRIES);
+    let mut b = Vec::with_capacity(MIC_SIZE);
+    for w in [MIC_MAGIC, MIC_VERSION, n as u32, 0] {
+        b.extend_from_slice(&w.to_le_bytes());
+    }
+    for e in &entries[..n] {
+        // SAFETY: MicEntry is plain repr(C) data without padding
+        b.extend_from_slice(unsafe { std::slice::from_raw_parts(e as *const MicEntry as *const u8, std::mem::size_of::<MicEntry>()) });
+    }
+    b.resize(MIC_SIZE, 0);
+    b
+}
+
+/// None when the file is not ours or is cut short.
+#[allow(dead_code)] // used by the module
+pub fn decode_mics(b: &[u8]) -> Option<Vec<MicEntry>> {
+    let word = |i: usize| Some(u32::from_le_bytes(b.get(i * 4..i * 4 + 4)?.try_into().ok()?));
+    if b.len() < MIC_SIZE || word(0)? != MIC_MAGIC || word(1)? != MIC_VERSION {
+        return None;
+    }
+    let n = (word(2)? as usize).min(ENTRIES);
+    // SAFETY: the range is inside the checked length; any bit pattern is a valid MicEntry
+    Some((0..n).map(|i| unsafe { std::ptr::read_unaligned(b[HEAD + i * std::mem::size_of::<MicEntry>()..].as_ptr() as *const MicEntry) }).collect())
+}
+
 /// A module instance that processes sound on an endpoint.
 #[repr(C)]
 pub struct Seen {
@@ -67,6 +120,10 @@ pub struct Shared {
     pub seen: [Seen; ENTRIES],
     /// volume levelling on every device (see LEVEL_*)
     pub level: AtomicU32,
+    /// the microphones, under a seqlock of their own
+    pub mic_seq: AtomicU32,
+    pub mic_count: AtomicU32,
+    pub mics: [MicEntry; ENTRIES],
 }
 
 /// Volume levelling (a compressor after the curve): off, and the three loudness targets.

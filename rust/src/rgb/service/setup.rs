@@ -11,7 +11,7 @@ use windows::{
                 SERVICE_CONFIG_DESCRIPTION, SERVICE_CONFIG_FAILURE_ACTIONS, SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO, SERVICE_DESCRIPTIONW, SERVICE_ERROR_NORMAL, SERVICE_FAILURE_ACTIONSW, SERVICE_REQUIRED_PRIVILEGES_INFOW, SERVICE_WIN32_OWN_PROCESS,
             },
         },
-        UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
+        UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath},
     },
     core::{HSTRING, PCWSTR, PWSTR, w},
 };
@@ -22,8 +22,16 @@ const DELETE: u32 = 0x0001_0000;
 
 /// From Windows, not from the environment: that one is the user's to change.
 pub fn program_files() -> Option<PathBuf> {
+    known_folder(&FOLDERID_ProgramFiles)
+}
+
+pub fn program_data() -> Option<PathBuf> {
+    known_folder(&FOLDERID_ProgramData)
+}
+
+fn known_folder(id: &windows::core::GUID) -> Option<PathBuf> {
     unsafe {
-        let p = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None).ok()?;
+        let p = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0.cast()));
         s.map(PathBuf::from)

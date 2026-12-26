@@ -1180,6 +1180,8 @@ pub struct Denoiser {
     /// ready samples at the stream rate
     q: Vec<f32>,
     q_head: usize,
+    /// samples in the queue at the start: the latency
+    pre: usize,
     frame: [f32; FRAME],
     /// how many times the queue ran empty (must not happen)
     pub under: usize,
@@ -1196,7 +1198,24 @@ impl Denoiser {
         }
         let mut q = Vec::with_capacity(pre + 4 * FRAME);
         q.resize(pre, 0.0);
-        Denoiser { st: State::new(), up, down, acc: Vec::with_capacity(2 * FRAME), q, q_head: 0, frame: [0.0; FRAME], under: 0 }
+        Denoiser { st: State::new(), up, down, acc: Vec::with_capacity(2 * FRAME), q, q_head: 0, pre, frame: [0.0; FRAME], under: 0 }
+    }
+
+    /// Room for calls of up to `frames` frames: they allocate nothing.
+    #[allow(dead_code)] // used by the module
+    pub fn reserve(&mut self, frames: usize) {
+        self.q.reserve(frames + 2 * self.pre + FRAME);
+    }
+
+    /// Forgets the sound still inside; allocates nothing.
+    #[allow(dead_code)]
+    pub fn reset(&mut self) {
+        self.acc.clear();
+        self.q_head = 0;
+        self.q.clear();
+        self.q.resize(self.pre, 0.0);
+        self.st.analysis_mem.fill(0.0);
+        self.st.synthesis_mem.fill(0.0);
     }
 
     fn run_frame(&mut self) {
@@ -1246,7 +1265,7 @@ impl Denoiser {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(weyrd_apo)))]
 mod tests {
     use super::*;
     use crate::dsp::MicProc;

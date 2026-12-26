@@ -184,6 +184,9 @@ pub struct StateJson {
     /// the WeyrdRGB module on the current output
     #[serde(rename = "apoMod")]
     pub apo_mod: crate::apomod::ModStatus,
+    /// and on the microphone in use
+    #[serde(rename = "micMod")]
+    pub mic_mod: crate::apomod::MicStatus,
     /// output devices by priority
     pub outs: Vec<audio::OutDevJson>,
     /// Windows look (for the "As in Windows" theme)
@@ -350,6 +353,7 @@ pub fn build() -> StateJson {
         win_call: audio::win_call_state(),
         apo: crate::apo::status(&c, &out.id, &out.name),
         apo_mod: crate::apomod::status(&out.id, &out.name),
+        mic_mod: crate::apomod::mic_status(),
         out,
         outs: audio::outs_state(),
         win: wintheme::get(),

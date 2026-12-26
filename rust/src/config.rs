@@ -294,6 +294,10 @@ pub struct MicFxCfg {
     pub input: String,
     /// virtual cable the processed sound goes to
     pub out: String,
+    /// through that cable; else inside Windows, by the module (apomod). Not chosen yet: a cable set up before
+    /// stays in use
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cable: Option<bool>,
     /// noise gate threshold, dB; <= -100 — off
     pub gate: f64,
     /// limiter ceiling, dB; >= 0 — off
@@ -327,7 +331,7 @@ pub struct MicFxCfg {
 
 impl Default for MicFxCfg {
     fn default() -> Self {
-        MicFxCfg { on: false, input: String::new(), out: String::new(), gate: -50.0, ceil: -6.0, denoise: false, denoise_kind: "rnn".into(), nv_mode: "denoise".into(), nv_strength: 100, comp: false, comp_db: -24.0, comp_ratio: 3.0, comp_gain: 6.0, order: Vec::new(), plugins: Vec::new(), sleep: true }
+        MicFxCfg { on: false, input: String::new(), out: String::new(), cable: None, gate: -50.0, ceil: -6.0, denoise: false, denoise_kind: "rnn".into(), nv_mode: "denoise".into(), nv_strength: 100, comp: false, comp_db: -24.0, comp_ratio: 3.0, comp_gain: 6.0, order: Vec::new(), plugins: Vec::new(), sleep: true }
     }
 }
 
@@ -365,6 +369,10 @@ impl Default for MicFxSet {
 }
 
 impl MicFxCfg {
+    pub fn via_cable(&self) -> bool {
+        self.cable.unwrap_or(!self.out.is_empty())
+    }
+
     /// The part a microphone may have of its own.
     pub fn set(&self) -> MicFxSet {
         MicFxSet {
@@ -544,9 +552,14 @@ impl Config {
         self.route.on && self.cables
     }
 
-    /// Microphone processing in effect: switched on, and the cables are not off.
+    /// Microphone processing through a cable in effect: switched on, and the cables are not off.
     pub fn mic_fx_live(&self) -> bool {
-        self.mic_fx.on && self.cables
+        self.mic_fx.on && self.cables && self.mic_fx.via_cable()
+    }
+
+    /// Microphone processing inside Windows in effect.
+    pub fn mic_in_windows(&self) -> bool {
+        self.mic_fx.on && !self.mic_fx.via_cable()
     }
 
     /// Keeps the processing settings of the microphone in use in mic_fx: its own ones when it has them,

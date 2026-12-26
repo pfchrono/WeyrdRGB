@@ -212,6 +212,11 @@
       <button class="sw" id="swMfx" role="switch" aria-label="Обробляти мікрофон"><i></i></button>
     </div>
     <div class="note hide" id="mfxNoCable">Потрібен віртуальний аудіокабель — наприклад, безкоштовний VB-CABLE. Після встановлення перезапустіть комп'ютер.<br><button class="chip acc" data-get-cable style="margin-top:8px">Завантажити VB-CABLE</button></div>
+    <div id="mfxHowBox">
+      <div class="seg" id="mfxHow" style="margin:2px 0 6px"><button data-v="win">Inside Windows</button><button data-v="cable">Through a cable</button></div>
+      <div class="sub" id="mfxHowHint" style="margin-bottom:10px"></div>
+      <div id="mfxWin"></div>
+    </div>
     <div id="mfxBody">
       <div class="sub" style="margin:6px 0 6px">Мікрофон</div>
       <select class="sel wide" id="mfxIn" aria-label="Мікрофон"></select>
@@ -220,12 +225,14 @@
         <div class="grow"><div>Окремі налаштування для цього мікрофона</div><div class="sub" id="mfxOwnSub"></div></div>
         <button class="sw" id="swMfxOwn" role="switch" aria-label="Окремі налаштування для цього мікрофона"><i></i></button>
       </div>
+      <div id="mfxCable">
       <div class="sub" style="margin:10px 0 6px">Передавати в (віртуальний кабель)</div>
       <select class="sel wide" id="mfxOut" aria-label="Передавати в (віртуальний кабель)"></select>
       <div class="sub" style="margin:6px 0 14px" id="mfxHint"></div>
       <div class="row">
         <div class="grow"><div>Пауза, коли мікрофон ніхто не слухає</div><div class="sub">поки жодна програма не записує з кабелю, обробка стоїть: менше навантаження на процесор (і відеокарту з NVIDIA). Програма відкрила мікрофон — вмикається за мить; поки відкрита ця вкладка чи ввімкнено «Послухати себе» — працює</div></div>
         <button class="sw" id="swMfxSleep" role="switch" aria-label="Пауза, коли мікрофон ніхто не слухає"><i></i></button>
+      </div>
       </div>
     </div>
   </div>
@@ -312,6 +319,7 @@
   <div class="card" data-pg="st-plugins">
     <div class="stg" data-k="plugins" id="vstBox"><div class="stg-h"><div class="grow"><div>VST-плагіни</div></div></div>
       <div class="note warn hide" id="vstSafe" style="margin:8px 0"><b style="display:block;margin-bottom:4px">Безпечний режим мікрофона</b>Обробка мікрофона аварійно завершувалася, тому VST-плагіни вимкнено. Мікрофон працює без них.<br><button class="chip acc" id="vstSafeOff" style="margin-top:8px">Увімкнути плагіни знову</button></div>
+    <div class="note hide" id="vstWin" style="margin-bottom:8px">Plugins work only with processing “Through a cable” (Microphone tab).</div>
       <div id="vstList"></div>
       <div class="chips" style="margin-top:6px"><button class="chip" id="vstAdd">+ Додати плагін</button></div>
       <div id="vstPick" class="vpick hide"></div>

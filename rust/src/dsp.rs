@@ -525,6 +525,18 @@ pub fn order_code(names: &[String]) -> u32 {
     seq.iter().enumerate().fold(0, |acc, (i, id)| acc | id << (4 * i))
 }
 
+/// The code names no stage twice.
+#[allow(dead_code)] // used by the module
+pub fn order_ok(code: u32) -> bool {
+    let ids = (0..8).map(|i| code >> (4 * i) & 0xF).filter(|id| *id != 0);
+    let mut seen = 0u32;
+    ids.into_iter().all(|id| {
+        let new = seen & 1 << id == 0;
+        seen |= 1 << id;
+        new && id as usize <= MIC_STAGES.len()
+    })
+}
+
 /// Microphone processing state (audio thread): low cut (80 Hz), then denoiser, plugins, noise gate
 /// and compressor in the user's order, then the limiter.
 pub struct MicProc {
@@ -544,6 +556,10 @@ pub struct MicProc {
     nv: Option<Box<crate::nvafx::NvDenoiser>>,
     /// a NVIDIA effect let go of, waiting to be handed over to the router thread (nvafx::discard)
     nv_old: Option<Box<crate::nvafx::NvDenoiser>>,
+    /// the denoiser stays while it is off: nothing is made or freed on the audio thread (`steady`)
+    keep: bool,
+    /// the kept denoiser holds sound from before a pause
+    stale: bool,
 }
 
 impl MicProc {
@@ -564,7 +580,29 @@ impl MicProc {
             busy: AtomicBool::new(false),
             rate: fs as u32,
         });
-        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, nv: None, nv_old: None }
+        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, nv: None, nv_old: None, keep: false, stale: false }
+    }
+
+    /// For the audio engine's own thread, which must not allocate: the denoiser is made here, for good.
+    /// `frames` — the most of one call.
+    #[allow(dead_code)] // used by the module
+    pub fn steady(mut self, frames: usize) -> Self {
+        let mut d = Box::new(Denoiser::new(self.fs as u32));
+        d.reserve(frames);
+        // a second of silence: the tables and the buffers are ready
+        let mut buf = vec![0.0; self.ch * 480];
+        for _ in 0..100 {
+            d.process(&mut buf, self.ch);
+        }
+        self.dn = Some(d);
+        self.keep = true;
+        self
+    }
+
+    /// After a pause: what the denoiser still holds is not heard any more.
+    #[allow(dead_code)] // used by the module
+    pub fn paused(&mut self) {
+        self.stale = true;
     }
 
     pub fn process(&mut self, buf: &mut [f32]) {
@@ -609,9 +647,18 @@ impl MicProc {
             self.nv_old = crate::nvafx::discard(d);
         }
         if !self.ctl.denoise.load(Ordering::Relaxed) {
+            if self.keep {
+                self.stale = true;
+                return;
+            }
             self.dn = None;
             self.nv_let_go();
             return;
+        }
+        if std::mem::take(&mut self.stale)
+            && let Some(d) = &mut self.dn
+        {
+            d.reset();
         }
         let quality = self.ctl.quality.load(Ordering::Relaxed);
         if !quality || self.nv.as_ref().is_some_and(|d| d.stale()) {
@@ -803,7 +850,7 @@ impl MicProc {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(weyrd_apo)))]
 mod tests {
     use super::*;
     use crate::devices::STD10;

@@ -37,7 +37,13 @@ const FILE: &str = "weyrdrgb.txt";
 const INCLUDE: &str = "Include: weyrdrgb.txt";
 /// The project page (listed in server::OPEN_URLS).
 pub const DOWNLOAD_PAGE: &str = "https://sourceforge.net/projects/equalizerapo/";
-const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
+const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\";
+
+/// The registry key of an output device or a microphone.
+pub(crate) fn dev_key(guid: &str) -> String {
+    let mic = format!(r"{MMDEV}Capture\{guid}");
+    if util::reg_open_hklm64(&mic).is_some() { mic } else { format!(r"{MMDEV}Render\{guid}") }
+}
 /// FxProperties values that name the effect objects of an endpoint: LFX, GFX, (UI), SFX, MFX, EFX and
 /// the composite lists of Windows 8.1+
 const FX_SLOTS: [&str; 9] = [",1", ",2", ",3", ",5", ",6", ",7", ",13", ",14", ",15"];
@@ -119,7 +125,7 @@ fn is_apo_clsid(clsid: &str) -> bool {
 /// Equalizer APO is in the effect chain of this output device.
 pub fn active_on(id: &str) -> bool {
     let Some(g) = guid_of(id) else { return false };
-    let Some(k) = util::reg_open_hklm64(&format!(r"{MMDEV}{g}\FxProperties")) else { return false };
+    let Some(k) = util::reg_open_hklm64(&format!(r"{}\FxProperties", dev_key(g))) else { return false };
     FX_SLOTS.iter().any(|s| {
         // REG_SZ or REG_MULTI_SZ: UTF-16 strings split by NUL
         k.binary(&format!("{FX_KEY}{s}"), 4096).is_some_and(|b| {
@@ -131,7 +137,7 @@ pub fn active_on(id: &str) -> bool {
 
 pub(crate) fn sysfx_off(id: &str) -> bool {
     let Some(g) = guid_of(id) else { return false };
-    ["FxProperties", "Properties"].iter().any(|sub| util::reg_open_hklm64(&format!(r"{MMDEV}{g}\{sub}")).and_then(|k| k.dword(SYSFX_OFF)).is_some_and(|v| v == 1))
+    ["FxProperties", "Properties"].iter().any(|sub| util::reg_open_hklm64(&format!(r"{}\{sub}", dev_key(g))).and_then(|k| k.dword(SYSFX_OFF)).is_some_and(|v| v == 1))
 }
 
 /// The name of a connected headset whose own equalizer WeyrdRGB drives (lowercase), if any.

@@ -6,6 +6,10 @@
 //! effects gets it in both post-mix slots (GFX and MFX: one of them runs); a device with effects of its
 //! own keeps them: the module is added to a composite list, or takes the post-mix slot and runs the
 //! effect that was there inside itself (wrap.txt). Removing puts everything back as it was.
+//!
+//! On a microphone it goes under a class of its own and processes the voice (mic.bin): before the mix there
+//! is only the stream slot, the legacy one or the newer one. Windows builds differ in which of the two they
+//! run on a device without effects, so the window offers the other one ("other") when nothing arrives.
 
 use std::{
     path::PathBuf,
@@ -28,20 +32,26 @@ use shared::{BANDS, ENTRIES, Entry};
 /// The module, built from rust/apo before the app (see build.rs).
 const DLL: &[u8] = include_bytes!("../apo/target/release/weyrdrgb_apo.dll");
 const CLSID: &str = "{3C864201-E762-405B-B2E1-1B120FD3CB83}";
+/// the microphone effect of the same file
+const CLSID_MIC: &str = "{3C864202-E762-405B-B2E1-1B120FD3CB83}";
 /// IID_IAudioProcessingObject
 const APO_IID: &str = "{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
-const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
+const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio";
 const FX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}";
 /// The post-mix slots: GFX in the legacy model (a driver that reports no signal processing modes, the
 /// engine then uses the LFX / GFX pair), MFX in the modern one, and the composite MFX list.
 const GFX: &str = ",2";
+/// the stream slots, legacy and newer: those of a microphone
+const LFX: &str = ",1";
+const SFX: &str = ",5";
+const SFX_LIST: &str = ",13";
 const MFX: &str = ",6";
 const MFX_LIST: &str = ",14";
 /// slots of the modern model (SFX, MFX, EFX, the composite lists); ",1" and ",2" are the legacy one;
 /// ",3" is only the "Enhancements" page of the device properties and ",0" the association
 const MODERN: [&str; 6] = [",5", ",6", ",7", ",13", ",14", ",15"];
 /// single slots the module may sit in (",5" and ",7" — the 1.0.2x and 1.0.32 test builds)
-const OURS: [&str; 4] = [GFX, ",5", MFX, ",7"];
+const OURS: [&str; 5] = [LFX, GFX, SFX, MFX, ",7"];
 /// composite lists the module may be in
 const LISTS: [&str; 3] = [",13", MFX_LIST, ",15"];
 /// Windows' audio engine loads only signed effects unless this value is 1 (Equalizer APO sets it too)
@@ -58,6 +68,13 @@ const PENDING: &str = "TakeoverPending";
 struct Owner {
     clsid: &'static str,
     notes: &'static str,
+}
+
+impl Owner {
+    fn is(&self, clsid: &str) -> bool {
+        let c = clsid.trim();
+        c.eq_ignore_ascii_case(self.clsid) || (self.notes == OUR_KEY && c.eq_ignore_ascii_case(CLSID_MIC))
+    }
 }
 
 const WEYRD: Owner = Owner { clsid: CLSID, notes: OUR_KEY };
@@ -100,12 +117,12 @@ fn guid_of(id: &str) -> Option<&str> {
 }
 
 fn fx_key(guid: &str) -> String {
-    format!(r"{MMDEV}{guid}\FxProperties")
+    format!(r"{}\FxProperties", apo::dev_key(guid))
 }
 
 /// The module of `who` sits on this device: in a slot or in a composite list.
 fn has_module_of(k: &impl Vals, who: &Owner) -> bool {
-    let it = |c: &String| c.trim().eq_ignore_ascii_case(who.clsid);
+    let it = |c: &String| who.is(c);
     OURS.iter().any(|s| k.get(&format!("{FX}{s}")).as_ref().is_some_and(it)) || LISTS.iter().any(|l| k.list(&format!("{FX}{l}")).iter().any(it))
 }
 
@@ -113,9 +130,13 @@ fn has_module(k: &util::RegKey) -> bool {
     has_module_of(k, &WEYRD)
 }
 
-/// Every output device Windows knows, unplugged ones too.
+/// Every output device and microphone Windows knows, unplugged ones too.
 fn all_guids() -> Vec<String> {
-    util::reg_open_hklm64(MMDEV.trim_end_matches('\\')).map(|k| k.subkeys()).unwrap_or_default()
+    ["Render", "Capture"].iter().filter_map(|f| util::reg_open_hklm64(&format!(r"{MMDEV}\{f}"))).flat_map(|k| k.subkeys()).collect()
+}
+
+fn is_mic(guid: &str) -> bool {
+    util::reg_open_hklm64(&format!(r"{MMDEV}\Capture\{guid}")).is_some()
 }
 
 /// The devices Arcmix's module is on, by itself or running inside ours, and those a takeover was not
@@ -152,11 +173,32 @@ enum Place {
     Append(&'static str),
 }
 
-fn plan(k: Option<&util::RegKey>) -> Place {
-    plan_by(|s| k.and_then(|k| k.binary(&format!("{FX}{s}"), 4096)).map(|b| {
+fn slots_of(k: Option<&util::RegKey>) -> impl Fn(&str) -> Option<String> {
+    move |s| k.and_then(|k| k.binary(&format!("{FX}{s}"), 4096)).map(|b| {
         let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         String::from_utf16_lossy(&w).split('\0').next().unwrap_or_default().trim().to_string()
-    }))
+    })
+}
+
+/// The placement on a microphone. `newer` — the newer slot where either would do.
+fn plan_mic(slot: impl Fn(&str) -> Option<String>, newer: bool) -> Place {
+    let has = |s: &str| slot(s).is_some();
+    if has(SFX_LIST) {
+        return Place::Append(SFX_LIST);
+    }
+    let modern = MODERN.iter().any(|s| has(s));
+    let at = if modern || (newer && !has(LFX) && !has(GFX)) { SFX } else { LFX };
+    match slot(at).filter(|v| !v.is_empty()) {
+        Some(c) => Place::Wrap(at, c),
+        None => Place::Fresh(vec![at]),
+    }
+}
+
+/// The module has a slot of its own on this microphone and nothing else ties it there: the other one can be tried.
+fn can_move(k: &impl Vals) -> bool {
+    let ours = |s: &str| k.get(&format!("{FX}{s}")).is_some_and(|c| WEYRD.is(&c));
+    let free = |s: &str| ours(s) || (k.get(&format!("{FX}{s}")).is_none() && k.list(&format!("{FX}{s}")).is_empty());
+    (ours(LFX) || ours(SFX)) && MODERN.iter().chain(&[LFX, GFX, SFX_LIST]).all(|s| free(s))
 }
 
 /// The placement from the device's slots (`slot` — the first CLSID of a slot, if it has a value).
@@ -196,7 +238,8 @@ pub fn free_on(id: &str) -> bool {
 
 /// %ProgramData%\WeyrdRGB (made and opened to the audio engine by the installer).
 fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join(shared::DIR))
+    // not from the environment: whoever starts the elevated copy could point it elsewhere
+    crate::rgb::service::setup::program_data().map(|p| p.join(shared::DIR))
 }
 
 /// The items of live.bin, read at most every 2 s. The module rewrites the file in place: an empty or
@@ -229,36 +272,40 @@ pub fn live_on(id: &str) -> bool {
 /// The newest sync run that got to curves.bin (runs on threads may finish out of order).
 static CURVES_RUN: AtomicU64 = AtomicU64::new(0);
 
-/// Writes curves.bin when it changed: a temporary file renamed over it, so the module never reads half.
+/// Writes curves.bin when it changed.
 /// `run` — the sync run: an older one than the last that got here writes nothing.
 fn write_curves(entries: &[Entry], level: u32, run: u64) {
     static LAST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-    let b = shared::encode_curves(entries, level);
-    let Ok(mut last) = LAST.lock() else { return };
-    if CURVES_RUN.fetch_max(run, Ordering::AcqRel) > run || *last == b {
+    write_file(shared::CURVES, shared::encode_curves(entries, level), &LAST, &CURVES_RUN, run);
+}
+
+/// A temporary file renamed over the old one, so the module never reads half.
+fn write_file(name: &str, b: Vec<u8>, last: &Mutex<Vec<u8>>, newest: &AtomicU64, run: u64) {
+    let Ok(mut last) = last.lock() else { return };
+    if newest.fetch_max(run, Ordering::AcqRel) > run || *last == b {
         return;
     }
     let Some(dir) = data_dir().filter(|d| d.is_dir()) else { return };
-    let tmp = dir.join("curves.tmp");
+    let tmp = dir.join(name).with_extension("tmp");
     // a failure is logged once until writing works again
     static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    match std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, dir.join(shared::CURVES))) {
+    match std::fs::write(&tmp, &b).and_then(|_| std::fs::rename(&tmp, dir.join(name))) {
         Ok(()) => {
             *last = b;
             FAILED.store(false, Ordering::Relaxed);
         }
         Err(e) => {
             if !FAILED.swap(true, Ordering::Relaxed) {
-                logf!("apomod: curves not written: {e}");
+                logf!("apomod: {name} not written: {e}");
             }
-            // curves.bin made read-only by an earlier install: its access is mended (administrator
+            // made read-only by an earlier install: its access is mended (administrator
             // permission, once per run), then the curve goes again
             static MENDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if e.kind() == std::io::ErrorKind::PermissionDenied && !MENDED.swap(true, Ordering::Relaxed) {
                 if let Ok(exe) = std::env::current_exe() {
                     std::thread::spawn(move || {
                         let r = apo::run_elevated(&exe.to_string_lossy(), "--apomod access -");
-                        logf!("apomod: access to curves.bin mended: {r:?}");
+                        logf!("apomod: access to the files mended: {r:?}");
                         sync(&crate::config::get());
                     });
                 }
@@ -370,7 +417,9 @@ pub fn sync(c: &Config) {
     let run = RUNS.fetch_add(1, Ordering::AcqRel) + 1;
     let c = c.clone();
     std::thread::spawn(move || {
-        let devs: Vec<(String, String)> = crate::audio::list_devices().0.into_iter().filter(|d| installed_on(&d.id)).map(|d| (d.id, d.name)).collect();
+        let (outs, mics) = crate::audio::list_devices();
+        sync_mics(&c, &mics, run);
+        let devs: Vec<(String, String)> = outs.into_iter().filter(|d| installed_on(&d.id)).map(|d| (d.id, d.name)).collect();
         if devs.is_empty() {
             // an older run still on its way writes nothing after this one
             CURVES_RUN.fetch_max(run, Ordering::AcqRel);
@@ -406,6 +455,99 @@ pub fn sync(c: &Config) {
     });
 }
 
+// ---------- the microphone ----------
+
+/// The microphone in use as of the last sync: its id and name.
+static MIC: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+/// and the number of that sync run: an older one still on its way changes nothing
+static MIC_RUN: AtomicU64 = AtomicU64::new(0);
+
+/// Writes mic.bin: the microphone in use is processed, any other passes its sound unchanged.
+fn sync_mics(c: &Config, mics: &[crate::audio::AudioDev], run: u64) {
+    let id = if c.mic_dev.is_empty() { crate::audio::com::auto_mic(mics).unwrap_or_default() } else { c.mic_dev.clone() };
+    let now = mics.iter().find(|d| d.id == id).map(|d| (d.id.clone(), d.name.clone())).unwrap_or_default();
+    if let Ok(mut m) = MIC.lock()
+        && MIC_RUN.fetch_max(run, Ordering::AcqRel) <= run
+        && *m != now
+    {
+        *m = now.clone();
+        MOD_GEN.fetch_add(1, Ordering::AcqRel);
+        crate::server::notify_subs();
+    }
+    static LAST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+    static NEWEST: AtomicU64 = AtomicU64::new(0);
+    let entries: Vec<_> = guid_of(&now.0).filter(|_| installed_on(&now.0)).map(|g| mic_entry(c, g)).into_iter().collect();
+    // nothing to say, and nothing said before that would have to be taken back
+    if entries.is_empty() && !data_dir().is_some_and(|d| d.join(shared::MIC).is_file()) {
+        return;
+    }
+    write_file(shared::MIC, shared::encode_mics(&entries), &LAST, &NEWEST, run);
+}
+
+fn mic_entry(c: &Config, guid: &str) -> shared::MicEntry {
+    let m = &c.mic_fx;
+    shared::MicEntry {
+        guid: shared::guid_field(guid),
+        on: c.mic_in_windows() as u32,
+        denoise: (m.denoise && c.on("denoise")) as u32,
+        order: crate::dsp::order_code(&m.order),
+        gate: m.gate as f32,
+        ceil: m.ceil as f32,
+        comp_db: m.comp_db as f32,
+        comp_ratio: if m.comp { m.comp_ratio as f32 } else { 1.0 },
+        comp_gain: m.comp_gain as f32,
+    }
+}
+
+/// For the window: the module on the microphone in use.
+#[derive(serde::Serialize, Clone, Debug, Default, PartialEq)]
+pub struct MicStatus {
+    pub name: String,
+    pub inst: bool,
+    /// a program records from it now and the module processes that
+    pub live: bool,
+    /// it can go there: a microphone is present, without Equalizer APO on it
+    pub free: bool,
+    /// Windows' "Audio enhancements" are off for it
+    pub sysfx: bool,
+    pub busy: bool,
+    /// it can be tried in another slot ("other")
+    pub other: bool,
+    /// the installed module is older than the app
+    pub old: bool,
+}
+
+fn can_move_on(id: &str) -> bool {
+    guid_of(id).is_some_and(|g| {
+        let wrapped = util::reg_open_hklm64(OUR_KEY).is_some_and(|o| o.has(&note_name("Wrapped", g)));
+        !wrapped && util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| can_move(&k))
+    })
+}
+
+pub fn mic_status() -> MicStatus {
+    type Seen = (u64, Instant, MicStatus);
+    static CACHE: Mutex<Option<Seen>> = Mutex::new(None);
+    let (id, name) = MIC.lock().map(|m| m.clone()).unwrap_or_default();
+    if id.is_empty() {
+        return MicStatus::default();
+    }
+    let now = MOD_GEN.load(Ordering::Acquire);
+    let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if !c.as_ref().is_some_and(|(g, t, _)| *g == now && t.elapsed() < Duration::from_secs(10)) {
+        *c = Some((now, Instant::now(), MicStatus { name, inst: installed_on(&id), free: free_on(&id), sysfx: apo::sysfx_off(&id), other: can_move_on(&id), ..Default::default() }));
+    }
+    let s = c.as_ref().map(|c| c.2.clone()).unwrap_or_default();
+    MicStatus { old: s.inst && module_old(), live: s.inst && live_on(&id), busy: BUSY.lock().is_ok_and(|b| b.is_some()), ..s }
+}
+
+/// (background thread) "install", "remove" or "other" on the microphone in use.
+pub fn run_mic(op: &'static str) {
+    let dev = MIC.lock().map(|m| m.clone()).unwrap_or_default();
+    if !dev.0.is_empty() {
+        run_on(op, vec![dev]);
+    }
+}
+
 // ---------- installing (the elevated copy) ----------
 
 use crate::rgb::service::setup::program_files;
@@ -430,14 +572,18 @@ fn dll_path() -> Result<PathBuf, String> {
 }
 
 fn register(path: &std::path::Path) -> Result<(), String> {
+    register_class(path, CLSID).and_then(|_| register_class(path, CLSID_MIC))
+}
+
+fn register_class(path: &std::path::Path, clsid: &str) -> Result<(), String> {
     let p = path.to_string_lossy();
-    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}")).ok_or("CLSID key")?;
+    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{clsid}")).ok_or("CLSID key")?;
     k.set_string("", "WeyrdRGB APO");
-    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}\InprocServer32")).ok_or("InprocServer32 key")?;
+    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{clsid}\InprocServer32")).ok_or("InprocServer32 key")?;
     if !(k.set_string("", &p) && k.set_string("ThreadingModel", "Both")) {
         return Err("InprocServer32 values".into());
     }
-    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{CLSID}")).ok_or("APO key")?;
+    let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{clsid}")).ok_or("APO key")?;
     let ok = k.set_string("FriendlyName", "WeyrdRGB")
         && k.set_string("Copyright", "Fenderenko, GPL-3.0")
         && k.set_dword("MajorVersion", 1)
@@ -495,20 +641,38 @@ fn open_data_dir() {
     let Some(dir) = data_dir() else { return };
     // anyone may make folders in ProgramData: a link there would lead the permissions somewhere else
     let link = |p: &std::path::Path| std::fs::symlink_metadata(p).is_ok_and(|m| std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x400 != 0);
-    let curves = dir.join(shared::CURVES);
-    if std::fs::create_dir_all(&dir).is_err() || link(&dir) || link(&curves) {
+    let files = [shared::CURVES, shared::MIC].map(|f| dir.join(f));
+    if std::fs::create_dir_all(&dir).is_err() || link(&dir) || files.iter().any(|f| link(f)) {
         return;
     }
+    // a folder made by someone else before the installer: theirs no more, with the access ProgramData gives
+    let _ = std::process::Command::new("icacls").arg(&dir).args(["/setowner", "*S-1-5-32-544"]).creation_flags_no_window().status();
+    let _ = std::process::Command::new("icacls").arg(&dir).arg("/reset").creation_flags_no_window().status();
     let grants = ["*S-1-5-19:(OI)(CI)M", "*S-1-5-33:(OI)(CI)M", "*S-1-15-2-1:(OI)(CI)M", "*S-1-15-2-2:(OI)(CI)M", "*S-1-5-32-545:(OI)(CI)RX"];
     let _ = std::process::Command::new("icacls").arg(&dir).arg("/grant").args(grants).creation_flags_no_window().status();
     // the sandbox runs at low integrity: without a low label it may read the folder but not write there
     let _ = std::process::Command::new("icacls").arg(&dir).args(["/setintegritylevel", "(OI)(CI)L"]).creation_flags_no_window().status();
-    // curves.bin made here (by this elevated copy) would be read-only for the app, which replaces it with
-    // every curve: users may change this one file
-    if !curves.exists() {
-        let _ = std::fs::write(&curves, []);
+    // made here (by this elevated copy) they would be read-only for the app, which replaces them with every
+    // change: users may change these two files
+    for f in files {
+        // a new file with what the app wrote: the one there may be a hard link to a file of the system,
+        // which must get neither read out nor opened to users
+        let b = std::fs::read(&f).ok().filter(|b| shared::decode_curves(b).is_some() || shared::decode_mics(b).is_some());
+        if !write_new(&f, &b.unwrap_or_default()) {
+            continue;
+        }
+        let _ = std::process::Command::new("icacls").arg(&f).args(["/grant", "*S-1-5-32-545:M"]).creation_flags_no_window().status();
     }
-    let _ = std::process::Command::new("icacls").arg(&curves).args(["/grant", "*S-1-5-32-545:M"]).creation_flags_no_window().status();
+}
+
+/// (the elevated copy) Writes a file anew, never into one that is there: that may be someone else's.
+fn write_new(path: &std::path::Path, b: &[u8]) -> bool {
+    let _ = std::fs::remove_file(path);
+    let r = std::fs::File::create_new(path).and_then(|mut f| std::io::Write::write_all(&mut f, b));
+    if let Err(e) = &r {
+        logf!("apomod: {} not written: {e}", path.display());
+    }
+    r.is_ok()
 }
 
 /// PKEY_FX_Association: the kind of pin the effects belong to; KSNODETYPE_ANY. A device whose driver
@@ -519,6 +683,9 @@ const KSNODETYPE_ANY: &str = "{00000000-0000-0000-0000-000000000000}";
 /// PKEY_MFX_ProcessingModes_Supported_For_Streaming: the mode effect runs in the default mode
 const MFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},6";
 const MODE_DEFAULT: &str = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}";
+/// the same for the stream effect; programs for calls record in a mode of their own
+const SFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5";
+const MODE_CALLS: &str = "{98951333-B9CD-48B1-A0A3-FF40682D73F7}";
 
 /// What the installer did on a device, in HKLM\SOFTWARE\WeyrdRGB, so that removing undoes it: values it
 /// added ("Added {guid}": names split by '|'), the slot it wrapped ("Wrapped {guid}": slot|CLSID), the
@@ -538,6 +705,9 @@ fn add_chain_values(k: &util::RegKey, slots: &[&str], bare: bool) -> Vec<&'stati
     if slots.contains(&MFX) && !k.has(MFX_MODES) && k.set_multi_string(MFX_MODES, &[MODE_DEFAULT]) {
         added.push(MFX_MODES);
     }
+    if slots.contains(&SFX) && !k.has(SFX_MODES) && k.set_multi_string(SFX_MODES, &[MODE_DEFAULT, MODE_CALLS]) {
+        added.push(SFX_MODES);
+    }
     added
 }
 
@@ -553,7 +723,7 @@ fn write_wrap_file() {
             text.push_str(&format!("{} {clsid}\r\n", g.to_uppercase()));
         }
     }
-    let _ = std::fs::write(dir.join(shared::WRAP), text);
+    write_new(&dir.join(shared::WRAP), text.as_bytes());
 }
 
 /// Takes the module off a device and puts back what it changed (no restart).
@@ -586,7 +756,7 @@ fn undo_both<V: Vals>(k: &V, ours: Option<&V>, arc: Option<&V>, guid: &str) {
 
 /// The slots of a device without the module of `who`, as its notes say they were.
 fn undo<V: Vals>(k: &V, notes: Option<&V>, guid: &str, who: &Owner) {
-    let it = |c: &str| c.trim().eq_ignore_ascii_case(who.clsid);
+    let it = |c: &str| who.is(c);
     let note = |what: &str| notes.and_then(|o| o.get(&note_name(what, guid)));
     let forget = |what: &str| {
         if let Some(o) = notes {
@@ -638,7 +808,7 @@ fn backup(guids: &[String]) -> bool {
     if std::fs::create_dir_all(&dir).is_err() {
         return false;
     }
-    let mut keys: Vec<(String, String)> = guids.iter().flat_map(|g| [(fx_key(g), format!("{g}.reg")), (format!(r"{MMDEV}{g}\Properties"), format!("{g}-properties.reg"))]).collect();
+    let mut keys: Vec<(String, String)> = guids.iter().flat_map(|g| [(fx_key(g), format!("{g}.reg")), (format!(r"{}\Properties", apo::dev_key(g)), format!("{g}-properties.reg"))]).collect();
     keys.extend([WEYRD, ARCMIX].iter().filter(|w| util::reg_open_hklm64(w.notes).is_some()).map(|w| (w.notes.to_string(), format!("{}.reg", w.notes.replace('\\', "-")))));
     keys.iter().all(|(key, file)| {
         let mut c = std::process::Command::new("reg");
@@ -681,7 +851,7 @@ fn takeover() -> i32 {
         if let Some(k) = fx_for_writing(g) {
             undo_both(&k, Some(&notes), existing(ARCMIX.notes).as_ref(), g);
         }
-        match install_on(g) {
+        match install_on(g, false) {
             Ok(place) => done.push((g.as_str(), place)),
             Err(c) => {
                 left.push(g.as_str());
@@ -715,10 +885,10 @@ fn write_diag(done: &[(&str, String)]) {
     }
     text.push_str(&format!("\r\n{modules}\r\n"));
     for (guid, _) in done {
-        text.push_str(&run("reg", &["query", &format!(r"HKLM\{MMDEV}{guid}\FxProperties")]));
+        text.push_str(&run("reg", &["query", &format!(r"HKLM\{}", fx_key(guid))]));
         text.push_str("\r\n");
     }
-    let _ = std::fs::write(dir.join("diag.txt"), text);
+    write_new(&dir.join("diag.txt"), text.as_bytes());
 }
 
 /// PKEY_AudioEndpoint_Disable_SysFx: Windows sets it after 10 failed effect loads (the earlier builds of
@@ -727,7 +897,7 @@ const SYSFX_OFF: &str = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
 
 fn enable_effects(guid: &str) {
     for sub in ["FxProperties", "Properties"] {
-        if let Some(k) = util::reg_create_hklm64(&format!(r"{MMDEV}{guid}\{sub}")) {
+        if let Some(k) = util::reg_create_hklm64(&format!(r"{}\{sub}", apo::dev_key(guid))) {
             if k.dword(SYSFX_OFF) == Some(1) {
                 k.delete(SYSFX_OFF);
             }
@@ -823,7 +993,7 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
         return 2;
     }
     match op {
-        "install" => {
+        "install" | "other" => {
             let path = match dll_path() {
                 Ok(p) => p,
                 Err(_) => return 3,
@@ -838,7 +1008,7 @@ pub fn elevated(op: &str, guids: &str) -> i32 {
             let mut code = 0;
             let mut done = Vec::new();
             for g in gs {
-                match install_on(g) {
+                match install_on(g, op == "other") {
                     Ok(place) => done.push((g, place)),
                     Err(c) if code == 0 => code = c,
                     Err(_) => {}
@@ -904,7 +1074,7 @@ fn clean() -> i32 {
     if busy.iter().any(|g| ours(g) || noted(g)) {
         return 0;
     }
-    let mut keys = vec![format!(r"SOFTWARE\Classes\CLSID\{CLSID}"), format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{CLSID}")];
+    let mut keys: Vec<String> = [CLSID, CLSID_MIC].iter().flat_map(|c| [format!(r"SOFTWARE\Classes\CLSID\{c}"), format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{c}")]).collect();
     // the protection could not go back yet (Equalizer APO needs it off): its old value stays noted
     if util::reg_open_hklm64(OUR_KEY).is_some_and(|o| o.dword(UNPROTECTED_WAS).is_none()) {
         keys.push(OUR_KEY.to_string());
@@ -927,45 +1097,58 @@ fn valid_guid(g: &str) -> bool {
     g.len() == 38 && g.is_ascii() && g.starts_with('{') && g.ends_with('}') && g[1..37].bytes().all(|b| b == b'-' || b.is_ascii_hexdigit()) && windows::core::GUID::try_from(&g[1..37]).is_ok()
 }
 
+/// Writes the class of the module, `ours`, where the plan says.
+fn put(k: &impl Vals, place: &Place, ours: &str) -> bool {
+    match place {
+        Place::Fresh(slots) => slots.iter().all(|s| k.set(&format!("{FX}{s}"), ours)),
+        Place::Wrap(slot, _) => k.set(&format!("{FX}{slot}"), ours),
+        Place::Append(slot) => {
+            let name = format!("{FX}{slot}");
+            let list = k.list(&name);
+            k.set_list(&name, &list.iter().map(String::as_str).chain([ours]).collect::<Vec<_>>())
+        }
+    }
+}
+
 /// (the elevated copy) Puts the module into one device's effect keys; the placement for the diagnostics.
-fn install_on(guid: &str) -> Result<String, i32> {
+/// `other` — a microphone's other slot than now.
+fn install_on(guid: &str, other: bool) -> Result<String, i32> {
     if apo::active_on(&format!("x.{guid}")) {
         return Err(10);
     }
-    // only a present output device: no keys are made for an unknown GUID
-    if util::reg_open_hklm64(&format!("{MMDEV}{guid}")).is_none() {
+    // only a device Windows knows: no keys are made for another GUID
+    if util::reg_open_hklm64(&apo::dev_key(guid)).is_none() {
         return Err(5);
     }
+    let mic = is_mic(guid);
+    let ours = if mic { CLSID_MIC } else { CLSID };
+    // an update keeps the slot that was found to work
+    let was = |s: &str| util::reg_open_hklm64(&fx_key(guid)).and_then(|k| k.string(&format!("{FX}{s}"))).is_some_and(|c| WEYRD.is(&c));
+    let newer = if other { was(LFX) } else { was(SFX) };
     // an earlier placement (another build, another model) is undone first
     take_off(guid);
     let Some(k) = util::reg_create_hklm64(&fx_key(guid)) else { return Err(5) };
-    let place = plan(Some(&k));
+    let slots = slots_of(Some(&k));
+    let place = if mic { plan_mic(&slots, newer) } else { plan_by(&slots) };
+    let bare = mic && !MODERN.iter().chain(&[LFX, GFX]).any(|s| slots(s).is_some());
+    drop(slots);
     let o = util::reg_create_hklm64(OUR_KEY);
     let note = |what: &str, v: &str| {
         if let Some(o) = &o {
             o.set_string(&note_name(what, guid), v);
         }
     };
-    let ok = match &place {
+    match &place {
         Place::Fresh(slots) => {
-            let ok = slots.iter().all(|s| k.set_string(&format!("{FX}{s}"), CLSID));
-            let added = add_chain_values(&k, slots, slots.len() == 2);
+            let added = add_chain_values(&k, slots, bare || slots.len() == 2);
             if !added.is_empty() {
                 note("Added", &added.join("|"));
             }
-            ok
         }
-        Place::Wrap(slot, clsid) => {
-            note("Wrapped", &format!("{slot}|{clsid}"));
-            k.set_string(&format!("{FX}{slot}"), CLSID)
-        }
-        Place::Append(slot) => {
-            let mut list = k.list(&format!("{FX}{slot}"));
-            list.push(CLSID.to_string());
-            note("Appended", slot);
-            k.set_multi_string(&format!("{FX}{slot}"), &list.iter().map(String::as_str).collect::<Vec<_>>())
-        }
-    };
+        Place::Wrap(slot, theirs) => note("Wrapped", &format!("{slot}|{theirs}")),
+        Place::Append(slot) => note("Appended", slot),
+    }
+    let ok = put(&k, &place, ours);
     write_wrap_file();
     if !ok {
         take_off(guid);
@@ -1016,7 +1199,8 @@ pub fn install_all() {
 /// (from the window) The module goes on again where it is, with one prompt: the newer build from this exe
 /// takes the place of the registered one.
 pub fn update_all() {
-    let devs: Vec<(String, String)> = crate::audio::list_devices().0.into_iter().filter(|d| installed_on(&d.id)).map(|d| (d.id, d.name)).collect();
+    let (outs, mics) = crate::audio::list_devices();
+    let devs: Vec<(String, String)> = outs.into_iter().chain(mics).filter(|d| installed_on(&d.id)).map(|d| (d.id, d.name)).collect();
     if !devs.is_empty() {
         logf!("apomod: updating the module on {} device(s)", devs.len());
         run_on("install", devs);
@@ -1181,6 +1365,53 @@ mod tests {
 
     fn place(slots: &[(&str, &str)]) -> Place {
         plan_by(|s| slots.iter().find(|(k, _)| *k == s).map(|(_, v)| v.to_string()))
+    }
+
+    #[test]
+    fn our_class_goes_into_the_slot() {
+        for ours in [CLSID, CLSID_MIC] {
+            for (before, place) in [
+                (key(&[]), Place::Fresh(vec![GFX, MFX])),
+                (key(&[(MFX, &["{A}"])]), Place::Wrap(MFX, "{A}".into())),
+                (key(&[(SFX_LIST, &["{A}", "{B}"])]), Place::Append(SFX_LIST)),
+            ] {
+                assert!(put(&before, &place, ours));
+                assert!(has_module_of(&before, &WEYRD), "{place:?}");
+                if let Place::Append(s) = place {
+                    assert_eq!(before.list(&format!("{FX}{s}")), ["{A}", "{B}", ours]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn placement_on_a_microphone() {
+        let place = |slots: &[(&str, &str)], newer| plan_mic(|s| slots.iter().find(|(k, _)| *k == s).map(|(_, v)| v.to_string()), newer);
+        // no effects at all: the legacy slot, or the newer one when that did not work
+        assert_eq!(place(&[], false), Place::Fresh(vec![LFX]));
+        assert_eq!(place(&[], true), Place::Fresh(vec![SFX]));
+        // the driver's own effects stay, inside ours or beside it
+        assert_eq!(place(&[(LFX, "{A}")], true), Place::Wrap(LFX, "{A}".into()));
+        assert_eq!(place(&[(SFX, "{A}"), (MFX, "{B}")], false), Place::Wrap(SFX, "{A}".into()));
+        assert_eq!(place(&[(MFX, "{B}")], false), Place::Fresh(vec![SFX]));
+        assert_eq!(place(&[(SFX_LIST, "{A}")], false), Place::Append(SFX_LIST));
+    }
+
+    #[test]
+    fn the_other_slot_is_offered_only_when_there_is_one() {
+        assert!(can_move(&key(&[(LFX, &[CLSID_MIC])])) && can_move(&key(&[(SFX, &[CLSID_MIC]), ("pack", &["x"])])));
+        assert!(!can_move(&key(&[(LFX, &["{A}"])])) && !can_move(&key(&[])));
+        assert!(!can_move(&key(&[(SFX, &[CLSID_MIC]), (MFX, &["{B}"])])) && !can_move(&key(&[(SFX_LIST, &["{A}", CLSID_MIC])])));
+    }
+
+    #[test]
+    fn a_microphone_is_bare_again() {
+        for slot in [LFX, SFX] {
+            let dev = key(&[(slot, &[CLSID_MIC]), (SFX_MODES, &[MODE_DEFAULT, MODE_CALLS]), (FX_ASSOC, &[KSNODETYPE_ANY]), ("pack", &["Voice Clarity"])]);
+            assert!(has_module_of(&dev, &WEYRD) && !has_module_of(&dev, &ARCMIX));
+            undo(&dev, Some(&key(&[("Added {g}", &[&format!("{FX_ASSOC}|{SFX_MODES}")])])), "{g}", &WEYRD);
+            assert_eq!(dev, key(&[("pack", &["Voice Clarity"])]));
+        }
     }
 
     #[test]

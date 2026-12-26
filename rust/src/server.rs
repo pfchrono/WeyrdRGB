@@ -201,6 +201,7 @@ struct RouteReq {
 #[serde(default)]
 struct MicFxReq {
     on: Option<bool>,
+    cable: Option<bool>,
     out: Option<String>,
     gate: Option<f64>,
     ceil: Option<f64>,
@@ -356,6 +357,14 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                 }
                 Some("modUpdate") => {
                     std::thread::spawn(crate::apomod::update_all);
+                }
+                Some(op @ ("micInstall" | "micRemove" | "micOther")) => {
+                    let op = match op {
+                        "micInstall" => "install",
+                        "micRemove" => "remove",
+                        _ => "other",
+                    };
+                    std::thread::spawn(move || crate::apomod::run_mic(op));
                 }
                 Some(op @ ("modInstall" | "modRemove")) => {
                     let id = crate::audio::out_state().id;
@@ -549,7 +558,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
         "/api/micfx" => {
             if let Some(v) = r.json::<MicFxReq>() {
                 // slider values only (sent several times a second while dragged): written to disk once, later
-                let values = v.on.is_none() && v.out.is_none() && v.denoise.is_none() && v.denoise_kind.is_none() && v.nv_mode.is_none() && v.comp.is_none() && v.order.is_none() && v.sleep.is_none() && v.own.is_none();
+                let values = v.on.is_none() && v.cable.is_none() && v.out.is_none() && v.denoise.is_none() && v.denoise_kind.is_none() && v.nv_mode.is_none() && v.comp.is_none() && v.order.is_none() && v.sleep.is_none() && v.own.is_none();
                 let out = v.out.clone();
                 let own = v.own;
                 let apply = |c: &mut Config| {
@@ -560,6 +569,9 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                     let m = &mut c.mic_fx;
                     if let Some(x) = v.on {
                         m.on = x;
+                    }
+                    if v.cable.is_some() {
+                        m.cable = v.cable;
                     }
                     if let Some(x) = out {
                         m.out = x;

@@ -832,8 +832,8 @@
     });
     if (!palItems.length) h = '<div class="pal-e">' + esc(DEVS || OUTS.length ? tx('Нічого не знайдено') : tx('Шукаю пристрої…')) + '</div>';
     // processing off: apps hear the chosen microphone only through it
-    if (mode === 'in' && !q && !(mf.on && mf.out) && (feat('denoise') || feat('vst'))) {
-      h += '<button class="pal-a" id="palFx">' + icon('sparkles', 15) + '<span>' + esc(tx(virt().length ? 'Увімкнути обробку мікрофона' : 'Як налаштувати')) + '</span></button>';
+    if (mode === 'in' && !q && !mf.on && (feat('denoise') || feat('vst'))) {
+      h += '<button class="pal-a" id="palFx">' + icon('sparkles', 15) + '<span>' + esc(tx(micInWin(mf) || virt().length ? 'Увімкнути обробку мікрофона' : 'Як налаштувати')) + '</span></button>';
     }
     $('palL').innerHTML = h;
     if (reset) { palSel = Math.max(0, palItems.findIndex(function (it) { return it.cur; })); }
@@ -844,7 +844,7 @@
       b.onpointermove = function () { if (palSel !== +b.dataset.i) { palSel = +b.dataset.i; palMark(true); } };
     });
     var fx = $('palFx');
-    if (fx) fx.onclick = function () { palClose(); if (virt().length) toggleMfx(); else show('micTab', 'mfxCard'); };
+    if (fx) fx.onclick = function () { palClose(); if (micInWin(S.cfg.micFx || {}) || virt().length) toggleMfx(); else show('micTab', 'mfxCard'); };
   }
   function palMark(noScroll) {
     $('palL').querySelectorAll('.pal-i').forEach(function (b) {
@@ -894,7 +894,7 @@
   function quickNs() {
     var mf = (S.cfg.micFx || {});
     if (mf.on && mf.denoise) { api('/api/micfx', { denoise: false }); return; }
-    if (!mf.on && !mf.out && !virt().length) { show('micTab', 'mfxCard'); return; }
+    if (!mf.on && !micInWin(mf) && !mf.out && !virt().length) { show('micTab', 'mfxCard'); return; }
     if (!mf.on) toggleMfx({ denoise: true }); else api('/api/micfx', { denoise: true });
   }
   function quickDuck() {
@@ -1741,11 +1741,11 @@
   function renderAudioFx(s) {
     var c = s.cfg, mf = c.micFx || {}, rc = c.route || {}, vs = virt(), have = DEVS !== null, noCable = have && !vs.length;
     // the cables off (Settings → Devices) stop the processing whatever its own switch says
-    var t = mf.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.micFx, !!mf.out);
+    var t = win ? micWinText(s) : mf.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.micFx, !!mf.out);
     $('mfxStatus').textContent = t[0]; $('mfxStatus').className = 'sub ' + t[1];
     setSw('swMfx', !!mf.on); setSw('swDenoise', !!mf.denoise);
     // the kind of denoiser: RNNoise or NVIDIA (its SDK installed by the user, an RTX graphics card)
-    var kind = mf.denoiseKind === 'nv' ? 'nv' : 'rnn', nv = s.nv || {};
+    var kind = mf.denoiseKind === 'nv' && !win ? 'nv' : 'rnn', nv = s.nv || {};
     $('dnBox').classList.toggle('hide', !mf.denoise);
     pressed('dnKind', kind);
     $('dnHint').textContent = tx(kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB' : 'RNNoise · найменша затримка, +10 мс');
@@ -1764,12 +1764,13 @@
       nvSl.set(nst); if (!nvSl.busy()) $('nvStrV').textContent = nst + '%';
     }
     $('qNs').classList.toggle('on', !!(mf.on && mf.denoise)); $('qNs').setAttribute('aria-checked', !!(mf.on && mf.denoise));
-    $('qNs').classList.toggle('live', !!(mf.on && mf.denoise && s.micFx && s.micFx.running) && !cableTrouble(s));
-    $('qNsV').textContent = !(mf.on && mf.denoise) ? tx('Вимкнено') : cableTrouble(s) ? tx('Немає кабелю') : (s.micFx && s.micFx.asleep ? tx('пауза') : s.micFx && s.micFx.running ? (kind === 'nv' && nv.state === 'ready' ? 'NVIDIA RTX' : 'RNNoise') : (s.micFx && s.micFx.err ? tx('Помилка') : tx('Запуск…')));
-    $('mfxNoCable').classList.toggle('hide', !noCable);
+    $('qNs').classList.toggle('live', !!(mf.on && mf.denoise && (win ? md.live : s.micFx && s.micFx.running)) && !cableTrouble(s));
+    $('qNsV').textContent = !(mf.on && mf.denoise) ? tx('Вимкнено') : win ? (!md.inst ? tx('Module not installed yet') : md.live ? 'RNNoise' : tx('пауза')) : cableTrouble(s) ? tx('Немає кабелю') : (s.micFx && s.micFx.asleep ? tx('пауза') : s.micFx && s.micFx.running ? (kind === 'nv' && nv.state === 'ready' ? 'NVIDIA RTX' : 'RNNoise') : (s.micFx && s.micFx.err ? tx('Помилка') : tx('Запуск…')));
+    $('mfxNoCable').classList.toggle('hide', !micNoCable || !mf.on);
     $('vstSafe').classList.toggle('hide', !s.cfg.vstSafe);
-    $('mfxBody').classList.toggle('hide', !mf.on || noCable);
-    $('ordCard').classList.toggle('hide', !mf.on || noCable);
+    $('mfxBody').classList.toggle('hide', !mf.on || micNoCable);
+    $('ordCard').classList.toggle('hide', !mf.on || micNoCable);
+    $('vstWin').classList.toggle('hide', !win);
     var used = [rc.on && rc.game, rc.on && rc.chat, rc.on && rc.media];
     if (have) {
       var md = c.micDev || '';
@@ -1797,24 +1798,69 @@
     compGainSl.set(cg); if (!compGainSl.busy()) $('compGainV').textContent = '+' + dbLabel(cg);
     renderOrder(mf.order, s);
     renderVst(s);
-    t = rc.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.route, ['game', 'chat', 'media'].some(function (k) { return rc[k] && !(mf.on && rc[k] === mf.out); }));
+    t = rc.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.route, ['game', 'chat', 'media'].some(function (k) { return rc[k] && !(mf.on && !win && rc[k] === mf.out); }));
     $('rtStatus').textContent = t[0]; $('rtStatus').className = 'sub ' + t[1];
     setSw('swRt', !!rc.on); setSw('swRtAuto', !!rc.auto);
     $('rtNoCable').classList.toggle('hide', !noCable);
     $('rtBody').classList.toggle('hide', !rc.on || noCable);
     // the cable of the processed microphone is not routed (Config::route_cable): say so when it is the
     // only cable or a category points at it
-    var mcab = mf.on ? vs.filter(function (d) { return d.id === mf.out; })[0] : null;
+    var mcab = mf.on && !win ? vs.filter(function (d) { return d.id === mf.out; })[0] : null;
+  // the microphone is processed inside Windows by the WeyrdRGB module, without a cable (MicFxCfg::via_cable)
+  function micInWin(mf) { return !(mf.cable == null ? !!mf.out : mf.cable); }
+  var mwSig = '';
+  function renderMicWin(s, win) {
+    var md = s.micMod || {}, name = md.name || '';
+    pressed('mfxHow', win ? 'win' : 'cable');
+    $('mfxHowHint').textContent = tx(win ? 'Every app that records this microphone gets the processed voice. No cable, nothing to choose in Discord or OBS.'
+      : 'The processed voice goes into a virtual cable. Needed for NVIDIA noise removal and VST plugins.');
+    var sig = JSON.stringify([md, win, I18.lang]);
+    if (sig === mwSig) return;
+    mwSig = sig;
+    var row = function (sub, btns) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + tx('Модуль WeyrdRGB') + '</div><div class="sub">' + esc(sub) + '</div></div>' + (btns || '') + '</div>'; };
+    var btn = function (op, t, acc) { return '<button class="chip sm' + (acc ? ' acc' : '') + '" data-mm="' + op + '">' + esc(tx(t)) + '</button>'; };
+    var put = function (t) { return tx(t).replace('%s', function () { return name; }); };
+    var h = '';
+    if (win || md.inst) {
+      h = md.busy ? row(tx('Working: confirm the Windows prompt, then sound stops for a few seconds'))
+        : !name ? row(tx('No microphone found'))
+        : md.inst ? row(put(!win ? 'Installed on “%s”, resting while a cable is used' : md.live ? 'Works on “%s” right now' : 'Installed on “%s”. Starts as soon as an app records'), (md.old ? btn('modUpdate', 'Оновити модуль', true) : '') + btn('micRemove', 'Прибрати'))
+        : md.free ? row(put('Not on “%s” yet. Needs administrator permission; sound stops for a few seconds.'), btn('micInstall', 'Install', true))
+        : row(put('Equalizer APO is on “%s”: remove it there first'));
+      if (win && !md.busy && md.inst && md.sysfx) h += '<div class="note" style="margin:0 0 10px">' + esc(put('Audio enhancements are off for “%s” in Windows, so the module cannot work. Turn them on in the device’s properties.')) + '</div>';
+      else if (win && !md.busy && md.inst && !md.live && md.other) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
+    }
+    $('mfxWin').innerHTML = h;
+    $('mfxWin').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('/api/apo', { op: b.dataset.mm }); }; });
+  }
+  $('mfxHow').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () {
+      var o = { cable: b.dataset.v === 'cable' }, mf = S.cfg.micFx || {}, free = o.cable && mf.on && !mf.out && freeMicCable();
+      if (free) o.out = free.id;
+      api('/api/micfx', o);
+    };
+  });
+  function micWinText(s) {
+    var md = s.micMod || {}, mf = s.cfg.micFx || {};
+    if (!mf.on) return [tx('Вимкнено'), ''];
+    if (!md.inst) return [tx('Module not installed yet'), ''];
+    return md.live ? [tx('Працює'), 'st-ok'] : [tx('Пауза: мікрофон зараз ніхто не слухає'), ''];
+  }
     var busy = have && !!mcab && (vs.length === 1 || [rc.game, rc.chat, rc.media].indexOf(mcab.id) >= 0);
     $('rtBusy').classList.toggle('hide', !busy);
+    var win = micInWin(mf), micNoCable = noCable && !win, md = s.micMod || {};
+    renderMicWin(s, win);
+    $('mfxCable').classList.toggle('hide', win);
+    $('mfxHowBox').classList.toggle('hide', !mf.on && !md.inst);
     if (busy) $('rtBusyT').textContent = tx('«%s» передає мікрофон з обробкою, тому для гри, чату й медіа не підходить: інакше співрозмовники чули б ваш звук. Кожній категорії потрібен свій кабель.').replace('%s', function () { return mcab.name; });
     // where more cables come from, while there is none left for routing
-    $('rtMore').classList.toggle('hide', !(have && vs.filter(function (d) { return !(mf.on && d.id === mf.out); }).length === 0));
+    $('rtMore').classList.toggle('hide', !(have && vs.filter(function (d) { return !(mf.on && !win && d.id === mf.out); }).length === 0));
     $('rtManual').classList.toggle('hide', s.appRoute !== false || !rc.auto);
     if (have) {
-      var micOut = mf.on ? mf.out : '';
+      var micOut = mf.on && !win ? mf.out : '';
       // a cable taken by the microphone or another category cannot be picked; its label says by what
       var cab = function (k) {
+    $('dnKind').classList.toggle('hide', win);
         return [opt('', tx('— не направляти —'), rc[k])].concat(vs.map(function (d) {
           var by = d.id === micOut ? 'Мікрофон' : ({ game: 'Гра', chat: 'Чат', media: 'Медіа' })[['game', 'chat', 'media'].filter(function (o) { return o !== k && d.id === rc[o]; })[0]];
           return opt(d.id, cabName(d) + (by ? ' · ' + tx(by) : ''), rc[k], !!by);
@@ -1841,7 +1887,9 @@
   function toggleMfx(o) {
     var mf = S.cfg.micFx || {};
     o = o || {}; o.on = !mf.on;
-    if (o.on && !mf.out) {
+    // without the module there: the place where it is installed
+    if (o.on && micInWin(mf) && !(S.micMod || {}).inst && obStep === -1) show('micTab', 'mfxCard');
+    if (o.on && !mf.out && !micInWin(mf)) {
       var free = freeMicCable();
       if (free) o.out = free.id;
     }
@@ -1853,7 +1901,7 @@
   function cableTrouble(s) {
     var c = s.cfg, mf = c.micFx || {}, f = c.features || {};
     // the processing runs only with the denoiser or VST plugins on in "Features" (router::sync)
-    if (!mf.on || c.cables === false || DEVS === null || (f.denoise === false && f.vst === false)) return '';
+    if (!mf.on || micInWin(mf) || c.cables === false || DEVS === null || (f.denoise === false && f.vst === false)) return '';
     var vs = virt();
     if (!vs.length) return 'none';
     if (!mf.out) return '';
@@ -1865,9 +1913,9 @@
   function renderCableWarn(s) {
     var cl = s.cable || {}, c = s.cfg, mf = c.micFx || {}, f = c.features || {};
     var defCab = ((DEVS && DEVS.capture) || []).some(function (d) { return d.default && d.virtual; });
-    var cabOff = c.cables === false && !!mf.on && (!!cl.who || defCab);
+    var cabOff = c.cables === false && !!mf.on && !micInWin(mf) && (!!cl.who || defCab);
     var trouble = cableTrouble(s);
-    var show = !!trouble || cabOff || (!!cl.who && (!mf.on || !mf.out) && (f.denoise !== false || f.vst !== false));
+    var show = !!trouble || cabOff || (!!cl.who && (!mf.on || !mf.out || micInWin(mf)) && (f.denoise !== false || f.vst !== false));
     $('cableWarn').classList.toggle('hide', !show);
     cabAct = trouble || (cabOff ? 'cables' : 'fx');
     $('cableWarnGo').textContent = tx({ none: 'Завантажити VB-CABLE', gone: 'Обрати кабель', off: 'Увімкнути кабель', cables: 'Увімкнути віртуальні кабелі', fx: 'Увімкнути обробку мікрофона' }[cabAct]);
@@ -1993,7 +2041,7 @@
     setSw('swMonLive', live);
     $('qMon').classList.toggle('on', live); $('qMon').setAttribute('aria-checked', live);
     $('qMonV').textContent = live ? tx('наживо') : tx('Вимкнено');
-    $('monHint').textContent = (m.tap ? tx('Чути так, як вас чують інші — після обробки мікрофона.') : tx('Чути мікрофон без обробки. Увімкніть обробку нижче, щоб почути шумодав.')) + ' ' + tx('Слухайте в навушниках, щоб не було луни.');
+    $('monHint').textContent = (m.tap || (!!S && micInWin(S.cfg.micFx || {}) && (S.cfg.micFx || {}).on && (S.micMod || {}).inst) ? tx('Чути так, як вас чують інші — після обробки мікрофона.') : tx('Чути мікрофон без обробки. Увімкніть обробку нижче, щоб почути шумодав.')) + ' ' + tx('Слухайте в навушниках, щоб не було луни.');
   }
   $('monRec').onclick = function () { api('/api/monitor', { op: S && S.monitor && S.monitor.mode === 'record' ? 'stop' : 'record' }); };
   $('monPlay').onclick = function () { api('/api/monitor', { op: S && S.monitor && S.monitor.mode === 'play' ? 'stop' : 'play' }); };
@@ -2280,28 +2328,13 @@
         }).join('') : '<div class="note">' + tx('Програм зі звуком поки немає — їх можна розкласти пізніше на головному екрані.') + '</div>');
       b.querySelectorAll('[data-cat]').forEach(function (x) { x.onclick = function () { api('/api/app', { exe: live[+x.dataset.i].exe, cat: x.dataset.cat }); x.parentNode.querySelectorAll('button').forEach(function (y) { y.setAttribute('aria-pressed', y === x); }); }; });
     } else if (obStep === 1) { // how apps get the microphone chosen in WeyrdRGB: a virtual cable + microphone processing
-      var mf = S.cfg.micFx || {}, vs = virt();
-      b.innerHTML = '<h1>' + tx('Мікрофон') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('WeyrdRGB керує гучністю й вимкненням мікрофона, обраного на головному екрані. Discord, гра чи OBS беруть мікрофон, обраний у них самих. Щоб вони чули мікрофон з WeyrdRGB разом із шумодавом, оберіть у них віртуальний кабель і ввімкніть тут обробку мікрофона: вона передає мікрофон у кабель.') + '</div>' +
-        (DEVS === null ? '<div class="note">' + tx('Шукаю пристрої…') + '</div>' : vs.length ?
-          '<div class="obr"><div class="grow">' + tx('Обробляти мікрофон') + '</div><button class="sw" role="switch" id="obMfx" aria-checked="' + !!mf.on + '" aria-label="' + tx('Обробляти мікрофон') + '"><i></i></button></div><div class="sub" id="obMfxHint" style="font-size:12px;line-height:1.4"></div>' : '');
-      if (DEVS === null) { loadDevs(function () { if (obStep === 1) obRender(); }); return; }
-      if (!vs.length) { // no cable: the same notice and download button as on the Microphone tab
-        var nc = $('mfxNoCable').cloneNode(true);
-        nc.removeAttribute('id'); nc.classList.remove('hide');
-        nc.querySelector('[data-get-cable]').onclick = function () { api('/api/open', { url: 'https://vb-audio.com/Cable/' }); };
-        b.appendChild(nc);
-        return;
-      }
-      var obHint = function (on) {
-        var m = S.cfg.micFx || {}, c = on && (m.out ? virt().filter(function (d) { return d.id === m.out; })[0] : freeMicCable());
-        $('obMfxHint').textContent = c && c.pair ? tx('Поки обробка ввімкнена, мікрофоном Windows стоїть «%s»: Discord, гра й OBS з мікрофоном за замовчуванням чують оброблений голос.').replace('%s', function () { return c.pair; }) : '';
-      };
-      obHint(!!mf.on);
+      var mf = S.cfg.micFx || {};
+      b.innerHTML = '<h1>' + tx('Мікрофон') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('WeyrdRGB can clean up your voice inside Windows: noise removal, compressor, gate and limit. Every app that records the microphone gets the result, without a virtual cable. The Microphone tab installs the module for it.') + '</div>' +
+        '<div class="obr"><div class="grow">' + tx('Обробляти мікрофон') + '</div><button class="sw" role="switch" id="obMfx" aria-checked="' + !!mf.on + '" aria-label="' + tx('Обробляти мікрофон') + '"><i></i></button></div>';
       $('obMfx').onclick = function () {
         var on = this.getAttribute('aria-checked') !== 'true';
         this.setAttribute('aria-checked', on);
         if (on !== !!(S.cfg.micFx || {}).on) toggleMfx();
-        obHint(on);
       };
     } else if (obStep === 2) { // EQ Windows everywhere: the WeyrdRGB module on every output device by itself (apoAuto)
       var md = S.apoMod || {}, auto = S.cfg.apoAuto !== false;
@@ -2561,7 +2594,9 @@
     // what the others hear: processed into a cable, or the microphone as is
     var mfm = c.micFx || {}, cab = (virt().filter(function (d) { return d.id === mfm.out; })[0] || {}).name;
     var dn = mfm.denoise && feat('denoise') ? (mfm.denoiseKind === 'nv' && (s.nv || {}).state === 'ready' ? tx('Шумодав') + ' NVIDIA' : tx('Шумодав') + ' RNNoise') : tx('з обробкою');
-    $('micSub').textContent = mfm.on && mfm.out ? dn + (cab ? ' · ' + cab : '') : tx('без обробки');
+    var mw = micInWin(mfm);
+    if (mw && mfm.denoise && feat('denoise')) dn = tx('Шумодав') + ' RNNoise';
+    $('micSub').textContent = mfm.on && (mw ? (s.micMod || {}).inst : mfm.out) ? dn + (cab && !mw ? ' · ' + cab : '') : tx('без обробки');
     renderBalKeys(c);
     $('micDev').title = m.ok ? m.name : '';
     drawMic(m);

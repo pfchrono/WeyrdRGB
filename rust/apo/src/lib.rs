@@ -1,6 +1,8 @@
 //! The WeyrdRGB module for the Windows audio engine (an APO, loaded by audiodg.exe): the equalizer of
 //! everything that plays on an output device — no cables, no delay. Installed by the app (elevated) as
 //! a system effect of chosen devices; the curves come from the app through files (shared.rs).
+//! Under a class of its own it is the effect of a microphone: the app's own processing (dsp.rs), so every
+//! program that records from it gets the processed voice.
 //!
 //! Real-time rules: APOProcess never allocates, locks or waits; the curve is copied under a seqlock and
 //! the filter coefficients are recomputed only when it changes. Panics abort (Cargo.toml): nothing
@@ -10,7 +12,36 @@
 //! and LockForProcess and, after 10, switches the device's effects off: the module accepts every
 //! uncompressed format and processes 32-bit float only, passing anything else unchanged.
 
+#[allow(dead_code, unreachable_code)] // the app uses the rest
+#[path = "../../src/dsp.rs"]
+mod dsp;
+#[allow(dead_code)]
+#[path = "../../src/rnnoise.rs"]
+mod rnnoise;
 mod shared;
+
+/// NVIDIA's effects stay in the app: CUDA does not belong into the audio engine.
+mod nvafx {
+    pub enum NvDenoiser {}
+    pub enum Loaded {}
+    impl NvDenoiser {
+        pub fn new(m: Loaded, _fs: u32) -> Self {
+            match m {}
+        }
+        pub fn stale(&self) -> bool {
+            match *self {}
+        }
+        pub fn process(&mut self, _buf: &mut [f32], _ch: usize) {
+            match *self {}
+        }
+    }
+    pub fn take() -> Option<Loaded> {
+        None
+    }
+    pub fn discard(d: Box<NvDenoiser>) -> Option<Box<NvDenoiser>> {
+        match *d {}
+    }
+}
 
 use std::{
     cell::UnsafeCell,
@@ -24,7 +55,7 @@ use std::{
     time::SystemTime,
 };
 
-use shared::{BANDS, ENTRIES, Entry, GUID_LEN, Shared};
+use shared::{BANDS, ENTRIES, Entry, GUID_LEN, MicEntry, Shared};
 use windows::{
     Win32::{
         Foundation::{CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, HANDLE, S_FALSE, S_OK, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT},
@@ -48,6 +79,8 @@ use windows::{
 
 /// The class of the module (registered by the app's installer under this CLSID).
 pub const CLSID_WEYRDRGB_APO: GUID = GUID::from_u128(0x3c864201_e762_405b_b2e1_1b120fd3cb83);
+/// The class of the microphone effect, in the same file.
+pub const CLSID_WEYRDRGB_MIC: GUID = GUID::from_u128(0x3c864202_e762_405b_b2e1_1b120fd3cb83);
 /// Channels processed (more are passed unchanged).
 const MAXCH: usize = 8;
 const KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: GUID = GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71);
@@ -77,6 +110,11 @@ fn log(msg: std::fmt::Arguments) {
 macro_rules! logm {
     ($($a:tt)*) => { log(format_args!($($a)*)) };
 }
+/// the name dsp.rs knows
+macro_rules! logf {
+    ($($a:tt)*) => { $crate::log(format_args!($($a)*)) };
+}
+pub(crate) use logf;
 
 // ---------- the curves and the liveness ----------
 
@@ -126,8 +164,13 @@ fn wake_files() {
 fn files(sh: &'static Shared) {
     let dir = data_dir();
     let (curves, live) = (dir.join(shared::CURVES), dir.join(shared::LIVE));
-    let mut stamp: Option<SystemTime> = None;
-    take_curves(sh, &curves, &mut stamp);
+    let mics = dir.join(shared::MIC);
+    let (mut stamp, mut mic_stamp): (Option<SystemTime>, Option<SystemTime>) = (None, None);
+    let mut take = || {
+        take_curves(sh, &curves, &mut stamp);
+        take_mics(sh, &mics, &mut mic_stamp);
+    };
+    take();
     let note = unsafe { FindFirstChangeNotificationW(&HSTRING::from(dir.as_os_str()), false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME) };
     if let Err(e) = &note {
         logm!("files: no change notification ({e}), reading the curves every 2 s");
@@ -159,11 +202,11 @@ fn files(sh: &'static Shared) {
             if let Ok(n) = &note {
                 let _ = unsafe { FindNextChangeNotification(*n) };
             }
-            take_curves(sh, &curves, &mut stamp);
+            take();
             continue;
         }
         if note_at.is_none() {
-            take_curves(sh, &curves, &mut stamp);
+            take();
         }
         if LOCKED.load(Ordering::Acquire) > 0 {
             let items: Vec<(u64, u32)> = sh.seen.iter().map(|s| (s.key.load(Ordering::Acquire), s.tick.load(Ordering::Acquire))).filter(|(k, _)| *k != 0).collect();
@@ -172,13 +215,20 @@ fn files(sh: &'static Shared) {
     }
 }
 
+/// A file of the app, which any program of the user can replace: never more than its real size is read.
+fn read_small(path: &std::path::Path, size: usize) -> Option<Vec<u8>> {
+    let mut b = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(path).ok()?, size as u64 + 1), &mut b).ok()?;
+    (b.len() <= size).then_some(b)
+}
+
 /// Reads curves.bin if it changed since the last time and publishes it under the seqlock.
 fn take_curves(sh: &Shared, path: &std::path::Path, stamp: &mut Option<SystemTime>) {
     let Ok(m) = std::fs::metadata(path).and_then(|m| m.modified()) else { return };
     if *stamp == Some(m) {
         return;
     }
-    let Ok(b) = std::fs::read(path) else { return };
+    let Some(b) = read_small(path, shared::CURVES_SIZE) else { return };
     let Some(entries) = shared::decode_curves(&b) else { return };
     *stamp = Some(m);
     sh.level.store(shared::decode_level(&b), Ordering::Release);
@@ -190,6 +240,29 @@ fn take_curves(sh: &Shared, path: &std::path::Path, stamp: &mut Option<SystemTim
     }
     sh.count.store(entries.len() as u32, Ordering::Release);
     sh.seq.store((seq.wrapping_add(1) | 1).wrapping_add(1), Ordering::Release); // even: done
+}
+
+/// The same for mic.bin and its own seqlock.
+fn take_mics(sh: &Shared, path: &std::path::Path, stamp: &mut Option<SystemTime>) {
+    let Ok(m) = std::fs::metadata(path).and_then(|m| m.modified()) else { return };
+    if *stamp == Some(m) {
+        return;
+    }
+    let Some(entries) = read_small(path, shared::MIC_SIZE).and_then(|b| shared::decode_mics(&b)) else { return };
+    *stamp = Some(m);
+    publish_mics(sh, &entries);
+}
+
+fn publish_mics(sh: &Shared, entries: &[MicEntry]) {
+    let odd = sh.mic_seq.load(Ordering::Acquire).wrapping_add(1) | 1;
+    sh.mic_seq.store(odd, Ordering::Release);
+    std::sync::atomic::fence(Ordering::SeqCst);
+    let base = sh.mics.as_ptr() as *mut MicEntry;
+    for (i, e) in entries.iter().take(ENTRIES).enumerate() {
+        unsafe { std::ptr::write_volatile(base.add(i), *e) };
+    }
+    sh.mic_count.store(entries.len().min(ENTRIES) as u32, Ordering::Release);
+    sh.mic_seq.store(odd.wrapping_add(1), Ordering::Release);
 }
 
 // ---------- the filters ----------
@@ -240,6 +313,9 @@ struct St {
     stamp: u32,
     /// the effect the module took the slot from: it runs first, the curve after it
     inner: Option<Inner>,
+    /// the effect of a microphone: its processing, made when the engine locks the format
+    mic: bool,
+    mp: Option<Box<dsp::MicProc>>,
     /// levelling: the mode its settings are for, the level detector (linear peak) and their factors
     lev: u32,
     env: f64,
@@ -307,7 +383,7 @@ impl Inner {
         let text = std::fs::read_to_string(data_dir().join(shared::WRAP)).ok()?;
         let s = shared::wrap_lookup(&text, endpoint)?;
         let clsid = GUID::try_from(s.trim_matches(|c| c == '{' || c == '}')).ok()?;
-        if clsid == CLSID_WEYRDRGB_APO {
+        if clsid == CLSID_WEYRDRGB_APO || clsid == CLSID_WEYRDRGB_MIC {
             return None;
         }
         let made = (|| -> Result<Inner> {
@@ -322,8 +398,8 @@ impl Inner {
 }
 
 impl St {
-    fn new() -> St {
-        St { guid: [0; GUID_LEN], key: 0, ch: 2, rate: 48000.0, locked: false, float: false, frame_bytes: 0, in_bytes: 0, seq: 1, on: false, pre: 1.0, n: 0, co: [Coef::default(); BANDS], z: [[[0.0; 2]; BANDS]; MAXCH], slot: ENTRIES, stamp: 0, inner: None, lev: 0, env: 0.0, lv: Leveller::default(), g: -1.0 }
+    fn new(mic: bool) -> St {
+        St { mic, mp: None, guid: [0; GUID_LEN], key: 0, ch: 2, rate: 48000.0, locked: false, float: false, frame_bytes: 0, in_bytes: 0, seq: 1, on: false, pre: 1.0, n: 0, co: [Coef::default(); BANDS], z: [[[0.0; 2]; BANDS]; MAXCH], slot: ENTRIES, stamp: 0, inner: None, lev: 0, env: 0.0, lv: Leveller::default(), g: -1.0 }
     }
 
     /// Takes a new curve from the app when there is one (seqlock).
@@ -365,6 +441,45 @@ impl St {
         let pre = if e.preamp_db.is_finite() { e.preamp_db.clamp(-30.0, 0.0) } else { 0.0 };
         self.pre = 10f32.powf(pre / 20.0);
         self.on = true;
+    }
+
+    /// Takes new settings of this microphone when there are any (its seqlock).
+    fn refresh_mic(&mut self, sh: &Shared) {
+        let s1 = sh.mic_seq.load(Ordering::Acquire);
+        if s1 & 1 == 1 || s1 == self.seq || self.key == 0 {
+            return;
+        }
+        let count = (sh.mic_count.load(Ordering::Acquire) as usize).min(ENTRIES);
+        // a volatile copy: the file thread may be writing (the seqlock tells)
+        let found = (0..count).map(|i| unsafe { std::ptr::read_volatile(&sh.mics[i] as *const MicEntry) }).find(|e| shared::key_of(&e.guid) == self.key);
+        std::sync::atomic::fence(Ordering::Acquire);
+        if sh.mic_seq.load(Ordering::Acquire) != s1 {
+            return; // written meanwhile: next buffer
+        }
+        self.seq = s1;
+        self.on = found.is_some_and(|e| e.on != 0);
+        if let (Some(e), Some(p)) = (found, &self.mp) {
+            let num = |v: f32, lo: f64, hi: f64, bad: f64| if v.is_finite() { (v as f64).clamp(lo, hi) } else { bad };
+            p.ctl.set_gate(num(e.gate, -100.0, 0.0, -100.0));
+            p.ctl.set_ceil(num(e.ceil, -40.0, 0.0, 0.0));
+            p.ctl.set_comp(num(e.comp_db, -60.0, 0.0, 0.0), num(e.comp_ratio, 1.0, 20.0, 1.0), num(e.comp_gain, 0.0, 24.0, 0.0));
+            p.ctl.set_denoise(e.denoise != 0);
+            p.ctl.set_order(if dsp::order_ok(e.order) { e.order } else { dsp::order_code(&[]) });
+        }
+    }
+
+    fn process_mic(&mut self, buf: &mut [f32]) {
+        let Some(p) = self.mp.as_mut() else { return };
+        if !self.on {
+            return p.paused();
+        }
+        // one broken sample would stay in the filters for good
+        for s in buf.iter_mut() {
+            if !s.is_finite() {
+                *s = 0.0;
+            }
+        }
+        p.process(buf);
     }
 
     /// Marks this endpoint as processed (about twice a second).
@@ -609,6 +724,9 @@ unsafe extern "system" fn apo_reset(this: *mut c_void) -> HRESULT {
     if let Some(i) = &st.inner {
         let _ = unsafe { i.apo.Reset() };
     }
+    if let Some(p) = &mut st.mp {
+        p.paused();
+    }
     st.z = [[[0.0; 2]; BANDS]; MAXCH];
     S_OK
 }
@@ -617,13 +735,14 @@ unsafe extern "system" fn apo_latency(this: *mut c_void, out: *mut i64) -> HRESU
     if out.is_null() {
         return E_POINTER;
     }
-    // the curve adds none; the hosted effect may
+    // the curve adds none, the denoiser of a microphone 10 ms; the hosted effect may add its own
     let st = unsafe { Obj::of(this, OFF_APO) }.st();
-    unsafe { *out = st.inner.as_ref().and_then(|i| i.apo.GetLatency().ok()).unwrap_or(0) };
+    let own = if st.mic && (!st.locked || st.mp.is_some()) { 100_000 } else { 0 };
+    unsafe { *out = st.inner.as_ref().and_then(|i| i.apo.GetLatency().ok()).unwrap_or(0) + own };
     S_OK
 }
 
-unsafe extern "system" fn apo_registration(_this: *mut c_void, out: *mut *mut APO_REG_PROPERTIES) -> HRESULT {
+unsafe extern "system" fn apo_registration(this: *mut c_void, out: *mut *mut APO_REG_PROPERTIES) -> HRESULT {
     if out.is_null() {
         return E_POINTER;
     }
@@ -632,7 +751,7 @@ unsafe extern "system" fn apo_registration(_this: *mut c_void, out: *mut *mut AP
         if p.is_null() {
             return E_OUTOFMEMORY;
         }
-        let mut r = APO_REG_PROPERTIES { clsid: CLSID_WEYRDRGB_APO, Flags: APO_FLAG(FLAGS), u32MajorVersion: 1, u32MinorVersion: 0, u32MinInputConnections: 1, u32MaxInputConnections: 1, u32MinOutputConnections: 1, u32MaxOutputConnections: 1, u32MaxInstances: u32::MAX, u32NumAPOInterfaces: 1, iidAPOInterfaceList: [IAudioProcessingObject::IID], ..Default::default() };
+        let mut r = APO_REG_PROPERTIES { clsid: if Obj::of(this, OFF_APO).st().mic { CLSID_WEYRDRGB_MIC } else { CLSID_WEYRDRGB_APO }, Flags: APO_FLAG(FLAGS), u32MajorVersion: 1, u32MinorVersion: 0, u32MinInputConnections: 1, u32MaxInputConnections: 1, u32MinOutputConnections: 1, u32MaxOutputConnections: 1, u32MaxInstances: u32::MAX, u32NumAPOInterfaces: 1, iidAPOInterfaceList: [IAudioProcessingObject::IID], ..Default::default() };
         for (d, c) in r.szFriendlyName.iter_mut().zip("WeyrdRGB".encode_utf16()) {
             *d = c;
         }
@@ -753,6 +872,8 @@ unsafe extern "system" fn cfg_lock(this: *mut c_void, nin: u32, pin: *const *con
     st.z = [[[0.0; 2]; BANDS]; MAXCH];
     st.seq = 1; // the curve is read again for this rate
     st.lev = 0; // the levelling is set up again for this rate
+    st.on = false;
+    st.mp = (st.mic && st.float && st.ch > 0).then(|| Box::new(dsp::MicProc::new(st.rate, st.ch).steady((d.u32MaxFrameCount as usize).min(1 << 18))));
     if !st.locked {
         st.locked = true;
         LOCKED.fetch_add(1, Ordering::AcqRel);
@@ -813,8 +934,16 @@ unsafe extern "system" fn rt_process(this: *mut c_void, nin: u32, pin: *const *c
         return;
     }
     if let Some(sh) = shared_now() {
-        st.refresh(sh);
+        if st.mic { st.refresh_mic(sh) } else { st.refresh(sh) }
         st.alive(sh);
+    }
+    if st.mic {
+        if st.float && o.u32BufferFlags != BUFFER_SILENT {
+            st.process_mic(unsafe { std::slice::from_raw_parts_mut(o.pBuffer as *mut f32, o.u32ValidFrameCount as usize * st.ch) });
+        } else if let Some(p) = &mut st.mp {
+            p.paused();
+        }
+        return;
     }
     let mode = shared_now().map_or(0, |sh| sh.level.load(Ordering::Acquire).min(shared::LEVEL_MAX));
     if !st.float || (!st.on && mode == 0) || o.u32BufferFlags == BUFFER_SILENT {
@@ -844,8 +973,8 @@ static RT_VTBL: IAudioProcessingObjectRT_Vtbl = IAudioProcessingObjectRT_Vtbl { 
 
 static SFX_VTBL: IAudioSystemEffects_Vtbl = IAudioSystemEffects_Vtbl { base__: delegating::<OFF_SFX>() };
 
-/// A new instance answering `riid`; `outer` — the aggregating object, or null.
-unsafe fn create(outer: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+/// A new instance answering `riid`; `outer` — the aggregating object, or null; `mic` — the microphone effect.
+unsafe fn create(mic: bool, outer: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -> HRESULT {
     if out.is_null() || riid.is_null() {
         return E_POINTER;
     }
@@ -854,7 +983,7 @@ unsafe fn create(outer: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -
     if !outer.is_null() && unsafe { *riid } != IUnknown::IID {
         return CLASS_E_NOAGGREGATION;
     }
-    let o = Box::into_raw(Box::new(Obj { apo: &APO_VTBL, rt: &RT_VTBL, cfg: &CFG_VTBL, sfx: &SFX_VTBL, inner: &INNER_VTBL, outer: std::ptr::null_mut(), refs: AtomicU32::new(1), st: UnsafeCell::new(St::new()) }));
+    let o = Box::into_raw(Box::new(Obj { apo: &APO_VTBL, rt: &RT_VTBL, cfg: &CFG_VTBL, sfx: &SFX_VTBL, inner: &INNER_VTBL, outer: std::ptr::null_mut(), refs: AtomicU32::new(1), st: UnsafeCell::new(St::new(mic)) }));
     let inner = unsafe { (*o).at(OFF_INNER) };
     unsafe { (*o).outer = if outer.is_null() { inner } else { outer } };
     let hr = unsafe { i_query(inner, riid, out) };
@@ -865,12 +994,14 @@ unsafe fn create(outer: *mut c_void, riid: *const GUID, out: *mut *mut c_void) -
 // ---------- the COM server ----------
 
 #[implement(IClassFactory)]
-struct Factory;
+struct Factory {
+    mic: bool,
+}
 
 impl IClassFactory_Impl for Factory_Impl {
     fn CreateInstance(&self, outer: Ref<IUnknown>, riid: *const GUID, out: *mut *mut c_void) -> Result<()> {
         let outer = outer.ok().map_or(std::ptr::null_mut(), |u| u.as_raw());
-        let hr = unsafe { create(outer, riid, out) };
+        let hr = unsafe { create(self.mic, outer, riid, out) };
         if hr.is_err() {
             logm!("CreateInstance: aggregated {}, {:?} -> {hr:?}", !outer.is_null(), if riid.is_null() { GUID::zeroed() } else { unsafe { *riid } });
         }
@@ -891,10 +1022,11 @@ pub unsafe extern "system" fn DllGetClassObject(clsid: *const GUID, riid: *const
     }
     unsafe {
         *out = std::ptr::null_mut();
-        if *clsid != CLSID_WEYRDRGB_APO {
+        let mic = *clsid == CLSID_WEYRDRGB_MIC;
+        if !mic && *clsid != CLSID_WEYRDRGB_APO {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
-        let f: IClassFactory = Factory.into();
+        let f: IClassFactory = Factory { mic }.into();
         f.query(riid, out)
     }
 }
@@ -911,7 +1043,7 @@ mod tests {
 
     #[test]
     fn a_boost_boosts_and_flat_passes() {
-        let mut st = St::new();
+        let mut st = St::new(false);
         st.ch = 1;
         st.rate = 48000.0;
         st.co[0] = peaking(48000.0, 1000.0, 6.0, 1.41).unwrap();
@@ -931,7 +1063,7 @@ mod tests {
         let tone = |amp: f32, n: usize| -> Vec<f32> { (0..n).flat_map(|i| { let v = (i as f32 * std::f32::consts::TAU * 440.0 / 48000.0).sin() * amp; [v, v] }).collect() };
         let peak = |b: &[f32]| b[b.len() / 2..].iter().fold(0f32, |m, v| m.max(v.abs()));
         for mode in 1..=shared::LEVEL_MAX {
-            let mut st = St::new();
+            let mut st = St::new(false);
             st.ch = 2;
             let mut quiet = tone(0.02, 48000);
             st.process(&mut quiet, mode);
@@ -942,7 +1074,7 @@ mod tests {
             assert!(l <= 1.0 && l < 0.999, "mode {mode}: the loud one stays below 0 dBFS ({l:.3})");
             assert!(loud.iter().all(|v| v.is_finite()));
         }
-        let mut st = St::new();
+        let mut st = St::new(false);
         let mut buf = tone(0.5, 4800);
         let before = buf.clone();
         st.process(&mut buf, 0);
@@ -955,6 +1087,70 @@ mod tests {
         assert!(peaking(48000.0, f64::INFINITY, 6.0, 1.41).is_none());
         assert!(peaking(48000.0, 1000.0, 6.0, f64::NAN).is_none());
         assert!(peaking(48000.0, 1000.0, 90.0, 1.41).is_none());
+    }
+
+    /// Sound from before a pause does not come out after it.
+    #[test]
+    fn a_pause_forgets_the_voice() {
+        for rate in [48000.0, 44100.0] {
+            let mut p = dsp::MicProc::new(rate, 1).steady(4800);
+            p.ctl.set_denoise(true);
+            let mut x = 1u32;
+            let mut loud: Vec<f32> = (0..4800)
+                .map(|_| {
+                    x = x.wrapping_mul(1664525).wrapping_add(1013904223);
+                    x as f32 / u32::MAX as f32 - 0.5
+                })
+                .collect();
+            p.process(&mut loud);
+            p.paused();
+            let mut quiet = vec![0f32; 300];
+            p.ctl.set_denoise(true);
+            p.process(&mut quiet);
+            assert!(quiet.iter().all(|v| v.abs() < 1e-3), "{rate}");
+        }
+    }
+
+    #[test]
+    fn a_microphone_follows_its_settings() {
+        // SAFETY: as in shared()
+        let sh = unsafe { &*(std::alloc::alloc_zeroed(std::alloc::Layout::new::<Shared>()) as *const Shared) };
+        let guid = shared::guid_field("{cc4586e0-7f68-4abc-9b19-a03d82b004f6}");
+        let mut e = MicEntry { guid, on: 1, denoise: 0, order: 0, gate: -30.0, ceil: -6.0, comp_db: 0.0, comp_ratio: 1.0, comp_gain: 0.0 };
+        let d = shared::decode_mics(&shared::encode_mics(&[e])).unwrap();
+        assert_eq!(d, [e]);
+        assert!(shared::decode_mics(&[0; 40]).is_none());
+        assert_eq!(shared::encode_curves(&[Entry::EMPTY], 2).len(), shared::CURVES_SIZE);
+        assert!(dsp::order_ok(dsp::order_code(&[])) && dsp::order_ok(0));
+        assert!([0x1111, 0x4444, 0x5, 0x1_4321].iter().all(|c| !dsp::order_ok(*c)));
+        for ch in [1usize, 2] {
+            let mut st = St::new(true);
+            (st.ch, st.float, st.guid, st.key) = (ch, true, guid, shared::key_of(&guid));
+            st.mp = Some(Box::new(dsp::MicProc::new(st.rate, ch).steady(480)));
+            let tone = |amp: f32| -> Vec<f32> { (0..48000 * ch).map(|i| ((i / ch) as f32 * std::f32::consts::TAU * 440.0 / 48000.0).sin() * amp).collect() };
+            let run = |amp: f32, st: &mut St| {
+                let mut b = tone(amp);
+                for part in b.chunks_mut(480 * ch) {
+                    st.refresh_mic(sh);
+                    st.process_mic(part);
+                }
+                b[b.len() / 2..].iter().fold(0f32, |m, v| m.max(v.abs()))
+            };
+            (e.on, e.denoise) = (1, 0);
+            publish_mics(sh, &[e]);
+            assert!((run(1.0, &mut st) - 0.501).abs() < 0.01, "the limit holds a loud voice");
+            run(0.003, &mut st); // the level falls, the gate waits a moment
+            assert!(run(0.003, &mut st) < 0.0005, "the gate shuts on a whisper");
+            e.on = 0;
+            publish_mics(sh, &[e]);
+            assert_eq!(run(1.0, &mut st), tone(1.0).iter().fold(0f32, |m, v| m.max(v.abs())), "off: unchanged");
+            (e.on, e.denoise) = (1, 1);
+            publish_mics(sh, &[e]);
+            let mut bad = vec![f32::NAN; 480 * ch];
+            st.refresh_mic(sh);
+            st.process_mic(&mut bad);
+            assert!(run(0.5, &mut st).is_finite() && bad.iter().all(|v| v.is_finite()));
+        }
     }
 
     #[test]
@@ -1004,7 +1200,7 @@ mod tests {
     #[test]
     fn works_alone() {
         let mut p = std::ptr::null_mut();
-        assert_eq!(unsafe { create(std::ptr::null_mut(), &IAudioProcessingObject::IID, &mut p) }, S_OK);
+        assert_eq!(unsafe { create(false, std::ptr::null_mut(), &IAudioProcessingObject::IID, &mut p) }, S_OK);
         let apo = unsafe { IAudioProcessingObject::from_raw(p) };
         assert_eq!(unsafe { apo.GetLatency() }.unwrap(), 0);
         let rt: IAudioProcessingObjectRT = apo.cast().unwrap();
@@ -1019,8 +1215,8 @@ mod tests {
         let outer = Box::into_raw(Box::new(Outer { vtbl: &OUTER_VTBL, refs: AtomicU32::new(1), inner: std::ptr::null_mut() }));
         let mut inner = std::ptr::null_mut();
         let op = outer as *mut c_void;
-        assert_eq!(unsafe { create(op, &IAudioProcessingObject::IID, &mut inner) }, CLASS_E_NOAGGREGATION, "only IUnknown when aggregated");
-        assert_eq!(unsafe { create(op, &IUnknown::IID, &mut inner) }, S_OK);
+        assert_eq!(unsafe { create(false, op, &IAudioProcessingObject::IID, &mut inner) }, CLASS_E_NOAGGREGATION, "only IUnknown when aggregated");
+        assert_eq!(unsafe { create(false, op, &IUnknown::IID, &mut inner) }, S_OK);
         unsafe { (*outer).inner = inner };
         {
             // the engine's view: everything through the wrapper, the wrapper counts

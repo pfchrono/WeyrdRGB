@@ -72,9 +72,19 @@ equalizer; *EQ Windows* is one curve for everything on the output device: the Ar
 device by itself (the switch is in the first-run guide; Settings → Backup and help → *Introduction* runs it again).
 On a headset with its own equalizer, turn on *EQ Windows on the headset* to add both curves.
 
-**Microphone processing** (noise suppression, gate, VST):
+**Microphone processing inside Windows** (noise suppression, compressor, gate, limit), no cable needed:
+1. **Microphone → Microphone processing**: turn on *Process microphone* and keep *Inside Windows*.
+2. Press *Install* and confirm the Windows prompt; sound stops for a few seconds while the audio service restarts.
+3. Let an app record, or use **Hear yourself**: the row says *Works on "…" right now*. If it does not, press
+   *Try the other place*: Windows builds and drivers differ in where they run microphone effects.
+
+Every app that records this microphone gets the processed voice. Apps that record in exclusive or raw mode bypass
+it, as they bypass every Windows effect. Noise suppression adds 10 ms. NVIDIA noise removal and VST plugins need
+the cable below. *Remove* puts the microphone's effects back as they were.
+
+**Microphone processing through a cable** (also NVIDIA and VST):
 1. Install [VB-CABLE](https://vb-audio.com/Cable/) and restart the PC.
-2. **Microphone → Microphone processing**: turn on *Process microphone*, pick your real microphone and *Send to: CABLE Input*.
+2. **Microphone → Microphone processing**: turn on *Process microphone*, choose *Through a cable*, pick your real microphone and *Send to: CABLE Input*.
 3. While processing is on, Arcmix makes **CABLE Output** Windows' default microphone: Discord, games and OBS that
    use the default microphone hear the processed voice (an app set to a particular microphone needs **CABLE Output**
    picked there). Picking a microphone in Arcmix then changes only what is processed; with processing off, Windows
