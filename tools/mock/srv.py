@@ -92,6 +92,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif p in ('/app.css','/app.js','/rgb.js'):
             self.send_response(200); self.send_header('Content-Type','text/css' if p.endswith('css') else 'text/javascript'); self.end_headers()
             self.wfile.write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','web',p[1:]),'rb').read())
+        elif p=='/api/sensors': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'cards':[{'name':'AMD Radeon RX 6800','temp':46.0,'rpm':0}],'board':{'temps':[{'name':'CPU','value':51.6},{'name':'Motherboard','value':33}],'fans':[{'name':'Fan 1','value':0},{'name':'Fan 2','value':1012}],'err':''}}).encode())
         elif p=='/font.ttf': self.send_response(200); self.send_header('Content-Type','font/ttf'); self.end_headers(); self.wfile.write(FONT)
         elif p=='/api/vst/scan': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps(VSTFOUND).encode())
         elif p=='/api/audiodevs': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps(DEVS2).encode())

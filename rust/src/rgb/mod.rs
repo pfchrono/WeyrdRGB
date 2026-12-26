@@ -375,6 +375,8 @@ fn service_now(was: &'static str, state: &str, other_rev: bool) -> &'static str 
     }
 }
 
+pub use helper::sensors as board_sensors;
+
 fn refresh_aura() {
     let (now, driver, ours) = (conflicts::aura(), conflicts::memory_driver(), conflicts::light_service_state());
     let changed = {

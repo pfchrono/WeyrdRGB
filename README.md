@@ -3,6 +3,7 @@
 One Windows tray app for every light in the PC, and for the sound of a SteelSeries Arctis headset.
 
 - **RGB**: one look for everything or one per device; static, breathe, fade, color cycle, rainbow, dark; brightness, speed, saved profiles.
+- **Temperatures and fans**, only shown, never set: graphics cards; with the light service and PawnIO also AMD Ryzen processors, the motherboard and its fans (ASUS boards with a Nuvoton NCT6798D or NCT6799D chip).
 - **Audio** (off until you switch it on): game / chat balance, equalizer, microphone processing, headset settings. See [docs/AUDIO.md](docs/AUDIO.md).
 
 ## Status
@@ -44,11 +45,12 @@ The releases page has `WeyrdRGB-<version>-setup.exe`. It installs into Program F
 
 ## Release
 
-Commits are named `feat: …`, `fix: …` and so on; the next version comes from them.
+Commits are named `feat: …`, `fix: …` and so on; the changelog comes from them. Small updates and fixes raise the last number, a big feature the middle one.
 
 ```
 python tools/release.py --dry-run   # what the next version would be
-python tools/release.py             # writes it with CHANGELOG.md and commits
+python tools/release.py             # writes it with CHANGELOG.md and commits: 0.4.0 -> 0.4.1
+python tools/release.py --big       # the same for a big feature: 0.4.1 -> 0.5.0
 python tools/release.py --tag       # tags it; pushing the tag publishes the release
 ```
 

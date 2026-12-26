@@ -29,6 +29,7 @@ mod png;
 mod rgb;
 mod rnnoise;
 mod router;
+mod sensors;
 mod server;
 mod settings;
 mod state;

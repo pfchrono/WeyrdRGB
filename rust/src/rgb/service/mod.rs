@@ -1,12 +1,16 @@
 //! The light service. Memory and drive lights answer to administrators only, and the app runs without such
 //! rights: this small Windows service (LocalSystem, a copy of the exe in Program Files started with --lights)
-//! has them. All it takes from the app is "list the lights" and "show these colours on light N"; which chip
-//! or drive gets which command is decided here.
+//! has them. All it takes from the app is "list the lights", "show these colours on light N" and "what do the
+//! motherboard's sensors say"; which chip or drive gets which command is decided here.
 
+pub mod board;
+mod cpu;
 mod drives;
 mod memory;
+mod pawnio;
 pub mod setup;
 mod smbus;
+mod watch;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -46,7 +50,7 @@ pub const NAME: &str = "WeyrdRGBLights";
 pub const ARG: &str = "--lights";
 pub const PIPE: &str = r"\\.\pipe\WeyrdRGBLights";
 /// Raise it with any change in this folder: the app then offers to replace the installed service.
-pub const REV: u32 = 2;
+pub const REV: u32 = 3;
 
 // ---------- between the app and the service ----------
 
@@ -78,6 +82,7 @@ pub struct Hello {
 const MAX: usize = 64 * 1024;
 const LIST: u8 = b'L';
 const PAINT: u8 = b'P';
+const SENSE: u8 = b'S';
 
 pub fn send(w: &mut impl Write, body: &[u8]) -> io::Result<()> {
     let mut m = (body.len() as u32).to_le_bytes().to_vec();
@@ -99,6 +104,10 @@ pub fn receive(r: &mut impl Read) -> io::Result<Vec<u8>> {
 
 pub fn list_request() -> Vec<u8> {
     vec![LIST]
+}
+
+pub fn sensors_request() -> Vec<u8> {
+    vec![SENSE]
 }
 
 pub fn paint_request(id: u32, colors: &[Rgb]) -> Vec<u8> {
@@ -301,6 +310,7 @@ fn answer(m: &[u8]) -> Result<Option<Vec<u8>>, ()> {
             let h = Hello { rev: REV, lights, notes: s.notes.clone() };
             serde_json::to_vec(&h).map(Some).map_err(|_| ())
         }
+        [SENSE] => serde_json::to_vec(&watch::latest()).map(Some).map_err(|_| ()),
         [PAINT, a, b, c, d, rest @ ..] if rest.len() % 3 == 0 => {
             // a light that is gone meanwhile, or another number of LEDs: nothing to show
             if let Some(x) = lock().slots.get_mut(&u32::from_le_bytes([*a, *b, *c, *d]))
@@ -434,6 +444,7 @@ unsafe extern "system" fn service_main(_: u32, _: *mut PWSTR) {
     STATUS.store(h.0 as isize, Ordering::Release);
     start_worker("drives", drives::Drives::default);
     start_worker("memory", memory::Memory::default);
+    watch::start();
     let _ = std::thread::Builder::new().name("pipe".into()).spawn(|| {
         while serve(PIPE).is_err() {
             std::thread::sleep(LOOK);

@@ -290,6 +290,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
             }
             Reply::NoContent
         }
+        "/api/sensors" => http::json(&crate::sensors::read()),
         "/api/app" => {
             if let Some(v) = r.json::<AppReq>() {
                 match v.vol {

@@ -187,6 +187,30 @@ window.RgbTab = function (h) {
     });
   }
 
+  // temperatures and fans: asked for only while this tab is on screen
+  var senT = 0, senBusy = false, spun = {};
+  function senRow(name, val) { return '<div class="row"><div class="grow">' + esc(name) + '</div><b>' + val + '</b></div>'; }
+  function drawSensors(o) {
+    var b = o.board || {}, deg = function (t) { return Math.round(t) + ' °C'; }, turns = function (n) { return n ? Math.round(n) + ' rpm' : 'stopped'; };
+    var h = (b.temps || []).map(function (t) { return senRow(t.name, deg(t.value)); });
+    o.cards.forEach(function (c) { h.push(senRow(c.name, deg(c.temp))); if (c.rpm) spun['card ' + c.name] = 1; if (c.rpm !== null && spun['card ' + c.name]) h.push(senRow(c.name + ' fan', turns(c.rpm))); });
+    // a fan that has never turned is an empty socket, or a card that does not measure it
+    (b.fans || []).forEach(function (f) { if (f.value) spun[f.name] = 1; if (spun[f.name]) h.push(senRow(f.name, turns(f.value))); });
+    var note = !o.board ? 'CPU, motherboard and case fans need the light service, see below.' : b.err ? 'Nothing from the motherboard: ' + b.err : '';
+    $('senList').innerHTML = h.join(''); $('senNote').textContent = note;
+    hide('senNote', !note); hide('senCard', false);
+  }
+  function senSoon() {
+    clearTimeout(senT); senT = 0;
+    if (senBusy || document.hidden || $('rgb').classList.contains('off')) return;
+    senBusy = true;
+    var again = function () { senBusy = false; if (!senT) senT = setTimeout(senSoon, 2000); };
+    api('/api/sensors').then(function (r) { return r.json(); }).then(drawSensors).then(again, again);
+  }
+  document.addEventListener('visibilitychange', senSoon);
+  new MutationObserver(senSoon).observe($('rgb'), { attributes: true, attributeFilter: ['class'] });
+  senSoon();
+
   function drawProfiles() {
     var sig = JSON.stringify(R.profiles);
     if (sig === sigProfs) return;

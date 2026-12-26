@@ -24,10 +24,17 @@ They are used here under version 3 of the GNU GPL, the same text as [LICENSE](LI
 
 ## PawnIO.Modules — LGPL-2.1-or-later
 
-`rust/src/rgb/service/SmbusPIIX4.bin` is the signed module SmbusPIIX4 of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)
-by namazso, unchanged; Copyright (C) 2025 Steve-Tech. The light service loads it into the PawnIO driver to reach the memory bus of AMD
-chipsets. Its source is [SmbusPIIX4.p](https://github.com/namazso/PawnIO.Modules/blob/main/SmbusPIIX4.p); the license text is in
+`SmbusPIIX4.bin` and `AMDFamily17.bin` in `rust/src/rgb/service` are the signed modules (release 0.2.12) of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules)
+by namazso, unchanged; Copyright (C) 2025 Steve-Tech (SmbusPIIX4) and 2025 namazso (AMDFamily17). The light service loads them into the PawnIO driver to reach the memory bus of AMD
+chipsets and to the temperature of AMD processors. Their sources are [SmbusPIIX4.p](https://github.com/namazso/PawnIO.Modules/blob/main/SmbusPIIX4.p)
+and [AMDFamily17.p](https://github.com/namazso/PawnIO.Modules/blob/main/AMDFamily17.p); the license text is in
 [docs/licenses/LGPL-2.1.txt](docs/licenses/LGPL-2.1.txt) (LGPL-2.1.txt beside the program).
+
+## LibreHardwareMonitor — MPL-2.0
+
+`board.rs` and `cpu.rs` in `rust/src/rgb/service` take the registers of the sensors from Nct677X.cs and Amd17Cpu.cs of
+[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), Copyright (C) LibreHardwareMonitor and
+Contributors, partial Copyright (C) Michael Möller and Contributors. The Mozilla Public License 2.0 is at https://mozilla.org/MPL/2.0/.
 
 ## Linux-Arctis-Manager — GPL-3.0
 

@@ -16,7 +16,7 @@ use windows::Win32::{Foundation::HANDLE, System::Pipes::GetNamedPipeServerProces
 
 use super::{
     Backend, Device, Poll, Rgb, Zone, conflicts,
-    service::{Hello, Info, PIPE, REV, list_request, paint_request, receive, send},
+    service::{Hello, Info, PIPE, REV, board::Sensors, list_request, paint_request, receive, send, sensors_request},
 };
 use crate::logf;
 
@@ -87,6 +87,15 @@ fn connect(name: &str) -> Option<File> {
     unsafe { GetNamedPipeServerProcessId(HANDLE(f.as_raw_handle()), &mut pid) }.ok()?;
     // any program can make a pipe of that name while the service does not run
     service.is_none_or(|s| s == pid).then_some(f)
+}
+
+/// (any thread) What the motherboard's sensors say. None — no service, or one that does not know them.
+pub fn sensors() -> Option<Sensors> {
+    if OTHER_REV.load(Ordering::Relaxed) {
+        return None;
+    }
+    let mut p = connect(PIPE)?;
+    send(&mut p, &sensors_request()).and_then(|_| receive(&mut p)).ok().and_then(|m| serde_json::from_slice(&m).ok())
 }
 
 impl Link {
