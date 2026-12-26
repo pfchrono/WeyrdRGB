@@ -42,10 +42,11 @@ def page(query=''):
     # screenshots: ?shot=<tab>[&sub=<page of that tab>][&eqt=<equalizer tab>][&to=<element id>] opens that view after the page is drawn
     q = dict(x.split('=',1) for x in query.split('&') if '=' in x)
     if q.get('shot'):
-        js = ("setTimeout(function(){var q=%s;document.querySelector('#nav [data-tab='+q.shot+']').click();"
+        js = ("(function go(n){var q=%s;if(n&&!document.querySelector('#ordList [data-st]'))return setTimeout(go,100,n-1);document.querySelector('#nav [data-tab='+q.shot+']').click();"
               "if(q.sub)document.querySelector('.view:not(.off) [data-page='+q.sub+']').click();"
+              "if(q.st)document.querySelector('#ordList [data-st='+q.st+']').click();"
               "if(q.eqt)document.querySelector('#eqTarget [data-t='+q.eqt+']').click();"
-              "setTimeout(function(){if(q.to){var e=document.getElementById(q.to),v=e.closest('.view'),d=v.querySelector('.vu-dock');v.scrollTop=e.offsetTop-62-(d?d.offsetHeight:0);}},300);},700);") % json.dumps(q)
+              "setTimeout(function(){if(q.to){var e=document.getElementById(q.to),v=e.closest('.view'),d=v.querySelector('.vu-dock');v.scrollTop=e.offsetTop-62-(d?d.offsetHeight:0);}},300);})(40);") % json.dumps(q)
         # headless browsers keep windows at least ~500 px wide: the page is held to the app's 400 px;
         # no live event stream, so a headless browser's virtual time can run out and take the picture
         html = html.replace('<head>', '<head><script>window.EventSource=function(u){var o={close:function(){}};var k=(u.match(/[?&]m=(\\w+)/)||[])[1];var d={mic:{db:-14,ok:true},fx:{in:-18,out:-20,open:true,ok:true,run:true}}[k];if(d)setTimeout(function(){o.onmessage&&o.onmessage({data:JSON.stringify(d)});},50);return o;};</script>', 1)
@@ -90,6 +91,15 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         p=self.path.split('?')[0]
         if p=='/': self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.end_headers(); self.wfile.write(page(self.path.split('?',1)[1] if '?' in self.path else ''))
+        elif p=='/wait':
+            # holds the load event of /sheet back until the views are drawn
+            time.sleep(4); self.send_response(204); self.end_headers()
+        elif p=='/sheet':
+            # several views side by side, for tools/shots.py: ?h=<height>&v=<query of a view>|<the next one>…
+            from urllib.parse import parse_qs, urlsplit
+            q=parse_qs(urlsplit(self.path).query); f=''.join('<iframe src="/?%s"></iframe>' % v.replace(',','&amp;') for v in q['v'][0].split('|'))
+            self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.end_headers()
+            self.wfile.write(('<!DOCTYPE html><style>body{margin:0;padding:20px;display:flex;gap:20px;background:#0b0911}iframe{border:0;width:400px;height:%dpx;border-radius:12px;flex:none}</style>%s<img src="/wait" hidden>' % (int(q['h'][0]),f)).encode())
         elif p in ('/app.css','/app.js','/rgb.js'):
             self.send_response(200); self.send_header('Content-Type','text/css' if p.endswith('css') else 'text/javascript'); self.end_headers()
             self.wfile.write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','web',p[1:]),'rb').read())

@@ -4,6 +4,8 @@ One Windows tray app for the lights of the whole PC and for your sound: colours,
 balance and microphone clean-up, in place of a separate program from every maker. No account, no virtual audio cable
 needed for the equalizer or the microphone.
 
+![The RGB, Mix and Sound tabs](docs/main.png)
+
 ## What it does
 
 **Lights**
@@ -25,14 +27,45 @@ needed for the equalizer or the microphone.
 - Separate equalizers for game, chat and media (experimental; these need virtual cables).
 
 **Microphone**
-- Noise suppression (RNNoise), compressor, noise gate and limit inside Windows: every app that records the microphone
-  gets the processed voice, without a virtual cable. **New in 0.5.0, not yet tried on a real microphone.**
+- Noise suppression, compressor, noise gate and limit inside Windows: every app that records the microphone gets the
+  processed voice, without a virtual cable.
+- Two noise suppressors to choose from, both on any processor: RNNoise (light, +20 ms) and DeepFilterNet 3 (takes out
+  more typing and voices around you, +40 ms).
 - NVIDIA noise and echo removal (RTX cards) and VST plugins, through a virtual cable.
 - Mute hotkey, push-to-talk, "hear yourself".
 
 **SteelSeries Arctis headsets**: battery, ChatMix dial, sidetone, power-off time, the headset's own equalizer.
 
 **Around it**: profiles, also switched by the game in front; themes; nine languages; updates only when you click.
+
+## Every tab
+
+The pictures are made by `tools/shots.py` with sample data.
+
+<details><summary><b>RGB</b>: lights, temperatures and fans</summary>
+
+![The RGB tab](docs/lights.png)
+</details>
+<details><summary><b>Mix and Sound</b>: game / chat balance, apps, equalizer, profiles, volume levelling, ducking</summary>
+
+![The Mix and Sound tabs](docs/sound.png)
+</details>
+<details><summary><b>Microphone</b>: processing, noise suppression, compressor, hear yourself</summary>
+
+![The Microphone tab and two of its steps](docs/microphone.png)
+</details>
+<details><summary><b>Settings</b>: general, features, appearance</summary>
+
+![Settings, General and Appearance](docs/settings.png)
+</details>
+<details><summary><b>Settings</b>: devices, headset, hotkeys</summary>
+
+![Devices, headset and hotkeys](docs/settings-more.png)
+</details>
+<details><summary><b>Settings</b>: about, backup and help</summary>
+
+![About, backup and help](docs/about.png)
+</details>
 
 ## Status
 

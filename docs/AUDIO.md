@@ -10,12 +10,7 @@ processing and headset settings in one window next to the clock.
 
 Arcmix started from the idea of Swiftlyx's [OpenChatMix](https://github.com/Swiftlyx/OpenChatMix); this repository is a fork of it.
 
-<p align="center">
-  <img src="main.png?v=6" width="200" alt="Mix: output and microphone, game / chat balance, quick tiles and app groups">
-  <img src="equalizer.png?v=6" width="200" alt="Equalizer: EQ Windows with a preset and AutoEQ">
-  <img src="microphone.png?v=6" width="200" alt="Microphone: the level and the processing chain">
-  <img src="settings.png?v=6" width="200" alt="Settings: general, devices, headset, hotkeys, look; about, backup and help">
-</p>
+Pictures of every tab are in the [README](../README.md#every-tab).
 
 ## Features
 
@@ -27,7 +22,7 @@ Arcmix started from the idea of Swiftlyx's [OpenChatMix](https://github.com/Swif
 - **Equalizer presets in groups.** Games (by type and for 19 games), movies and video, music, chat and voices; the Game, Chat and Media equalizers list their own group first. The curves are our own, not those of the games' or headset makers. A profile bound to a game switches the curve by itself.
 - **Microphone.** Volume, mute hotkey, push-to-talk on a key or a mouse button, soft sound cues and a mute badge on the tray icon.
 - **Hear yourself.** Record 5 seconds and play them back, or listen to your microphone live, after processing.
-- **Microphone processing.** Neural noise suppression — light RNNoise, or NVIDIA's on RTX graphics cards (with the NVIDIA Audio Effects SDK installed), which also removes room echo, with adjustable strength (it loads only while someone listens to the microphone; from then on the NVIDIA libraries, about 300 MB of memory, stay until Arcmix exits; after switching to RNNoise, *Free memory* restarts Arcmix to release them) — a compressor, a noise gate, a loudness ceiling and 64-bit VST2 / VST3 plugins, in an order you can change. Each microphone can keep settings of its own (say, an XLR microphone and a headset): they load whenever you switch to it. Needs a virtual audio cable, e.g. the free [VB-CABLE](https://vb-audio.com/Cable/) or Virtual Audio Cable; a cable disabled in Windows is switched on when you pick it. While no app records from the cable, processing pauses (less load on the CPU, and on the graphics card with NVIDIA) and starts again the moment an app opens the microphone.
+- **Microphone processing.** Neural noise suppression — light RNNoise, DeepFilterNet 3, which takes out more typing and voices around you, or NVIDIA's on RTX graphics cards (with the NVIDIA Audio Effects SDK installed), which also removes room echo, with adjustable strength (it loads only while someone listens to the microphone; from then on the NVIDIA libraries, about 300 MB of memory, stay until Arcmix exits; after switching to RNNoise, *Free memory* restarts Arcmix to release them) — a compressor, a noise gate, a loudness ceiling and 64-bit VST2 / VST3 plugins, in an order you can change. Each microphone can keep settings of its own (say, an XLR microphone and a headset): they load whenever you switch to it. Needs a virtual audio cable, e.g. the free [VB-CABLE](https://vb-audio.com/Cable/) or Virtual Audio Cable; a cable disabled in Windows is switched on when you pick it. While no app records from the cable, processing pauses (less load on the CPU, and on the graphics card with NVIDIA) and starts again the moment an app opens the microphone.
 - **Bluetooth headphones battery** in the header, as Windows knows it.
 - **Headset settings.** Battery with alerts and a time estimate, sidetone, auto power-off, mute light and more, depending on the model.
 - **Output devices by priority.** Sound goes to the highest connected device in your list: headset on, to the headset; off, to the next one. The headset microphone can follow it. You choose what happens when a device connects (switch to it if it is higher in the list, always, or never) and when one disconnects.
@@ -80,7 +75,7 @@ On a headset with its own equalizer, turn on *EQ Windows on the headset* to add 
    *Try the other place*: Windows builds and drivers differ in where they run microphone effects.
 
 Every app that records this microphone gets the processed voice. Apps that record in exclusive or raw mode bypass
-it, as they bypass every Windows effect. Noise suppression adds 10 ms. NVIDIA noise removal and VST plugins need
+it, as they bypass every Windows effect. RNNoise adds 20 ms, DeepFilterNet about 40 ms. NVIDIA noise removal and VST plugins need
 the cable below. *Remove* puts the microphone's effects back as they were.
 
 **Microphone processing through a cable** (also NVIDIA and VST):
@@ -89,7 +84,7 @@ the cable below. *Remove* puts the microphone's effects back as they were.
 3. While processing is on, Arcmix makes **CABLE Output** Windows' default microphone: Discord, games and OBS that
    use the default microphone hear the processed voice (an app set to a particular microphone needs **CABLE Output**
    picked there). Picking a microphone in Arcmix then changes only what is processed; with processing off, Windows
-   gets that microphone back. **Hear yourself** lets you check the voice. The cable adds about 45 ms of latency, noise suppression about 10 ms more.
+   gets that microphone back. **Hear yourself** lets you check the voice. The cable adds about 45 ms of latency, RNNoise about 20 ms more, DeepFilterNet about 40 ms.
    The *Processing chain* card below sets the order of the steps (drag a row); each step opens on a page of its own.
    With *Pause while nobody listens to the microphone* on, processing runs only while some app records from the cable.
    *Own settings for this microphone* (under the microphone) gives the picked microphone its own denoiser, compressor,
@@ -198,6 +193,8 @@ Tools in `tools/` need Python 3:
 - `i18n_src.py`: the translations source, generates `web/i18n.json`; `check_i18n.py` reports missing strings.
 - `gen_devices.py`: `web/devices.json` from Linux-Arctis-Manager's `device-configs`.
 - `rnnoise_model.py`: `assets/rnnoise.bin` from the RNNoise sources.
+- `dfn_model.py`: `assets/dfn3.bin` from the exported DeepFilterNet 3 model.
+- `shots.py`: the pictures in `docs/`, from the window below.
 - `mock/srv.py`: the same window with made-up data at http://127.0.0.1:8772/, for UI work without the app.
 
 ## Support
@@ -219,6 +216,8 @@ Made by **Fenderenko**, written together with Claude Code (Anthropic). Arcmix st
   and writing the equalizer to the headset memory once on exit.
 - **Xiph.Org, Mozilla, Jean-Marc Valin** — [RNNoise](https://github.com/xiph/rnnoise) (BSD-3-Clause): noise
   suppression, ported to Rust together with its model.
+- **Hendrik Schröter** — [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) (MIT / Apache-2.0): the second
+  noise suppression, implemented in Rust with the weights of its model.
 - **Jaakko Pasanen** — [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT): the headphone correction curves,
   downloaded when you pick a model.
 - **The Onest Project Authors** — the [Onest](https://github.com/googlefonts/onest) font (SIL OFL 1.1).
