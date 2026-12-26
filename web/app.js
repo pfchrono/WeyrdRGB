@@ -1184,18 +1184,78 @@
     });
   }
   setEQI();
+  // key, name, the curve on STD, group. The curves are our own; those of games follow what matters there:
+  // steps and reloads sit at 1–4 kHz, explosions and engines below 125 Hz
   var PRESETS = [
     ['flat', 'Рівний', [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
     ['bass', 'Більше басу', [3.5, 4, 1, -1.5, -1.5, -1, -1, -1, -1, 5.5]],
-    // music by genre, gentle (within ±4 dB): a colour, not a different headphone
-    ['jazz', 'Джаз', [1.5, 1.5, 1, 0.5, 0, -0.5, 0, 1, 1.5, 2]],
-    ['metal', 'Метал', [2.5, 2, 0.5, -1, -1.5, 0, 1.5, 2.5, 2, 1]],
-    ['edm', 'EDM', [4, 3.5, 1.5, 0, -1, -1, 0, 1, 2, 2.5]],
+    ['smile', 'Smiley', [4, 3.5, 2, 0, -1.5, -1.5, 0, 2, 3.5, 4]],
+    ['warm', 'Warm', [1.5, 2, 2, 1.5, 0.5, 0, -0.5, -1.5, -2, -2]],
+    ['bright', 'Bright', [-1, -1, -0.5, 0, 0, 0.5, 1.5, 2.5, 3, 3]],
+    ['night', 'Night (quiet bass)', [-6, -5, -3, -1, 0, 1, 1.5, 1, 0, -1]],
     ['focus', 'Фокус', [-5, -1, -3.5, -2.5, 4, 6, 3.5, -3.5, 0, -3.5]],
-    ['steps', 'Кроки в іграх', [-4, -3, -2, -1, 0, 1, 3, 4.5, 3, 1]],
-    ['voice', 'Чіткі голоси', [-3, -2.5, -1.5, 0, 1, 2.5, 3, 2, 0, -1]],
-    ['movie', 'Кіно', [3, 2.5, 1, 0, 0, 1, 1.5, 1, 1.5, 2]]
+    ['movie', 'Кіно', [3, 2.5, 1, 0, 0, 1, 1.5, 1, 1.5, 2], 'media'],
+    ['action', 'Action movies', [4, 3.5, 1.5, -0.5, -0.5, 0.5, 1.5, 1.5, 2, 2], 'media'],
+    ['dialog', 'Clear dialogue', [-3, -2, -1, 0, 1, 2.5, 3, 2, 0.5, 0], 'media'],
+    ['series', 'TV shows', [0, 1, 0.5, 0, 0.5, 1.5, 2, 1.5, 1, 1], 'media'],
+    ['youtube', 'YouTube', [-1, 0.5, 0.5, 0, 0.5, 1.5, 2, 1.5, 1, 1], 'media'],
+    ['stream', 'Streams', [-2, -1, 0, 0, 0.5, 1.5, 2.5, 1.5, 0.5, 0], 'media'],
+    ['anime', 'Anime', [1.5, 1.5, 0.5, 0, 0.5, 1, 1.5, 0.5, 1, 1.5], 'media'],
+    ['podcast', 'Podcasts', [-4, -3, 0, 1, 0.5, 1.5, 2.5, 1.5, -1, -2], 'media'],
+    // voices sit at 100 Hz – 4 kHz, their clarity at 2–4 kHz, hiss and sharp "s" above 6 kHz
+    ['voice', 'Чіткі голоси', [-3, -2.5, -1.5, 0, 1, 2.5, 3, 2, 0, -1], 'chat'],
+    ['vboost', 'Voice boost', [-6, -5, -2, 0.5, 2, 4, 5, 4, 0, -2], 'chat'],
+    ['vwarm', 'Warm voices', [-3, -1, 1.5, 2, 1, 0.5, 1, 0, -1.5, -2], 'chat'],
+    ['vdeep', 'Less boomy voices', [-6, -5, -4, -2.5, 0, 1, 2, 1.5, 0, 0], 'chat'],
+    ['vsoft', 'Less sharp voices', [-2, -1, 0, 0.5, 0.5, 0.5, 0, -2.5, -4, -4], 'chat'],
+    ['vhiss', 'Less hiss', [-5, -3, 0, 0.5, 1, 2, 1.5, 0, -4, -6], 'chat'],
+    ['vradio', 'Radio', [-6, -6, -5, -1, 2, 4, 4, 1, -5, -6], 'chat'],
+    // music by genre, gentle (within ±4 dB): a colour, not a different headphone
+    ['rock', 'Rock', [2.5, 2, 1, 0, -1, -0.5, 1, 2, 2.5, 2], 'music'],
+    ['metal', 'Метал', [2.5, 2, 0.5, -1, -1.5, 0, 1.5, 2.5, 2, 1], 'music'],
+    ['pop', 'Pop', [1, 1.5, 1, 0, -0.5, 0.5, 1.5, 2, 2, 2], 'music'],
+    ['hiphop', 'Hip-hop', [4, 4, 2, 0.5, -1, -0.5, 0.5, 1, 1.5, 1.5], 'music'],
+    ['rnb', 'R&B', [3, 3.5, 2, 0.5, -0.5, 0, 1, 1, 1.5, 2], 'music'],
+    ['edm', 'EDM', [4, 3.5, 1.5, 0, -1, -1, 0, 1, 2, 2.5], 'music'],
+    ['jazz', 'Джаз', [1.5, 1.5, 1, 0.5, 0, -0.5, 0, 1, 1.5, 2], 'music'],
+    ['classical', 'Classical', [1, 1, 0.5, 0, 0, 0, 0, 0.5, 1.5, 2], 'music'],
+    ['acoustic', 'Acoustic', [0, 1, 1.5, 0.5, 0, 0.5, 1, 1.5, 2, 1.5], 'music'],
+    ['lofi', 'Lo-fi', [2, 2.5, 2, 1, 0, -0.5, -1, -2, -3, -4], 'music'],
+    ['steps', 'Кроки в іграх', [-4, -3, -2, -1, 0, 1, 3, 4.5, 3, 1], 'type'],
+    ['tactical', 'Tactical shooter', [-6, -5, -3, -1.5, 0, 2, 4, 5, 2.5, 0], 'type'],
+    ['royale', 'Battle royale', [-5, -4, -2.5, -0.5, 0.5, 2, 3.5, 4, 3, 1], 'type'],
+    ['arena', 'Hero and arena shooter', [-3, -2, -1.5, -0.5, 0.5, 1.5, 2.5, 3, 2, 0.5], 'type'],
+    ['rpg', 'RPG and adventure', [2.5, 2, 1, 0, 0, 1, 1.5, 1.5, 2, 2.5], 'type'],
+    ['horror', 'Horror', [2, 1, -0.5, -0.5, 0, 1, 2.5, 3, 3, 2], 'type'],
+    ['racing', 'Racing', [3, 3, 1.5, 0.5, 0, 0, 1, 1.5, 1, 0], 'type'],
+    ['moba', 'Strategy and MOBA', [-1, -0.5, 0, 0, 0.5, 1.5, 2, 1.5, 1, 0.5], 'type'],
+    ['g_apex', 'Apex Legends', [-5, -4, -3, -1, 0.5, 2, 3.5, 4.5, 2.5, 0.5], 'game'],
+    ['g_bg3', 'Baldur\'s Gate 3', [1.5, 1.5, 0.5, 0, 0.5, 1.5, 2, 1.5, 1.5, 2], 'game'],
+    ['g_cod', 'Call of Duty / Warzone', [-6, -5, -3.5, -1.5, 0, 2, 4, 4.5, 2, 0], 'game'],
+    ['g_cs2', 'Counter-Strike 2', [-6, -5, -3, -1, 0.5, 2, 3.5, 5, 2.5, 0], 'game'],
+    ['g_cyber', 'Cyberpunk 2077', [3, 2.5, 1, -0.5, 0, 1, 1.5, 1.5, 2, 2], 'game'],
+    ['g_d2', 'Destiny 2', [1, 0.5, -1, -1, 0, 1.5, 2.5, 3, 2, 1.5], 'game'],
+    ['g_d2pvp', 'Destiny 2 (Crucible)', [-4, -3.5, -2.5, -1, 0.5, 2, 3.5, 4, 2, 0.5], 'game'],
+    ['g_diablo', 'Diablo IV', [2.5, 2, 0.5, -0.5, 0, 1, 1.5, 2, 2, 1.5], 'game'],
+    ['g_elden', 'Elden Ring', [2, 1.5, 0.5, 0, 0, 1, 2, 2, 1.5, 1.5], 'game'],
+    ['g_tarkov', 'Escape from Tarkov', [-5, -4, -2, 0, 1, 2, 3.5, 4, 3, 1.5], 'game'],
+    ['g_fort', 'Fortnite', [-5, -4, -2.5, -1, 0.5, 2, 4, 4, 2.5, 0.5], 'game'],
+    ['g_gta', 'GTA V', [2.5, 2.5, 1, 0, 0, 1, 1.5, 1, 1, 1], 'game'],
+    ['g_hell', 'Helldivers 2', [0, 0, -1.5, -1, 0, 1.5, 2.5, 2.5, 1.5, 1], 'game'],
+    ['g_lol', 'League of Legends', [-1.5, -1, 0, 0, 0.5, 1.5, 2.5, 2, 1, 0], 'game'],
+    ['g_mine', 'Minecraft', [0, 0.5, 0.5, 0, 0, 1, 2, 2.5, 2, 1], 'game'],
+    ['g_ow2', 'Overwatch 2', [-3.5, -3, -2, -0.5, 0.5, 2, 3, 3, 1.5, 0], 'game'],
+    ['g_pubg', 'PUBG', [-5.5, -4.5, -2.5, -0.5, 0.5, 2, 3.5, 4.5, 3.5, 1], 'game'],
+    ['g_r6', 'Rainbow Six Siege', [-5, -3.5, -1.5, 0, 1, 2, 3.5, 4.5, 3, 0.5], 'game'],
+    ['g_rl', 'Rocket League', [1, 1.5, 0.5, 0, 0, 1, 2, 1.5, 1, 0.5], 'game'],
+    ['g_val', 'Valorant', [-6, -5, -3, -1.5, 0, 2.5, 4, 4.5, 2, 0], 'game']
   ];
+  var PGROUPS = [['', 'General'], ['type', 'Games by type'], ['game', 'Games'], ['media', 'Movies and video'], ['music', 'Music'], ['chat', 'Chat and voices']];
+  // the equalizer of a category lists its own groups first
+  function presetGroups() {
+    var own = { game: ['type', 'game'], chat: ['chat'], media: ['media', 'music'] }[eqT] || [];
+    return PGROUPS.filter(function (g) { return own.indexOf(g[0]) >= 0; }).concat(PGROUPS.filter(function (g) { return own.indexOf(g[0]) < 0; }));
+  }
   // eqP: a built-in key, 'u:<name>' (the user's, may be edited in place) or 'custom' (a changed curve not saved yet);
   // eqBase: what 'custom' came from, for "Cancel"
   var eqB = zeros(), eqP = 'flat', eqBase = '', eqDrag = -1, eqSent = 0, eqLocal = 0;
@@ -1353,7 +1413,11 @@
     var p = PRESETS.filter(function (x) { return x[0] === k; })[0];
     return p ? tx(p[1]) : tx('Крива змінена'); // a preset of an earlier build that is gone: the curve stays
   }
-  function presetIcon(k) { return k === 'custom' ? 'custom' : k.indexOf('u:') === 0 ? 'user' : (PICON[k] ? k : 'custom'); }
+  function presetIcon(k) { return k === 'custom' ? 'custom' : k.indexOf('u:') === 0 ? 'user' : (PICON[k] ? k : presetGroup(k)); }
+  function presetGroup(k) { // the icon of a preset without its own
+    var g = (PRESETS.filter(function (x) { return x[0] === k; })[0] || [])[3];
+    return { music: 'jazz', media: 'movie', chat: 'voice', type: 'game', game: 'game' }[g] || 'custom';
+  }
   function picon(k) { return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PICON[k] + '</svg>'; }
   var marksSig = '';
   function presetMarks() {
@@ -1373,7 +1437,10 @@
     }
     var act = hwOn ? '' : eqP, h = '';
     if (act) h += row(act, true) + '<div class="psep"></div>'; // the active one on top
-    PRESETS.forEach(function (p) { if (p[0] !== act) h += row(p[0], false); });
+    presetGroups().forEach(function (g) {
+      h += '<div class="hd">' + tx(g[1]) + '</div>';
+      PRESETS.forEach(function (p) { if ((p[3] || '') === g[0] && p[0] !== act) h += row(p[0], false); });
+    });
     var up = userPresets().filter(function (p) { return 'u:' + p.name !== act; });
     h += '<div class="hd">' + tx('Мої пресети') + '</div>';
     up.forEach(function (p) { h += row('u:' + p.name, false); });
@@ -1738,8 +1805,52 @@
     h.addEventListener('lostpointercapture', end);
   }
   var ceilSl = Slider($('mfxCeil'), { min: -30, max: 0, step: 1, value: -6, onInput: function (v) { $('mfxCeilV').textContent = dbLabel(v, v >= 0); fxSend({ ceil: v }); }, onChange: function (v) { fxSend({ ceil: v }, true); } });
+  // the microphone is processed inside Windows by the WeyrdRGB module, without a cable (MicFxCfg::via_cable)
+  function micInWin(mf) { return !(mf.cable == null ? !!mf.out : mf.cable); }
+  var mwSig = '';
+  function renderMicWin(s, win) {
+    var md = s.micMod || {}, name = md.name || '';
+    pressed('mfxHow', win ? 'win' : 'cable');
+    $('mfxHowHint').textContent = tx(win ? 'Every app that records this microphone gets the processed voice. No cable, nothing to choose in Discord or OBS.'
+      : 'The processed voice goes into a virtual cable. Needed for NVIDIA noise removal and VST plugins.');
+    var sig = JSON.stringify([md, win, I18.lang]);
+    if (sig === mwSig) return;
+    mwSig = sig;
+    var row = function (sub, btns) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + tx('Модуль WeyrdRGB') + '</div><div class="sub">' + esc(sub) + '</div></div>' + (btns || '') + '</div>'; };
+    var btn = function (op, t, acc) { return '<button class="chip sm' + (acc ? ' acc' : '') + '" data-mm="' + op + '">' + esc(tx(t)) + '</button>'; };
+    var put = function (t) { return tx(t).replace('%s', function () { return name; }); };
+    var h = '';
+    if (win || md.inst) {
+      h = md.busy ? row(tx('Working: confirm the Windows prompt, then sound stops for a few seconds'))
+        : !name ? row(tx('No microphone found'))
+        : md.inst ? row(put(!win ? 'Installed on “%s”, resting while a cable is used' : md.live ? 'Works on “%s” right now' : 'Installed on “%s”. Starts as soon as an app records'), (md.old ? btn('modUpdate', 'Оновити модуль', true) : '') + btn('micRemove', 'Прибрати'))
+        : md.free ? row(put('Not on “%s” yet. Needs administrator permission; sound stops for a few seconds.'), btn('micInstall', 'Install', true))
+        : row(put('Equalizer APO is on “%s”: remove it there first'));
+      if (win && !md.busy && md.inst && md.sysfx) h += '<div class="note" style="margin:0 0 10px">' + esc(put('Audio enhancements are off for “%s” in Windows, so the module cannot work. Turn them on in the device’s properties.')) + '</div>';
+      else if (win && !md.busy && md.inst && !md.live && md.other) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
+    }
+    $('mfxWin').innerHTML = h;
+    $('mfxWin').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('/api/apo', { op: b.dataset.mm }); }; });
+  }
+  $('mfxHow').querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () {
+      var o = { cable: b.dataset.v === 'cable' }, mf = S.cfg.micFx || {}, free = o.cable && mf.on && !mf.out && freeMicCable();
+      if (free) o.out = free.id;
+      api('/api/micfx', o);
+    };
+  });
+  function micWinText(s) {
+    var md = s.micMod || {}, mf = s.cfg.micFx || {};
+    if (!mf.on) return [tx('Вимкнено'), ''];
+    if (!md.inst) return [tx('Module not installed yet'), ''];
+    return md.live ? [tx('Працює'), 'st-ok'] : [tx('Пауза: мікрофон зараз ніхто не слухає'), ''];
+  }
   function renderAudioFx(s) {
     var c = s.cfg, mf = c.micFx || {}, rc = c.route || {}, vs = virt(), have = DEVS !== null, noCable = have && !vs.length;
+    var win = micInWin(mf), micNoCable = noCable && !win, md = s.micMod || {};
+    renderMicWin(s, win);
+    $('mfxCable').classList.toggle('hide', win);
+    $('mfxHowBox').classList.toggle('hide', !mf.on && !md.inst);
     // the cables off (Settings → Devices) stop the processing whatever its own switch says
     var t = win ? micWinText(s) : mf.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.micFx, !!mf.out);
     $('mfxStatus').textContent = t[0]; $('mfxStatus').className = 'sub ' + t[1];
@@ -1748,6 +1859,7 @@
     var kind = mf.denoiseKind === 'nv' && !win ? 'nv' : 'rnn', nv = s.nv || {};
     $('dnBox').classList.toggle('hide', !mf.denoise);
     pressed('dnKind', kind);
+    $('dnKind').classList.toggle('hide', win);
     $('dnHint').textContent = tx(kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB' : 'RNNoise · найменша затримка, +10 мс');
     var nvNote = kind === 'nv' && nv.state !== 'ready' ? (nv.state === 'loading' ? tx('Шумодав NVIDIA завантажується (перший раз — до пів хвилини). Поки що працює RNNoise.')
       : nv.state === 'failed' ? tx('Шумодав NVIDIA не запустився — працює RNNoise. Потрібна відеокарта NVIDIA RTX.')
@@ -1806,52 +1918,8 @@
     // the cable of the processed microphone is not routed (Config::route_cable): say so when it is the
     // only cable or a category points at it
     var mcab = mf.on && !win ? vs.filter(function (d) { return d.id === mf.out; })[0] : null;
-  // the microphone is processed inside Windows by the WeyrdRGB module, without a cable (MicFxCfg::via_cable)
-  function micInWin(mf) { return !(mf.cable == null ? !!mf.out : mf.cable); }
-  var mwSig = '';
-  function renderMicWin(s, win) {
-    var md = s.micMod || {}, name = md.name || '';
-    pressed('mfxHow', win ? 'win' : 'cable');
-    $('mfxHowHint').textContent = tx(win ? 'Every app that records this microphone gets the processed voice. No cable, nothing to choose in Discord or OBS.'
-      : 'The processed voice goes into a virtual cable. Needed for NVIDIA noise removal and VST plugins.');
-    var sig = JSON.stringify([md, win, I18.lang]);
-    if (sig === mwSig) return;
-    mwSig = sig;
-    var row = function (sub, btns) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + tx('Модуль WeyrdRGB') + '</div><div class="sub">' + esc(sub) + '</div></div>' + (btns || '') + '</div>'; };
-    var btn = function (op, t, acc) { return '<button class="chip sm' + (acc ? ' acc' : '') + '" data-mm="' + op + '">' + esc(tx(t)) + '</button>'; };
-    var put = function (t) { return tx(t).replace('%s', function () { return name; }); };
-    var h = '';
-    if (win || md.inst) {
-      h = md.busy ? row(tx('Working: confirm the Windows prompt, then sound stops for a few seconds'))
-        : !name ? row(tx('No microphone found'))
-        : md.inst ? row(put(!win ? 'Installed on “%s”, resting while a cable is used' : md.live ? 'Works on “%s” right now' : 'Installed on “%s”. Starts as soon as an app records'), (md.old ? btn('modUpdate', 'Оновити модуль', true) : '') + btn('micRemove', 'Прибрати'))
-        : md.free ? row(put('Not on “%s” yet. Needs administrator permission; sound stops for a few seconds.'), btn('micInstall', 'Install', true))
-        : row(put('Equalizer APO is on “%s”: remove it there first'));
-      if (win && !md.busy && md.inst && md.sysfx) h += '<div class="note" style="margin:0 0 10px">' + esc(put('Audio enhancements are off for “%s” in Windows, so the module cannot work. Turn them on in the device’s properties.')) + '</div>';
-      else if (win && !md.busy && md.inst && !md.live && md.other) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
-    }
-    $('mfxWin').innerHTML = h;
-    $('mfxWin').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('/api/apo', { op: b.dataset.mm }); }; });
-  }
-  $('mfxHow').querySelectorAll('button').forEach(function (b) {
-    b.onclick = function () {
-      var o = { cable: b.dataset.v === 'cable' }, mf = S.cfg.micFx || {}, free = o.cable && mf.on && !mf.out && freeMicCable();
-      if (free) o.out = free.id;
-      api('/api/micfx', o);
-    };
-  });
-  function micWinText(s) {
-    var md = s.micMod || {}, mf = s.cfg.micFx || {};
-    if (!mf.on) return [tx('Вимкнено'), ''];
-    if (!md.inst) return [tx('Module not installed yet'), ''];
-    return md.live ? [tx('Працює'), 'st-ok'] : [tx('Пауза: мікрофон зараз ніхто не слухає'), ''];
-  }
     var busy = have && !!mcab && (vs.length === 1 || [rc.game, rc.chat, rc.media].indexOf(mcab.id) >= 0);
     $('rtBusy').classList.toggle('hide', !busy);
-    var win = micInWin(mf), micNoCable = noCable && !win, md = s.micMod || {};
-    renderMicWin(s, win);
-    $('mfxCable').classList.toggle('hide', win);
-    $('mfxHowBox').classList.toggle('hide', !mf.on && !md.inst);
     if (busy) $('rtBusyT').textContent = tx('«%s» передає мікрофон з обробкою, тому для гри, чату й медіа не підходить: інакше співрозмовники чули б ваш звук. Кожній категорії потрібен свій кабель.').replace('%s', function () { return mcab.name; });
     // where more cables come from, while there is none left for routing
     $('rtMore').classList.toggle('hide', !(have && vs.filter(function (d) { return !(mf.on && !win && d.id === mf.out); }).length === 0));
@@ -1860,7 +1928,6 @@
       var micOut = mf.on && !win ? mf.out : '';
       // a cable taken by the microphone or another category cannot be picked; its label says by what
       var cab = function (k) {
-    $('dnKind').classList.toggle('hide', win);
         return [opt('', tx('— не направляти —'), rc[k])].concat(vs.map(function (d) {
           var by = d.id === micOut ? 'Мікрофон' : ({ game: 'Гра', chat: 'Чат', media: 'Медіа' })[['game', 'chat', 'media'].filter(function (o) { return o !== k && d.id === rc[o]; })[0]];
           return opt(d.id, cabName(d) + (by ? ' · ' + tx(by) : ''), rc[k], !!by);
