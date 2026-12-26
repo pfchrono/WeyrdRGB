@@ -50,7 +50,7 @@ def sample():
         ("Razer Nommo Chroma", 12, 48, [], look("breathe", "#00D0FF")),
         ("Sony DualSense", 10, 6, [], look("static", "#8A2BFF")),
     ]
-    s["rgb"].update(connected=False, devs=[{"key": n, "name": n, "kind": k, "leds": l, "own": True, "zones": z, "look": o} for n, k, l, z, o in devs], profiles=["Night", "Gaming"], aura="missing", memory="on", service="on", all=RAINBOW)
+    s["rgb"].update(connected=False, devs=[{"key": n, "name": n, "kind": k, "leds": l, "own": True, "zones": z, "look": o} for n, k, l, z, o in devs], profiles=[{"name": "Night", "app": "", "label": ""}, {"name": "Raid", "app": "destiny2.exe", "label": "Destiny 2"}], playing="", aura="missing", memory="on", service="on", all=RAINBOW)
     s["cfg"].update(theme="hole", profiles=["Counter-Strike 2", "Music"], lang="en")
     s["cfg"]["micFx"].update(on=True, denoise=True, denoiseKind="dfn", comp=True, cable=False)
     s["micMod"].update(inst=True, live=True, free=False)

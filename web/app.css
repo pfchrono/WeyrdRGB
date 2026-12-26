@@ -696,8 +696,6 @@ html[data-corn=sharp] #bchip rect{rx:1.1px}
 .rgbnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rgbzone{padding:0 8px 6px 42px}
 .rgbnum{flex:none;width:68px;text-align:center}
-.rgbprof{padding-right:4px}
-.rgbprof button{min-height:26px}
-.rgbprof button+button{width:24px;border-radius:6px}
-.rgbprof button+button:hover{background:color-mix(in srgb,var(--on) 12%,transparent)}
+.rgbprof .grow{min-width:0}
+.rgbprof .chip{flex:none}
 #swAudio:disabled{opacity:.4;cursor:default}

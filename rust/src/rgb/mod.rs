@@ -2,6 +2,7 @@
 
 pub mod conflicts;
 mod effects;
+pub mod game;
 mod helper;
 mod lights;
 mod openrgb;
@@ -112,6 +113,9 @@ pub struct RgbProfile {
     pub all: Look,
     pub dev: BTreeMap<String, Look>,
     pub brightness: i32,
+    /// the game (exe, lower case) it covers the look for while that runs (game.rs)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app: String,
 }
 
 impl RgbCfg {
@@ -146,6 +150,7 @@ pub fn sanitize(c: &mut RgbCfg) {
         fix(&mut p.all);
         p.dev.values_mut().for_each(fix);
         p.brightness = p.brightness.clamp(0, 100);
+        p.app = game::clean(&p.app);
     }
 }
 
@@ -163,9 +168,10 @@ pub struct Patch {
     c2: Option<String>,
     speed: Option<i32>,
     zone: Option<ZonePatch>,
-    /// "save" | "load" | "delete" the profile `name`
+    /// "save" | "load" | "delete" the profile `name`, or "bind" it to the game `app` ("" — to none)
     profile: String,
     name: String,
+    app: String,
     /// "stop" | "start"
     aura: String,
     /// "install" the driver for memory lights
@@ -180,6 +186,12 @@ struct ZonePatch {
     dev: String,
     i: u32,
     leds: u32,
+}
+
+impl Patch {
+    fn changes_look(&self) -> bool {
+        self.fx.is_some() || self.c1.is_some() || self.c2.is_some() || self.speed.is_some()
+    }
 }
 
 pub fn patch(p: Patch) {
@@ -213,14 +225,18 @@ pub fn patch(p: Patch) {
     if !p.dev.is_empty() && !shared().devs.iter().any(|(k, _)| *k == p.dev) {
         return; // unplugged meanwhile
     }
+    let by_hand = p.changes_look() || p.sync.is_some() || p.brightness.is_some() || p.profile == "load";
     let max = p.zone.as_ref().and_then(|z| zone_max(&z.dev, z.i));
     config::set_later(|c| apply(&mut c.rgb, p, max));
+    if by_hand {
+        shared().playing.overrule(); // after the change, or the look from before it flashes up
+    }
     server::notify_subs();
 }
 
 /// `zone_max`: the most LEDs the zone of the patch takes (None — there is no such zone).
 fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
-    let look_changed = p.fx.is_some() || p.c1.is_some() || p.c2.is_some() || p.speed.is_some();
+    let look_changed = p.changes_look();
     if let Some(v) = p.sync {
         c.sync = v;
     }
@@ -250,7 +266,8 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
     let name: String = p.name.trim().chars().take(40).collect();
     match p.profile.as_str() {
         "save" if !name.is_empty() => {
-            let n = RgbProfile { name, sync: c.sync, all: c.all.clone(), dev: c.dev.clone(), brightness: c.brightness };
+            let app = c.profiles.iter().find(|x| x.name == name).map(|x| x.app.clone()).unwrap_or_default();
+            let n = RgbProfile { name, app, sync: c.sync, all: c.all.clone(), dev: c.dev.clone(), brightness: c.brightness };
             match c.profiles.iter().position(|x| x.name == n.name) {
                 Some(i) => c.profiles[i] = n,
                 None if c.profiles.len() < MAX_PROFILES => c.profiles.push(n),
@@ -260,6 +277,16 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
         "load" => {
             if let Some(x) = c.profiles.iter().find(|x| x.name == name).cloned() {
                 (c.on, c.sync, c.all, c.dev, c.brightness) = (true, x.sync, x.all, x.dev, x.brightness);
+            }
+        }
+        "bind" if c.profiles.iter().any(|x| x.name == name) => {
+            let app = game::clean(&p.app);
+            for x in &mut c.profiles {
+                if x.name == name {
+                    x.app = app.clone();
+                } else if x.app == app {
+                    x.app.clear(); // a game has one look
+                }
             }
         }
         "delete" => c.profiles.retain(|x| x.name != name),
@@ -284,9 +311,10 @@ struct Shared {
     /// install
     service: &'static str,
     devs: Vec<(String, Device)>,
+    playing: game::Playing,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new() });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new(), playing: game::Playing::NONE });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -314,8 +342,18 @@ pub struct StateJson {
     service: &'static str,
     /// the light service can be installed from this copy of the app
     installed: bool,
-    profiles: Vec<String>,
+    profiles: Vec<ProfJson>,
+    /// the profile of the running game, whose look is on now
+    playing: String,
     devs: Vec<DevJson>,
+}
+
+#[derive(Serialize)]
+struct ProfJson {
+    name: String,
+    /// the game it is bound to, and that game's name
+    app: String,
+    label: String,
 }
 
 #[derive(Serialize)]
@@ -355,7 +393,8 @@ pub fn state(c: &RgbCfg) -> StateJson {
         memory: s.memory,
         service: s.service,
         installed: service::setup::installed(),
-        profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
+        profiles: c.profiles.iter().map(|p| ProfJson { name: p.name.clone(), app: p.app.clone(), label: if p.app.is_empty() { String::new() } else { crate::appinfo::display_name(&p.app) } }).collect(),
+        playing: s.playing.exe().filter(|_| c.on).and_then(|e| c.profiles.iter().find(|p| p.app == e)).map(|p| p.name.clone()).unwrap_or_default(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
@@ -552,6 +591,9 @@ fn run() {
     let mut check = Instant::now();
     let mut seen = u64::MAX;
     let mut c = RgbCfg::default();
+    // the look of a running game covers the chosen one
+    let mut playing: Option<String> = None;
+    let mut look_at = Instant::now();
     let mut last = Instant::now();
     let mut woke = None;
     while !STOP.load(Ordering::Acquire) {
@@ -569,11 +611,22 @@ fn run() {
             check = now + Duration::from_secs(5);
             refresh_aura();
         }
+        if now >= look_at {
+            look_at = now + Duration::from_secs(1);
+            let profiles = config::with(|c| c.rgb.profiles.clone());
+            shared().playing.look(&profiles);
+        }
+        let game = shared().playing.exe().map(str::to_string);
         let g = config::generation();
         let mut rescan = false;
-        if g != seen {
+        if g != seen || game != playing {
+            if game != playing {
+                logf!("rgb: {}", game.as_deref().map_or("the look from before the game".into(), |e| format!("the look for {e}")));
+                playing = game;
+                server::notify_subs();
+            }
             seen = g;
-            let n = config::with(|c| c.rgb.clone());
+            let n = config::with(|c| game::covered(&c.rgb, playing.as_deref()));
             rescan = n.zones != c.zones || n.on && !c.on; // off, the headers are left alone too
             c = n;
         }
@@ -780,6 +833,18 @@ mod tests {
         assert_eq!((c.all.c1.as_str(), c.brightness, c.profiles.len()), ("#FF0000", 100, 1));
         apply(&mut c, op("save", "Night"), None);
         assert_eq!(c.profiles.len(), 1);
+        // bound to a game: one look for each, kept when the look is saved again
+        let bind = |name: &str, app: &str| Patch { app: app.into(), ..op("bind", name) };
+        apply(&mut c, op("save", "Raid"), None);
+        apply(&mut c, bind("Night", "Game.exe"), None);
+        apply(&mut c, bind("Raid", "game.exe"), None);
+        apply(&mut c, op("save", "Raid"), None);
+        assert_eq!((c.profiles[0].app.as_str(), c.profiles[1].app.as_str()), ("", "game.exe"));
+        apply(&mut c, bind("nobody", "game.exe"), None);
+        assert_eq!(c.profiles[1].app, "game.exe");
+        apply(&mut c, bind("Raid", ""), None);
+        assert_eq!(c.profiles[1].app, "");
+        apply(&mut c, op("delete", "Raid"), None);
         apply(&mut c, op("delete", "Night"), None);
         assert!(c.profiles.is_empty());
     }

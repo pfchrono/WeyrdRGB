@@ -219,17 +219,47 @@ window.RgbTab = function (h) {
   new MutationObserver(senSoon).observe($('rgb'), { attributes: true, attributeFilter: ['class'] });
   senSoon();
 
+  // choosing the game a profile is on for: from the programs that have a window now
+  var gameFor = '';
+  function pickGame(name) {
+    gameFor = name;
+    hide('rgbGames', !name);
+    if (!name) return;
+    $('rgbGamesT').textContent = 'Which game turns on “' + name + '”?';
+    $('rgbGamesL').textContent = 'Looking…';
+    api('/api/rgb/apps').then(function (r) { return r.json(); }).then(function (list) {
+      if (gameFor !== name) return;
+      var p = R.profiles.filter(function (x) { return x.name === name; })[0] || {};
+      if (p.app && !list.some(function (a) { return a.exe === p.app; })) list.unshift({ exe: p.app, name: p.label });
+      $('rgbGamesL').innerHTML = list.map(function (a) { return '<button class="chip" data-v="' + esc(a.exe) + '" title="' + esc(a.exe) + '">' + esc(a.name) + '</button>'; }).join('') +
+        '<button class="chip" data-v="">No game</button><button class="chip acc" id="rgbGamesR">Refresh</button>';
+      press('rgbGamesL', p.app || '');
+      $('rgbGamesL').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { send({ profile: 'bind', name: name, app: b.dataset.v }); pickGame(''); }; });
+      $('rgbGamesR').removeAttribute('aria-pressed');
+      $('rgbGamesR').onclick = function () { pickGame(name); };
+    }, function () { if (gameFor === name) $('rgbGamesL').textContent = 'The list could not be read. Close this and try again.'; });
+  }
+
   function drawProfiles() {
+    hide('rgbPlaying', !R.playing);
+    if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose one here. Save keeps your own look, not this one.';
     var sig = JSON.stringify(R.profiles);
     if (sig === sigProfs) return;
     sigProfs = sig;
     var box = $('rgbProfs'), focused = box.contains(document.activeElement);
-    box.innerHTML = R.profiles.map(function (p, i) { return '<span class="chip rgbprof"><button data-i="' + i + '" data-op="load">' + esc(p) + '</button><button data-i="' + i + '" data-op="delete" aria-label="Delete ' + esc(p) + '" title="Delete">×</button></span>'; }).join('');
+    box.innerHTML = R.profiles.map(function (p, i) {
+      var n = esc(p.name), b = function (op, text, label) { return '<button class="chip" data-i="' + i + '" data-op="' + op + '" aria-label="' + label + ' ' + n + '">' + text + '</button>'; };
+      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm">' + n + '</div>' + (p.app ? '<div class="sub rgbnm">On while ' + esc(p.label) + ' runs</div>' : '') + '</div>' +
+        b('load', 'Use', 'Use') + b('game', p.app ? 'Game ✓' : 'Game', 'Choose the game for') + '<button class="chip" data-i="' + i + '" data-op="delete" aria-label="Delete ' + n + '" title="Delete">×</button></div>';
+    }).join('');
     box.classList.toggle('hide', !R.profiles.length);
+    if (gameFor && !R.profiles.some(function (p) { return p.name === gameFor; })) pickGame('');
     box.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
+      var name = R.profiles[b.dataset.i].name;
+      if (b.dataset.op === 'game') { pickGame(gameFor === name ? '' : name); return; }
       // the profile's values come from the app: nothing changed here stays on top
       flush(); clearTimeout(mineT); looks = {}; rest = {}; slot = 'c1';
-      send({ profile: b.dataset.op, name: R.profiles[b.dataset.i] });
+      send({ profile: b.dataset.op, name: name });
     }; });
     if (focused) $('rgbProfName').focus();
   }
