@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 (2026-12-26)
+
+### New
+
+- Games can set the lights themselves, games first in the list
+
 ## 0.13.0 (2026-12-26)
 
 ### New
