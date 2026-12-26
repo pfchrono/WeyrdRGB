@@ -19,7 +19,7 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-use crate::{APP_NAME, APP_VER, config, logf, server, util};
+use crate::{APP_NAME, APP_VER, config, logf, rgb::service::setup, server, util};
 
 /// The page of the latest release (listed in server::OPEN_URLS).
 pub const RELEASES_PAGE: &str = "https://github.com/pfchrono/WeyrdRGB/releases/latest";
@@ -71,6 +71,7 @@ pub fn start() {
     });
 }
 
+/// (the installed copy cannot: its next update does it)
 fn remove_old() {
     if let (Ok(false), Ok(cur)) = (REPLACED.try_lock().as_deref(), std::env::current_exe()) {
         let _ = fs::remove_file(format!("{}.old", cur.display()));
@@ -120,7 +121,8 @@ fn sha256(data: &[u8]) -> Result<String, String> {
 
 /// (any thread; blocks while downloading) Puts the release's exe in place of the running one (which can be
 /// renamed, not overwritten) and starts it; the new copy waits for this one to quit (main:
-/// --after-update). The caller quits then. Err — nothing changed.
+/// --after-update). The caller quits then. Err — nothing changed. The installed copy lies where only
+/// administrators write: an elevated copy of it does the replacing.
 pub fn install() -> Result<(), String> {
     let mut replaced = REPLACED.try_lock().map_err(|_| "already updating")?;
     if *replaced {
@@ -128,29 +130,91 @@ pub fn install() -> Result<(), String> {
     }
     let r = found().ok_or("no update found")?;
     let cur = std::env::current_exe().map_err(|e| e.to_string())?;
-    let side = |ext: &str| PathBuf::from(format!("{}.{ext}", cur.display()));
-    let (new, old) = (side("new"), side("old"));
+    if setup::installed() {
+        match crate::apo::run_elevated(&cur.to_string_lossy(), &format!("{ELEVATED_ARG} {}", r.ver)) {
+            Some(0) => {}
+            None => return Err("Windows did not get your permission".into()),
+            Some(3) => return Err("the download failed or is damaged".into()),
+            Some(c) => return Err(format!("the program could not be replaced ({c})")),
+        }
+        *replaced = true;
+        start_copy(&cur).map_err(|e| format!("updated, but not restarted: {e}"))?;
+    } else {
+        put(&cur, &r, &download(&r)?, start_copy)?;
+        *replaced = true;
+    }
+    logf!("update: {APP_VER} → {} in place, restarting", r.ver);
+    Ok(())
+}
+
+pub const ELEVATED_ARG: &str = "--update";
+/// The new exe is started with it before the old one is given up.
+pub const CHECK_ARG: &str = "--check";
+
+/// (the elevated copy of the installed app) Asks GitHub itself and takes nothing from the user's folders, where
+/// another program could change it. `ver` is what the user agreed to. 0 — done, 2 — bad request, 3 — the
+/// download, 4 — files.
+pub fn elevated(ver: &str) -> i32 {
+    if !setup::installed() {
+        return 2;
+    }
+    let Ok(cur) = std::env::current_exe() else { return 4 };
+    let Ok(Some(r)) = latest() else { return 3 };
+    if r.ver != ver {
+        return 3;
+    }
+    let Ok(body) = download(&r) else { return 3 };
+    let starts = |exe: &Path| match std::process::Command::new(exe).arg(CHECK_ARG).status() {
+        Ok(s) if s.success() => Ok(()),
+        r => Err(format!("the new version does not start: {r:?}")),
+    };
+    if put(&cur, &r, &body, starts).is_err() {
+        return 4;
+    }
+    // the version in the list of installed apps
+    if util::reg_open_hklm64(crate::adopt::ENTRY).is_some()
+        && let Some(k) = util::reg_create_hklm64(crate::adopt::ENTRY)
+    {
+        k.set_string("DisplayVersion", ver);
+        k.set_string("DisplayName", &format!("{APP_NAME} {ver}"));
+    }
+    // the light service gets the new version with the same permission; if not, the window offers it
+    if crate::rgb::conflicts::light_service() {
+        let _ = std::process::Command::new(&cur).args([crate::rgb::conflicts::ELEVATED_ARG, "lights-install"]).status();
+    }
+    0
+}
+
+fn download(r: &Release) -> Result<Vec<u8>, String> {
     let body = get_bytes("github.com", &r.exe, 64 << 20)?;
     if !body.starts_with(b"MZ") || sha256(&body)? != r.sha256 {
         return Err("the download is damaged".into());
     }
-    let put = || -> Result<(), String> {
-        fs::write(&new, &body).map_err(|e| format!("{}: {e}", new.display()))?;
+    Ok(body)
+}
+
+/// A free name for the exe that is replaced: an older one may still run in another user's session.
+fn old_name(cur: &Path) -> PathBuf {
+    let name = |i: u32| PathBuf::from(format!("{}.old{}", cur.display(), if i == 0 { String::new() } else { i.to_string() }));
+    (0..9).map(name).find(|p| !p.exists() || fs::remove_file(p).is_ok()).unwrap_or_else(|| name(9))
+}
+
+fn put(cur: &Path, r: &Release, body: &[u8], start: impl Fn(&Path) -> Result<(), String>) -> Result<(), String> {
+    let new = PathBuf::from(format!("{}.new", cur.display()));
+    let old = old_name(cur);
+    let done = fs::write(&new, body).map_err(|e| format!("{}: {e}", new.display())).and_then(|_| {
         // the version inside the file, not just its name
         let n = new.to_string_lossy();
         let info = |what: &str| crate::appinfo::file_string_info(&n, what);
         if info("ProductName") != APP_NAME || info("ProductVersion") != r.ver {
             return Err("the download is not the expected version".into());
         }
-        swap(&cur, &new, &old, start_copy)
-    };
-    if let Err(e) = put() {
+        swap(cur, &new, &old, start)
+    });
+    if done.is_err() {
         let _ = fs::remove_file(&new);
-        return Err(e);
     }
-    *replaced = true;
-    logf!("update: {APP_VER} → {} in place, restarting", r.ver);
-    Ok(())
+    done
 }
 
 /// `new` in place of `cur`, which is kept as `old`; put back when the new one does not start.
@@ -167,19 +231,6 @@ fn swap(cur: &Path, new: &Path, old: &Path, start: impl Fn(&Path) -> Result<(), 
 
 fn start_copy(exe: &Path) -> Result<(), String> {
     std::process::Command::new(exe).arg("--after-update").arg(std::process::id().to_string()).spawn().map(|_| ()).map_err(|e| e.to_string())
-}
-
-/// The version in the list of installed apps follows an update (the installer made the entry).
-fn note_version() {
-    const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\WeyrdRGB_is1";
-    let Some(dir) = util::reg_open(ENTRY).and_then(|k| k.string("InstallLocation")) else { return };
-    let here = std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from));
-    if here.is_some_and(|h| h.as_os_str().eq_ignore_ascii_case(dir.trim_end_matches('\\')))
-        && let Some(k) = util::reg_create(ENTRY)
-    {
-        k.set_string("DisplayVersion", APP_VER);
-        k.set_string("DisplayName", &format!("{APP_NAME} {APP_VER}"));
-    }
 }
 
 /// A WinHTTP handle, closed when dropped.
@@ -216,7 +267,6 @@ pub fn after_update(pid: u32) {
             let _ = CloseHandle(h);
         }
     }
-    note_version();
 }
 
 /// An open HTTPS GET with the answer received (status 200); the session and the connection live as

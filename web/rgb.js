@@ -100,18 +100,19 @@ window.RgbTab = function (h) {
   // our light service, for lights only administrators reach
   var svcOpen = false;
   $('svcBtn').onclick = function () {
+    if (!R.installed && R.service !== 'on') { api('/api/open', { url: 'https://github.com/pfchrono/WeyrdRGB/releases/latest' }); return; }
     if (R.service === 'on') send({ service: 'remove' });
     else if (R.service === 'old' || R.service === 'stopped') send({ service: 'install' });
     else { svcOpen = !svcOpen; drawService(); }
   };
   $('svcInstall').onclick = function () { svcOpen = false; send({ service: 'install' }); };
   function drawService() {
-    var v = R.service, ask = v === 'missing' || v === 'failed';
+    var v = R.service, port = !R.installed && v !== 'on' && v !== 'busy', ask = !port && (v === 'missing' || v === 'failed');
     if (!ask) svcOpen = false;
     hide('svcRow', !v); hide('svcBtn', v === 'busy'); hide('svcBox', !svcOpen);
-    $('svcSub').textContent = { missing: 'FireCuda drives and Corsair memory need a small service', on: 'Light service is running', old: 'The light service is from another version', stopped: 'The light service is stopped', busy: 'Working. Windows may ask for permission…',
+    $('svcSub').textContent = port && v ? 'Their light service comes with the installed version, not with this portable copy' : { missing: 'FireCuda drives and Corsair memory need a small service', on: 'Light service is running', old: 'The light service is from another version', stopped: 'The light service is stopped', busy: 'Working. Windows may ask for permission…',
       failed: 'The service was not installed. Try again.' }[v] || '';
-    $('svcBtn').textContent = v === 'on' ? 'Remove' : v === 'old' ? 'Update' : v === 'stopped' ? 'Start' : 'Set up';
+    $('svcBtn').textContent = port ? 'Get installer' : v === 'on' ? 'Remove' : v === 'old' ? 'Update' : v === 'stopped' ? 'Start' : 'Set up';
     if (ask) $('svcBtn').setAttribute('aria-expanded', String(svcOpen)); else $('svcBtn').removeAttribute('aria-expanded');
   }
 

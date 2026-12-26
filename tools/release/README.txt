@@ -4,7 +4,8 @@ WeyrdRGB {version}
 A Windows tray app for the lights of the whole PC and, when switched on, for headset
 sound: a game / chat balance, an equalizer, microphone processing, headset settings.
 
-This is the portable copy. The installer (WeyrdRGB-{version}-setup.exe) does all of this for you.
+This is the portable copy. The installer (WeyrdRGB-{version}-setup.exe) does all of this for you, and only
+it can set up the light service for drive and memory lights.
 
 Start
 -----

@@ -493,7 +493,10 @@ fn restore_protection() {
 /// app's curves.bin), as ProgramData allows.
 fn open_data_dir() {
     let Some(dir) = data_dir() else { return };
-    if std::fs::create_dir_all(&dir).is_err() {
+    // anyone may make folders in ProgramData: a link there would lead the permissions somewhere else
+    let link = |p: &std::path::Path| std::fs::symlink_metadata(p).is_ok_and(|m| std::os::windows::fs::MetadataExt::file_attributes(&m) & 0x400 != 0);
+    let curves = dir.join(shared::CURVES);
+    if std::fs::create_dir_all(&dir).is_err() || link(&dir) || link(&curves) {
         return;
     }
     let grants = ["*S-1-5-19:(OI)(CI)M", "*S-1-5-33:(OI)(CI)M", "*S-1-15-2-1:(OI)(CI)M", "*S-1-15-2-2:(OI)(CI)M", "*S-1-5-32-545:(OI)(CI)RX"];
@@ -502,7 +505,6 @@ fn open_data_dir() {
     let _ = std::process::Command::new("icacls").arg(&dir).args(["/setintegritylevel", "(OI)(CI)L"]).creation_flags_no_window().status();
     // curves.bin made here (by this elevated copy) would be read-only for the app, which replaces it with
     // every curve: users may change this one file
-    let curves = dir.join(shared::CURVES);
     if !curves.exists() {
         let _ = std::fs::write(&curves, []);
     }

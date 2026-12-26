@@ -3,6 +3,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod adopt;
 mod apo;
 mod apomod;
 mod appinfo;
@@ -142,8 +143,17 @@ fn main() {
     if args.get(1).is_some_and(|a| a == rgb::conflicts::ELEVATED_ARG) {
         std::process::exit(rgb::conflicts::elevated(args.get(2).map_or("", |s| s.as_str())));
     }
+    if args.get(1).is_some_and(|a| a == update::CHECK_ARG) {
+        return; // it starts: all an update wants to know
+    }
+    if args.get(1).is_some_and(|a| a == adopt::ARG) {
+        std::process::exit(adopt::run(args.get(2).is_some_and(|a| a == "autostart")));
+    }
+    if args.get(1).is_some_and(|a| a == update::ELEVATED_ARG) {
+        std::process::exit(update::elevated(args.get(2).map_or("", |s| s.as_str())));
+    }
     if args.get(1).is_some_and(|a| a == "--uninstall") {
-        util::init_paths(APP_DIR_NAME);
+        // no log: it may run as administrator, and the settings folder is the user's
         let code = apomod::uninstall();
         if code == 0 {
             autostart::set(false);

@@ -30,9 +30,19 @@ pub fn program_files() -> Option<PathBuf> {
     }
 }
 
-/// Only administrators can write there.
+/// Where the installer puts the app; only administrators can write there.
+fn folder() -> Option<PathBuf> {
+    Some(program_files()?.join("WeyrdRGB"))
+}
+
+/// This is the installed copy, not one from a folder that any program of the user can write to.
+pub fn installed() -> bool {
+    let here = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+    matches!((here, folder()), (Some(h), Some(f)) if h.as_os_str().eq_ignore_ascii_case(&f))
+}
+
 fn exe() -> Option<PathBuf> {
-    Some(program_files()?.join("WeyrdRGB").join("WeyrdRGBLights.exe"))
+    Some(folder()?.join("WeyrdRGBLights.exe"))
 }
 
 /// The old process may take a moment to let its file go.
@@ -46,8 +56,12 @@ fn patiently<T>(mut f: impl FnMut() -> std::io::Result<T>) -> bool {
 }
 
 /// Installs the service, or puts this version in place of the installed one, and starts it.
-/// 0 — done, 3 — files, 4 and 5 — the service.
+/// 0 — done, 3 — files, 4 and 5 — the service, 6 — not from the installed copy: what runs as the system must
+/// not come from where any program could have changed it.
 pub fn install() -> i32 {
+    if !installed() {
+        return 6;
+    }
     let (Some(to), Ok(from)) = (exe(), std::env::current_exe()) else { return 3 };
     if light_service() && turn(NAME, false) != 0 {
         return 5;

@@ -17,8 +17,8 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 | SteelSeries Apex 3 TKL | no |
 | Razer Nommo Chroma | yes |
 | ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
-| Seagate FireCuda HDD, external (light service) | not yet |
-| Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | not yet |
+| Seagate FireCuda HDD, external (light service) | taken over by our driver, colours not confirmed |
+| Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | Vengeance RGB Pro taken over by our driver, colours not confirmed |
 
 Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: other memory and drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
 
@@ -38,9 +38,9 @@ The audio features do not start while the original Arcmix runs: both would set t
 
 ## Install and update
 
-The releases page has `WeyrdRGB-<version>-setup.exe`. It installs for the current user and offers what is missing on the PC, each from its author through winget: WebView2 (needed), PawnIO (memory lights) and OpenRGB (devices without a driver here). The zip is the portable copy.
+The releases page has `WeyrdRGB-<version>-setup.exe`. It installs into Program Files (Windows asks for permission; other programs cannot change it there) and offers what is missing on the PC, each from its author through winget: WebView2 (needed), PawnIO (memory lights) and OpenRGB (devices without a driver here). The zip is the portable copy: everything but the light service.
 
-**Settings → About** checks GitHub for a newer release, on request and once a day (can be turned off). Nothing installs until you click Update.
+**Settings → About** checks GitHub for a newer release, on request and once a day (can be turned off). Nothing installs until you click Update. The installed version then asks for permission and downloads the update itself, into Program Files, after checking its SHA-256.
 
 ## Release
 

@@ -186,7 +186,7 @@ pub fn patch(p: Patch) {
             server::notify_subs();
         });
     }
-    if matches!(p.service.as_str(), "install" | "remove") && std::mem::replace(&mut shared().service, "busy") != "busy" {
+    if (p.service == "remove" || p.service == "install" && service::setup::installed()) && std::mem::replace(&mut shared().service, "busy") != "busy" {
         let install = p.service == "install";
         std::thread::spawn(move || {
             let ok = conflicts::set_light_service(install);
@@ -308,6 +308,8 @@ pub struct StateJson {
     aura: &'static str,
     memory: &'static str,
     service: &'static str,
+    /// the light service can be installed from this copy of the app
+    installed: bool,
     profiles: Vec<String>,
     devs: Vec<DevJson>,
 }
@@ -346,6 +348,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         aura: s.aura,
         memory: s.memory,
         service: s.service,
+        installed: service::setup::installed(),
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }

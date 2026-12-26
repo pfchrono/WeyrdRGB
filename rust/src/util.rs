@@ -82,6 +82,27 @@ pub fn portable() -> bool {
 /// window cache start anew in the other folder).
 const DATA_FILES: [&str; 4] = ["config.json", "apppaths.json", "vst.crashes", "vst.running"];
 
+/// Settings a copy of the app kept beside its exe (`from`) become those of `to`; what is there is kept as *.old.
+/// Nothing to do without them. False — they could not be copied, all stays.
+pub fn bring_settings(from: &Path, to: &Path) -> bool {
+    if !from.join("config.json").is_file() {
+        return true;
+    }
+    if fs::create_dir_all(to).is_err() {
+        return false;
+    }
+    for n in DATA_FILES.into_iter().filter(|n| from.join(n).is_file()) {
+        let t = to.join(n);
+        if t.is_file() && fs::rename(&t, to.join(format!("{n}.old"))).is_err() || fs::copy(from.join(n), &t).is_err() {
+            return false;
+        }
+    }
+    for n in DATA_FILES {
+        let _ = fs::remove_file(from.join(n));
+    }
+    true
+}
+
 /// Moves the settings next to WeyrdRGB.exe (on) or back to %APPDATA% (off); the app goes on with the new
 /// folder. The caller writes the settings out before (into the old folder) and after (into the new one).
 pub fn set_portable(on: bool, dir_name: &str) -> Result<(), String> {

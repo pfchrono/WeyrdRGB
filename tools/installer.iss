@@ -1,6 +1,6 @@
 ; The installer: iscc /DMyVer=<version> /DMyExe=<path to weyrdrgb.exe> tools\installer.iss  (tools/package.py runs it)
-; WeyrdRGB goes into the user's own programs folder: no administrator needed, and its "Update" can
-; replace the exe. The extras are installed from their authors by Windows Package Manager, only when ticked.
+; WeyrdRGB goes into Program Files, always: its light service and its elevated steps run from there, and no
+; other program of the user can change the files. "Update" asks for permission (rust/src/update.rs). The extras are installed from their authors by Windows Package Manager, only when ticked.
 
 #ifndef MyVer
   #error Pass the version: /DMyVer=1.2.3
@@ -10,7 +10,7 @@
 #endif
 
 [Setup]
-; the same id finds the installed copy again (rust/src/update.rs knows it too)
+; the same id finds the installed copy again (rust/src/adopt.rs knows it too)
 AppId=WeyrdRGB
 AppName=WeyrdRGB
 AppVersion={#MyVer}
@@ -19,10 +19,13 @@ AppPublisher=WeyrdRGB contributors
 AppPublisherURL=https://github.com/pfchrono/WeyrdRGB
 AppUpdatesURL=https://github.com/pfchrono/WeyrdRGB/releases
 VersionInfoVersion={#MyVer}
-PrivilegesRequired=lowest
-DefaultDirName={autopf}\WeyrdRGB
+PrivilegesRequired=admin
+DefaultDirName={commonpf64}\WeyrdRGB
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+DisableDirPage=yes
+; the user's own folders are touched only by the app, run as that user, and when uninstalling
+UsedUserAreasWarning=no
 LicenseFile=..\LICENSE
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -54,15 +57,16 @@ Name: openrgb; Description: "OpenRGB: only for brands WeyrdRGB has no driver for
 Name: "{autoprograms}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"
 Name: "{autodesktop}\WeyrdRGB"; Filename: "{app}\WeyrdRGB.exe"; Tasks: desktop
 
-[Registry]
-; the same value as Settings -> General -> Start with Windows
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WeyrdRGB"; ValueData: """{app}\WeyrdRGB.exe"""; Flags: uninsdeletevalue; Tasks: autostart
-
 [Run]
+; as the user, not the administrator: autostart (as in Settings), and an older copy in the user's folder goes away
+Filename: "{app}\WeyrdRGB.exe"; Parameters: "--installed autostart"; Flags: runasoriginaluser; Tasks: autostart
+Filename: "{app}\WeyrdRGB.exe"; Parameters: "--installed"; Flags: runasoriginaluser; Tasks: not autostart
+; the light service follows the app's version
+Filename: "{app}\WeyrdRGB.exe"; Parameters: "--service lights-install"; Check: HasLightService
 Filename: "{app}\WeyrdRGB.exe"; Description: "Start WeyrdRGB"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: files; Name: "{app}\WeyrdRGB.exe.old"
+Type: files; Name: "{app}\WeyrdRGB.exe.old*"
 Type: files; Name: "{app}\WeyrdRGB.exe.new"
 
 [Code]
@@ -79,6 +83,35 @@ end;
 function NeedWebView: Boolean;
 begin
   Result := not (HasWebView(HKLM32, 'SOFTWARE\' + WebViewKey) or HasWebView(HKCU, 'Software\' + WebViewKey));
+end;
+
+function HasLightService: Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\WeyrdRGBLights');
+end;
+
+var
+  Offered: Boolean;
+
+{ An older copy in the user's own folder goes away: what it had is ticked here. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpSelectTasks) or Offered then
+    exit;
+  Offered := True;
+  if FileExists(ExpandConstant('{userdesktop}\WeyrdRGB.lnk')) then
+    WizardSelectTasks('desktop');
+  if RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\WeyrdRGB_is1') and
+     not RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'WeyrdRGB') then
+    WizardSelectTasks('!autostart');
+end;
+
+{ /DIR= could name a folder that other programs can write to. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if CompareText(ExpandConstant('{app}'), ExpandConstant('{commonpf64}\WeyrdRGB')) <> 0 then
+    Result := 'WeyrdRGB is installed into Program Files only. For another folder, take the portable copy.';
 end;
 
 function NeedPawnIO: Boolean;
@@ -99,8 +132,10 @@ begin
   if not WizardIsTaskSelected(Task) then
     exit;
   WizardForm.StatusLabel.Caption := 'Downloading and installing ' + Name + '...';
-  Args := '/c winget install --id ' + Id + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity';
-  if not Exec(ExpandConstant('{cmd}'), Args, '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+  { as the user: setup itself is an administrator here, and what cmd and the search for winget go by is the
+    user's to change. The installers ask for permission themselves. }
+  Args := '/d /c winget install --id ' + Id + ' --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity';
+  if not ExecAsOriginalUser(ExpandConstant('{cmd}'), Args, ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     SuppressibleMsgBox(Name + ' could not be installed. You can get it from ' + Site + ' later. WeyrdRGB itself is installed.', mbInformation, MB_OK, IDOK);
 end;
 
@@ -114,7 +149,7 @@ begin
   GetExtra('openrgb', 'OpenRGB', 'OpenRGB.OpenRGB', 'https://openrgb.org');
 end;
 
-{ Takes the sound module, the light service (asks for permission when there is any) and the autostart entry away.
+{ Takes the sound module, the light service and the autostart entry away.
   The program is the only thing that can do it, so it stays when this fails, unless the user says otherwise. }
 procedure TakeModuleOff;
 var

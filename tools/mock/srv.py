@@ -81,7 +81,7 @@ def status():
     STATE['vst']=out
 LOOK={'fx':'rainbow','c1':'#8A2BFF','c2':'#00D0FF','speed':50}
 STATE['apoMod']=dict(STATE.get('apoMod') or {}, arcmix=9)
-STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','profiles':['Night'],
+STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','installed':True,'profiles':['Night'],
     'devs':[{'key':n,'name':n,'kind':k,'leds':10,'look':LOOK,'zones':z} for n,k,z in (('Keyboard',5,[]),('Motherboard',0,[{'i':1,'name':'Header 1','leds':16,'max':500}]))]})
 
 class H(http.server.BaseHTTPRequestHandler):
