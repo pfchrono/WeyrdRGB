@@ -25,8 +25,8 @@
       var m = n.nodeValue.match(re);
       if (m && m[2]) { var r = tx(m[2]); if (r !== m[2]) n.nodeValue = m[1] + r + m[3]; }
     }
-    root.querySelectorAll('[aria-label],[title]').forEach(function (el) {
-      ['aria-label', 'title'].forEach(function (a) { var v = el.getAttribute(a); if (v) el.setAttribute(a, tx(v)); });
+    root.querySelectorAll('[aria-label],[title],[placeholder]').forEach(function (el) {
+      ['aria-label', 'title', 'placeholder'].forEach(function (a) { var v = el.getAttribute(a); if (v) el.setAttribute(a, tx(v)); });
     });
     document.documentElement.lang = I18.lang || 'uk';
   })(document.body);

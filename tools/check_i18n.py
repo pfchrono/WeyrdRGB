@@ -5,6 +5,7 @@ Usage: python3 tools/check_i18n.py [--release] [--keys]   (--keys: only print th
 import json, re, sys, os
 from html.parser import HTMLParser
 
+sys.stdout.reconfigure(encoding='utf-8')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CYR = re.compile('[Ѐ-ӿ]')
 WORD = re.compile(r'^([^A-Za-zÀ-ɏЀ-ӿ]*)([\s\S]*?)([^A-Za-zÀ-ɏЀ-ӿ.)»]*)$')
@@ -28,10 +29,10 @@ def html_keys():
             if tag == 'style':
                 self.skip = True
             for k, v in attrs:
-                if k in ('aria-label', 'title') and v and CYR.search(v):
+                if k in ('aria-label', 'title', 'placeholder') and v and CYR.search(v):
                     keys.add(v)
     P(convert_charrefs=True).feed(re.sub(r'<!--.*?-->', '', body, flags=re.S))
-    code = re.sub(r'//[^\n]*', '', script)
+    code = re.sub(r'(^|[^:])//[^\n]*', r'\1', script)  # not the // of an address
     for m in re.finditer(r"tx\((?:\[([^\]]*)\]|'((?:[^'\\]|\\.)*)')", code):
         if m.group(1):
             keys.update(re.findall(r"'([^']*)'", m.group(1)))
@@ -57,7 +58,7 @@ def rust_keys():
                 continue
             src = open(os.path.join(dp, f), encoding='utf-8').read()
             src = src.split('#[cfg(test)]', 1)[0]
-            src = re.sub(r'//[^\n]*', '', src)
+            src = re.sub(r'(^|[^:])//[^\n]*', r'\1', src)
             for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"', src):
                 v = m.group(1)
                 if CYR.search(v) and '{' not in v:

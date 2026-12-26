@@ -34,7 +34,7 @@ STATE['outs']=[{"id":"r1","name":"Headphones (Arctis 7+)","state":"on","default"
 STATE['cfg']['taskbar']=False
 I18 = json.load(open(os.path.join(WEB, 'i18n.json'), encoding='utf-8'))
 def page(query=''):
-    l = STATE['cfg'].get('lang') or 'uk'
+    l = STATE['cfg'].get('lang') or 'en'
     t = {} if l=='uk' else {k:v[l] for k,v in I18['strings'].items() if v.get(l)}
     pl = json.dumps({"lang":l,"pick":STATE['cfg'].get('lang',''),"langs":I18['langs'],"t":t}, ensure_ascii=False)
     html = open(os.path.join(WEB, 'index.html'),encoding='utf-8').read()
