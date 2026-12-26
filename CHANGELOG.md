@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 (2026-12-26)
+
+### Fixed
+
+- Games with Razer's own library are heard on a PC without Razer's programs
+
 ## 0.15.0 (2026-12-26)
 
 ### New
