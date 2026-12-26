@@ -303,7 +303,7 @@ pub struct MicFxCfg {
     /// limiter ceiling, dB; >= 0 — off
     pub ceil: f64,
     pub denoise: bool,
-    /// "rnn" — RNNoise (light, +10 ms), "nv" — NVIDIA Audio Effects SDK (quality, RTX graphics cards)
+    /// "rnn" — RNNoise (light, +20 ms), "dfn" — DeepFilterNet (+40 ms), "nv" — NVIDIA Audio Effects SDK (quality, RTX graphics cards)
     #[serde(rename = "denoiseKind")]
     pub denoise_kind: String,
     /// what the NVIDIA effect takes out: "denoise" — noise, "dereverb" — room echo, "both"
@@ -809,10 +809,6 @@ pub fn migrate(c: &mut Config) {
     if !c.cables_checked {
         c.cables = true;
         c.cables_checked = true;
-    }
-    // DeepFilterNet (1.0.3–1.0.4) gave way to the NVIDIA denoiser
-    if c.mic_fx.denoise_kind == "dfn" {
-        c.mic_fx.denoise_kind = if crate::nvafx::available() { "nv" } else { "rnn" }.into();
     }
     // early builds offered a 25 % low-battery alert; the headset LED turns red below 20 %
     if c.low_level == 25 {

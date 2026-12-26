@@ -13,6 +13,7 @@ mod cfgpatch;
 mod config;
 mod devices;
 mod devs;
+mod dfnet;
 mod dsp;
 mod fly;
 mod focus;
@@ -39,6 +40,8 @@ mod util;
 mod version;
 mod vst;
 mod wintheme;
+
+pub(crate) use apomod::dfn_model;
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 

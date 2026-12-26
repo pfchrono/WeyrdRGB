@@ -123,6 +123,7 @@ struct Pipeline {
     ceil: AtomicU64,
     denoise: AtomicBool,
     quality: AtomicBool,
+    deep: AtomicBool,
     /// compressor threshold, ratio (≤ 1 — off), gain; the order of the stages (dsp::order_code)
     comp: Mutex<(f64, f64, f64)>,
     order: AtomicU32,
@@ -156,6 +157,7 @@ impl Pipeline {
             ceil: AtomicU64::new(0),
             denoise: AtomicBool::new(false),
             quality: AtomicBool::new(false),
+            deep: AtomicBool::new(false),
             comp: Mutex::new((0.0, 1.0, 0.0)),
             order: AtomicU32::new(0),
             eq_want: Mutex::new(None),
@@ -546,6 +548,7 @@ fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
         m.ctl.set_ceil(f64::from_bits(p.ceil.load(Ordering::Relaxed)));
         m.ctl.set_denoise(p.denoise.load(Ordering::Relaxed));
         m.ctl.set_quality(p.quality.load(Ordering::Relaxed));
+        m.ctl.set_deep(p.deep.load(Ordering::Relaxed));
         let (cd, cr, cg) = *lock(&p.comp);
         m.ctl.set_comp(cd, cr, cg);
         m.ctl.set_order(p.order.load(Ordering::Relaxed));
@@ -825,6 +828,7 @@ pub fn sync(c: &Config) {
     crate::nvafx::set(&mc.nv_mode, mc.nv_strength);
     // RNNoise when the wanted mode's model is missing or its loading failed: the capture thread does not ask for it
     let quality = want_mic && denoise && mc.denoise_kind == "nv" && crate::nvafx::usable();
+    let deep = denoise && mc.denoise_kind == "dfn";
     let comp = if mc.comp { (mc.comp_db, mc.comp_ratio, mc.comp_gain) } else { (0.0, 1.0, 0.0) };
     let order = crate::dsp::order_code(&mc.order);
     // asleep (micFx.sleep): no app records from the cable, and neither the Microphone tab's levels nor
@@ -853,6 +857,7 @@ pub fn sync(c: &Config) {
         p.ceil.store(mc.ceil.to_bits(), Ordering::Relaxed);
         p.denoise.store(denoise, Ordering::Relaxed);
         p.quality.store(quality, Ordering::Relaxed);
+        p.deep.store(deep, Ordering::Relaxed);
         *lock(&p.comp) = comp;
         p.order.store(order, Ordering::Relaxed);
         p
@@ -862,6 +867,7 @@ pub fn sync(c: &Config) {
         p.ceil.store(mc.ceil.to_bits(), Ordering::Relaxed);
         p.denoise.store(denoise, Ordering::Relaxed);
         p.quality.store(quality, Ordering::Relaxed);
+        p.deep.store(deep, Ordering::Relaxed);
         *lock(&p.comp) = comp;
         p.order.store(order, Ordering::Relaxed);
         if let Some(ctl) = lock(&p.ins[0].mp).as_ref() {
@@ -869,6 +875,7 @@ pub fn sync(c: &Config) {
             ctl.set_ceil(mc.ceil);
             ctl.set_denoise(denoise);
             ctl.set_quality(quality);
+            ctl.set_deep(deep);
             ctl.set_comp(comp.0, comp.1, comp.2);
             ctl.set_order(order);
         }

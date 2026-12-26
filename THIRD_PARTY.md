@@ -38,9 +38,34 @@ Contributors, partial Copyright (C) Michael Möller and Contributors. The Mozill
 
 ## DeepFilterNet — MIT or Apache-2.0
 
-`rust/df` and `rust/models/DeepFilterNet3_onnx.tar.gz` are the runtime and the DeepFilterNet 3 model of
-[DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) by Hendrik Schröter (commit 7b14b89), unchanged; the license texts are
-in `rust/df`. Used by the comparison tool `rust/lab` only; the app does not contain them.
+`rust/src/dfnet.rs` is a Rust implementation of [DeepFilterNet 3](https://github.com/Rikorose/DeepFilterNet) by
+Hendrik Schröter (commit 7b14b89) after its library libDF and its exported model; `assets/dfn3.bin`, inside the app, holds
+the weights of that model as 16-bit floats (converted with `tools/dfn_model.py`). Used here under the MIT license:
+
+```
+The MIT License (MIT)
+Copyright (c) 2021 Hendrik Schröter
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+For comparisons `rust/lab` also uses the original, unchanged: its runtime (`rust/df`, with both license texts) and
+the model (`rust/models/DeepFilterNet3_onnx.tar.gz`). Those are not in the app.
 
 ## Linux-Arctis-Manager — GPL-3.0
 

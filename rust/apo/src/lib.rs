@@ -16,9 +16,17 @@
 #[path = "../../src/dsp.rs"]
 mod dsp;
 #[allow(dead_code)]
+#[path = "../../src/dfnet.rs"]
+mod dfnet;
+#[allow(dead_code)]
 #[path = "../../src/rnnoise.rs"]
 mod rnnoise;
 mod shared;
+
+/// The weights of DeepFilterNet; the app takes them from the module it carries.
+pub(crate) fn dfn_model() -> &'static [u8] {
+    include_bytes!("../../../assets/dfn3.bin")
+}
 
 /// NVIDIA's effects stay in the app: CUDA does not belong into the audio engine.
 mod nvafx {
@@ -464,6 +472,7 @@ impl St {
             p.ctl.set_ceil(num(e.ceil, -40.0, 0.0, 0.0));
             p.ctl.set_comp(num(e.comp_db, -60.0, 0.0, 0.0), num(e.comp_ratio, 1.0, 20.0, 1.0), num(e.comp_gain, 0.0, 24.0, 0.0));
             p.ctl.set_denoise(e.denoise != 0);
+            p.ctl.set_deep(e.denoise == shared::DEEP);
             p.ctl.set_order(if dsp::order_ok(e.order) { e.order } else { dsp::order_code(&[]) });
         }
     }
@@ -735,9 +744,9 @@ unsafe extern "system" fn apo_latency(this: *mut c_void, out: *mut i64) -> HRESU
     if out.is_null() {
         return E_POINTER;
     }
-    // the curve adds none, the denoiser of a microphone 10 ms; the hosted effect may add its own
+    // the curve adds none, the denoiser of a microphone 20 ms (DeepFilterNet 40, but it may be chosen later); the hosted effect may add its own
     let st = unsafe { Obj::of(this, OFF_APO) }.st();
-    let own = if st.mic && (!st.locked || st.mp.is_some()) { 100_000 } else { 0 };
+    let own = if st.mic && (!st.locked || st.mp.is_some()) { 200_000 } else { 0 };
     unsafe { *out = st.inner.as_ref().and_then(|i| i.apo.GetLatency().ok()).unwrap_or(0) + own };
     S_OK
 }
@@ -1092,9 +1101,10 @@ mod tests {
     /// Sound from before a pause does not come out after it.
     #[test]
     fn a_pause_forgets_the_voice() {
-        for rate in [48000.0, 44100.0] {
+        for (rate, deep) in [(48000.0, false), (44100.0, false), (48000.0, true), (44100.0, true)] {
             let mut p = dsp::MicProc::new(rate, 1).steady(4800);
             p.ctl.set_denoise(true);
+            p.ctl.set_deep(deep);
             let mut x = 1u32;
             let mut loud: Vec<f32> = (0..4800)
                 .map(|_| {
@@ -1107,7 +1117,7 @@ mod tests {
             let mut quiet = vec![0f32; 300];
             p.ctl.set_denoise(true);
             p.process(&mut quiet);
-            assert!(quiet.iter().all(|v| v.abs() < 1e-3), "{rate}");
+            assert!(quiet.iter().all(|v| v.abs() < 1e-3), "{rate} {deep}");
         }
     }
 
@@ -1144,12 +1154,14 @@ mod tests {
             e.on = 0;
             publish_mics(sh, &[e]);
             assert_eq!(run(1.0, &mut st), tone(1.0).iter().fold(0f32, |m, v| m.max(v.abs())), "off: unchanged");
-            (e.on, e.denoise) = (1, 1);
-            publish_mics(sh, &[e]);
-            let mut bad = vec![f32::NAN; 480 * ch];
-            st.refresh_mic(sh);
-            st.process_mic(&mut bad);
-            assert!(run(0.5, &mut st).is_finite() && bad.iter().all(|v| v.is_finite()));
+            for kind in [1, shared::DEEP, 1] {
+                (e.on, e.denoise) = (1, kind);
+                publish_mics(sh, &[e]);
+                let mut bad = vec![f32::NAN; 480 * ch];
+                st.refresh_mic(sh);
+                st.process_mic(&mut bad);
+                assert!(run(0.5, &mut st).is_finite() && bad.iter().all(|v| v.is_finite()));
+            }
         }
     }
 

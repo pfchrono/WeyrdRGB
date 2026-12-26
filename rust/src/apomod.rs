@@ -31,6 +31,11 @@ use shared::{BANDS, ENTRIES, Entry};
 
 /// The module, built from rust/apo before the app (see build.rs).
 const DLL: &[u8] = include_bytes!("../apo/target/release/weyrdrgb_apo.dll");
+
+/// The weights of DeepFilterNet inside the module: once in the program, not twice.
+pub fn dfn_model() -> &'static [u8] {
+    crate::dfnet::find_model(DLL).unwrap_or_default()
+}
 const CLSID: &str = "{3C864201-E762-405B-B2E1-1B120FD3CB83}";
 /// the microphone effect of the same file
 const CLSID_MIC: &str = "{3C864202-E762-405B-B2E1-1B120FD3CB83}";
@@ -489,7 +494,10 @@ fn mic_entry(c: &Config, guid: &str) -> shared::MicEntry {
     shared::MicEntry {
         guid: shared::guid_field(guid),
         on: c.mic_in_windows() as u32,
-        denoise: (m.denoise && c.on("denoise")) as u32,
+        denoise: match m.denoise && c.on("denoise") {
+            true if m.denoise_kind == "dfn" => shared::DEEP,
+            on => on as u32,
+        },
         order: crate::dsp::order_code(&m.order),
         gate: m.gate as f32,
         ceil: m.ceil as f32,

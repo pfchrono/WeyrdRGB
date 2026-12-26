@@ -17,9 +17,9 @@ use std::sync::LazyLock;
 
 use crate::dsp::catmull;
 
-const FRAME: usize = 480;
-const WINDOW: usize = 2 * FRAME;
-const FREQ: usize = FRAME + 1;
+pub(crate) const FRAME: usize = 480;
+pub(crate) const WINDOW: usize = 2 * FRAME;
+pub(crate) const FREQ: usize = FRAME + 1;
 const BANDS: usize = 22;
 const CEPS_MEM: usize = 8;
 const DELTA: usize = 6;
@@ -239,9 +239,9 @@ impl Gru {
 // ---------- FFT (kiss_fft as in Opus, float) ----------
 
 #[derive(Clone, Copy, Default)]
-struct Cpx {
-    r: f32,
-    i: f32,
+pub(crate) struct Cpx {
+    pub r: f32,
+    pub i: f32,
 }
 
 #[inline]
@@ -849,13 +849,13 @@ fn interp_band_gain(g: &mut [f32], band_e: &[f32]) {
 
 // ---------- state and frame processing ----------
 
-/// FFT work buffers.
-struct Work {
+/// FFT work buffers (dfnet.rs uses the same transform).
+pub(crate) struct Work {
     fin: [Cpx; WINDOW],
     fout: [Cpx; WINDOW],
 }
 
-fn apply_window(x: &mut [f32]) {
+pub(crate) fn apply_window(x: &mut [f32]) {
     let hw = &COMMON.half_window;
     for i in 0..FRAME {
         x[i] *= hw[i];
@@ -863,7 +863,7 @@ fn apply_window(x: &mut [f32]) {
     }
 }
 
-fn forward(w: &mut Work, out: &mut [Cpx], inp: &[f32]) {
+pub(crate) fn forward(w: &mut Work, out: &mut [Cpx], inp: &[f32]) {
     for i in 0..WINDOW {
         w.fin[i] = Cpx { r: inp[i], i: 0.0 };
     }
@@ -871,7 +871,7 @@ fn forward(w: &mut Work, out: &mut [Cpx], inp: &[f32]) {
     out[..FREQ].copy_from_slice(&w.fout[..FREQ]);
 }
 
-fn inverse(w: &mut Work, out: &mut [f32], inp: &[Cpx]) {
+pub(crate) fn inverse(w: &mut Work, out: &mut [f32], inp: &[Cpx]) {
     let x = &mut w.fin;
     x[..FREQ].copy_from_slice(&inp[..FREQ]);
     for i in FREQ..WINDOW {
@@ -1169,10 +1169,16 @@ impl RateConv {
     }
 }
 
-/// RNNoise for any rate and channel count (channels are mixed to mono). Latency — 10 ms (+ a few
-/// samples when the rate is not 48 kHz).
+/// The network of a denoiser.
+enum Kind {
+    Rnn(Box<State>),
+    Deep(Box<crate::dfnet::State>),
+}
+
+/// RNNoise or DeepFilterNet for any rate and channel count (channels are mixed to mono). Latency — 10 ms to
+/// collect a frame (+ a few samples when the rate is not 48 kHz) and the network's own: 10 or 30 ms.
 pub struct Denoiser {
-    st: Box<State>,
+    st: Kind,
     up: Option<RateConv>,
     down: Option<RateConv>,
     /// 48 kHz, waiting for a full frame
@@ -1188,7 +1194,17 @@ pub struct Denoiser {
 }
 
 impl Denoiser {
+    /// RNNoise.
     pub fn new(fs: u32) -> Self {
+        Self::with(Kind::Rnn(State::new()), fs)
+    }
+
+    /// DeepFilterNet; RNNoise if its model is missing.
+    pub fn deep(fs: u32) -> Self {
+        Self::with(crate::dfnet::State::new(crate::dfnet::VOICE).map_or_else(|| Kind::Rnn(State::new()), Kind::Deep), fs)
+    }
+
+    fn with(st: Kind, fs: u32) -> Self {
         let mut pre = FRAME;
         let (mut up, mut down) = (None, None);
         if fs != 48000 {
@@ -1198,7 +1214,7 @@ impl Denoiser {
         }
         let mut q = Vec::with_capacity(pre + 4 * FRAME);
         q.resize(pre, 0.0);
-        Denoiser { st: State::new(), up, down, acc: Vec::with_capacity(2 * FRAME), q, q_head: 0, pre, frame: [0.0; FRAME], under: 0 }
+        Denoiser { st, up, down, acc: Vec::with_capacity(2 * FRAME), q, q_head: 0, pre, frame: [0.0; FRAME], under: 0 }
     }
 
     /// Room for calls of up to `frames` frames: they allocate nothing.
@@ -1214,14 +1230,26 @@ impl Denoiser {
         self.q_head = 0;
         self.q.clear();
         self.q.resize(self.pre, 0.0);
-        self.st.analysis_mem.fill(0.0);
-        self.st.synthesis_mem.fill(0.0);
+        match &mut self.st {
+            Kind::Rnn(s) => {
+                s.analysis_mem.fill(0.0);
+                s.synthesis_mem.fill(0.0);
+            }
+            Kind::Deep(s) => s.reset(),
+        }
     }
 
     fn run_frame(&mut self) {
         self.frame.copy_from_slice(&self.acc[..FRAME]);
         self.acc.drain(..FRAME);
-        self.st.process_frame(&mut self.frame);
+        match &mut self.st {
+            Kind::Rnn(s) => _ = s.process_frame(&mut self.frame),
+            Kind::Deep(s) => {
+                self.frame.iter_mut().for_each(|v| *v /= 32768.0);
+                s.process_frame(&mut self.frame);
+                self.frame.iter_mut().for_each(|v| *v *= 32768.0);
+            }
+        }
         match &mut self.down {
             None => self.q.extend_from_slice(&self.frame),
             Some(d) => {
@@ -1266,13 +1294,13 @@ impl Denoiser {
 }
 
 #[cfg(all(test, not(weyrd_apo)))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::dsp::MicProc;
 
     /// The same integer signal as the C reference generator (a saw with a changing pitch + noise,
     /// silence, noise only, quiet voice with noise).
-    fn test_signal(frames: usize) -> Vec<f32> {
+    pub(crate) fn test_signal(frames: usize) -> Vec<f32> {
         let mut out = vec![0f32; frames * FRAME];
         let mut seed = 12345u32;
         for (n, o) in out.iter_mut().enumerate() {

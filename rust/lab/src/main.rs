@@ -15,6 +15,9 @@ mod dsp {
 #[allow(dead_code)]
 #[path = "../../src/rnnoise.rs"]
 mod rnnoise;
+#[allow(dead_code)]
+#[path = "../../src/dfnet.rs"]
+mod dfnet;
 mod record;
 mod wav;
 
@@ -22,6 +25,10 @@ use std::time::Instant;
 
 use df::tract::{DfParams, DfTract, RuntimeParams};
 use ndarray::{ArrayView2, ArrayViewMut2};
+
+pub fn dfn_model() -> &'static [u8] {
+    include_bytes!("../../../assets/dfn3.bin")
+}
 
 const HOP: usize = 480;
 
@@ -77,7 +84,12 @@ fn lost(x: &[f32], y: &[f32]) -> (f64, f64) {
 /// DeepFilterNet; `gate` — below this speech to noise ratio (dB) a frame is muted, `limit` — the most it takes away
 /// (dB), `gain` — the voice is raised by this much for the network and lowered again after it.
 fn deep(name: &str, file: &str, x: &[f32], gate: f32, limit: f32, gain: f32) -> Run {
-    let p = RuntimeParams::default_with_ch(1).with_thresholds(gate, 30.0, 20.0).with_atten_lim(limit);
+    deep_at(name, file, x, gate, limit, gain, (30.0, 20.0))
+}
+
+/// `clean` — above these ratios the band gains and the filter are left out.
+fn deep_at(name: &str, file: &str, x: &[f32], gate: f32, limit: f32, gain: f32, clean: (f32, f32)) -> Run {
+    let p = RuntimeParams::default_with_ch(1).with_thresholds(gate, clean.0, clean.1).with_atten_lim(limit);
     let mut d = DfTract::new(DfParams::default(), &p).expect("DeepFilterNet");
     let (mut tmp, g) = ([0f32; HOP], 10f32.powf(gain / 20.0));
     run(name, file, x, move |b| {
@@ -97,7 +109,40 @@ fn si_sdr(clean: &[f32], y: &[f32]) -> f64 {
     db(k * k * dot(clean, clean) / e.max(1e-12))
 }
 
+/// testdata/dfn_ref.bin: the original on the signal of the tests (rnnoise.rs), all of the network and stock.
+fn reference(path: &str) {
+    let mut seed = 12345u32;
+    let x: Vec<f32> = (0..200 * HOP)
+        .map(|n| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let noise = ((seed >> 16) & 0x7fff) as i32 - 16384;
+            let (f, period) = (n / HOP, (180 + ((n / 4800) % 5) * 45) as i32);
+            let saw = ((n as i32 % period) * 12000) / period - 6000;
+            let s = match f {
+                0..40 => saw + noise / 8,
+                40..45 => 0,
+                45..80 => noise / 3,
+                _ => saw / 3 + noise / 4,
+            };
+            s as f32 / 32768.0
+        })
+        .collect();
+    let mut out = Vec::new();
+    for r in [deep_at("", "", &x, -100.0, 100.0, 0.0, (100.0, 100.0)), deep("", "", &x, -10.0, 100.0, 0.0)] {
+        for f in r.out.chunks_exact(HOP) {
+            let level = (f.iter().map(|v| v * v).sum::<f32>() / HOP as f32).sqrt();
+            for v in [level].iter().chain(f.iter().step_by(20)) {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    std::fs::write(path, out).expect("the reference");
+}
+
 fn main() {
+    if let Ok(p) = std::env::var("LAB_REF") {
+        return reference(&p);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let x = match args.first() {
         Some(p) => wav::read(p),
@@ -115,7 +160,28 @@ fn main() {
 
     let mut rn = rnnoise::Denoiser::new(48000);
     let mut runs = vec![run("RNNoise", "rnnoise.wav", &x, |b| rn.process(b, 1))];
-    if std::env::var_os("LAB_ALL").is_some() {
+    if std::env::var_os("LAB_OWN").is_some() {
+        // the app's own engine against the original, sample by sample
+        for (name, t) in [("own stock", dfnet::STOCK), ("own steady", dfnet::Tune { gate: -100.0, df_max: 100.0, erb_max: 100.0, floor: 0.0 })] {
+            let mut own = dfnet::State::new(t).expect("model");
+            let a = run(name, "own.wav", &x, |b| own.process_frame(b));
+            let b = if t.gate == -10.0 { deep("original stock", "o.wav", &x, -10.0, 100.0, 0.0) } else { deep_at("original steady", "o.wav", &x, -100.0, 100.0, 0.0, (100.0, 100.0)) };
+            println!("{name}: {:.1} dB from the original", si_sdr(&b.out, &a.out));
+            let e: Vec<f64> = a.out.chunks(HOP).zip(b.out.chunks(HOP)).map(|(a, b)| db(a.iter().zip(b).map(|(p, q)| ((p - q) as f64).powi(2)).sum::<f64>() / HOP as f64)).collect();
+            let bad: Vec<String> = e.iter().enumerate().filter(|v| *v.1 > -80.0).map(|v| format!("{}:{:.0}", v.0, v.1)).collect();
+            println!("  frames off by more than -80 dB: {} of {}: {}", bad.len(), e.len(), bad.iter().take(24).cloned().collect::<Vec<_>>().join(" "));
+            runs.push(a);
+            runs.push(b);
+        }
+    } else if std::env::var_os("LAB_TUNE").is_some() {
+        for (kind, gate, erb_max, df_max) in [("stock", -10.0, 30.0, 20.0), ("no gate", -100.0, 30.0, 20.0), ("steady", -100.0, 100.0, 100.0)] {
+            for limit in [0.0f32, 30.0, 24.0, 18.0] {
+                let floor = if limit == 0.0 { 0.0 } else { 10f32.powf(-limit / 20.0) };
+                let mut own = dfnet::State::new(dfnet::Tune { gate, erb_max, df_max, floor }).expect("model");
+                runs.push(run(&format!("{kind} -{limit}"), &format!("{}-{limit}.wav", kind.replace(' ', "")), &x, |b| own.process_frame(b)));
+            }
+        }
+    } else if std::env::var_os("LAB_ALL").is_some() {
         for gate in [-10.0, -60.0] {
             for limit in [100.0, 24.0, 15.0] {
                 for gain in [0.0, 12.0] {
@@ -125,7 +191,8 @@ fn main() {
         }
     } else {
         runs.push(deep("DeepFilterNet 3", "deepfilternet.wav", &x, -10.0, 100.0, 0.0));
-        runs.push(deep("DeepFilterNet soft", "deepfilternet-soft.wav", &x, -60.0, 15.0, 0.0));
+        let mut own = dfnet::State::new(dfnet::VOICE).expect("model");
+        runs.push(run("WeyrdRGB's own", "deepfilternet-weyrdrgb.wav", &x, |b| own.process_frame(b)));
     }
 
     let dir = std::path::Path::new("denoise-lab-result");

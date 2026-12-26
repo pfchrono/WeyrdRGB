@@ -5,7 +5,7 @@
 //!   the 44.1↔48 kHz conversion and drift compensation (a cable and a headset never run exactly
 //!   in sync).
 //! - `EqChain`: a software 10-band equalizer (RBJ peaking biquads).
-//! - `MicProc`: microphone processing — low cut, RNNoise denoiser, plugins, noise gate, limiter.
+//! - `MicProc`: microphone processing — low cut, denoiser (RNNoise or DeepFilterNet), plugins, noise gate, limiter.
 
 use std::{
     ffi::c_void,
@@ -409,6 +409,8 @@ pub struct MicCtl {
     denoise: AtomicBool,
     /// the NVIDIA denoiser instead of RNNoise (nvafx.rs); RNNoise runs while it loads
     quality: AtomicBool,
+    /// DeepFilterNet instead of RNNoise
+    deep: AtomicBool,
     /// max level at the input since the last read (f64 bits)
     peak: AtomicU64,
     out_peak: AtomicU64,
@@ -436,6 +438,11 @@ impl MicCtl {
 
     pub fn set_quality(&self, on: bool) {
         self.quality.store(on, Ordering::Relaxed);
+    }
+
+    /// DeepFilterNet instead of RNNoise; its model is read here, not on the audio thread.
+    pub fn set_deep(&self, on: bool) {
+        self.deep.store(on && crate::dfnet::warm(), Ordering::Relaxed);
     }
 
     /// Compressor: threshold and make-up gain in dB; a ratio ≤ 1 switches it off.
@@ -553,6 +560,10 @@ pub struct MicProc {
     lim_env: f64,
     comp_env: f64,
     dn: Option<Box<Denoiser>>,
+    /// DeepFilterNet; without `keep` only one of the two exists
+    deep: Option<Box<Denoiser>>,
+    /// the one of the two that ran last
+    was_deep: bool,
     nv: Option<Box<crate::nvafx::NvDenoiser>>,
     /// a NVIDIA effect let go of, waiting to be handed over to the router thread (nvafx::discard)
     nv_old: Option<Box<crate::nvafx::NvDenoiser>>,
@@ -573,6 +584,7 @@ impl MicProc {
             order: AtomicU32::new(order_code(&[])),
             denoise: AtomicBool::new(false),
             quality: AtomicBool::new(false),
+            deep: AtomicBool::new(false),
             peak: AtomicU64::new(0),
             out_peak: AtomicU64::new(0),
             open: AtomicBool::new(false),
@@ -580,21 +592,25 @@ impl MicProc {
             busy: AtomicBool::new(false),
             rate: fs as u32,
         });
-        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, nv: None, nv_old: None, keep: false, stale: false }
+        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, deep: None, was_deep: false, nv: None, nv_old: None, keep: false, stale: false }
     }
 
     /// For the audio engine's own thread, which must not allocate: the denoiser is made here, for good.
     /// `frames` — the most of one call.
     #[allow(dead_code)] // used by the module
     pub fn steady(mut self, frames: usize) -> Self {
-        let mut d = Box::new(Denoiser::new(self.fs as u32));
-        d.reserve(frames);
-        // a second of silence: the tables and the buffers are ready
-        let mut buf = vec![0.0; self.ch * 480];
-        for _ in 0..100 {
-            d.process(&mut buf, self.ch);
-        }
-        self.dn = Some(d);
+        let ch = self.ch;
+        let ready = |mut d: Denoiser| {
+            d.reserve(frames);
+            // a second of silence: the tables and the buffers are ready
+            let mut buf = vec![0.0; ch * 480];
+            for _ in 0..100 {
+                d.process(&mut buf, ch);
+            }
+            Some(Box::new(d))
+        };
+        self.dn = ready(Denoiser::new(self.fs as u32));
+        self.deep = ready(Denoiser::deep(self.fs as u32));
         self.keep = true;
         self
     }
@@ -651,14 +667,17 @@ impl MicProc {
                 self.stale = true;
                 return;
             }
-            self.dn = None;
+            (self.dn, self.deep) = (None, None);
             self.nv_let_go();
             return;
         }
-        if std::mem::take(&mut self.stale)
-            && let Some(d) = &mut self.dn
-        {
-            d.reset();
+        // after a pause, or the other of the two before: what it still holds is old
+        let deep = self.ctl.deep.load(Ordering::Relaxed);
+        if std::mem::take(&mut self.stale) || deep != self.was_deep {
+            self.was_deep = deep;
+            if let Some(d) = if deep { &mut self.deep } else { &mut self.dn } {
+                d.reset();
+            }
         }
         let quality = self.ctl.quality.load(Ordering::Relaxed);
         if !quality || self.nv.as_ref().is_some_and(|d| d.stale()) {
@@ -667,12 +686,23 @@ impl MicProc {
         if quality && self.nv.is_none() {
             if let Some(m) = crate::nvafx::take() {
                 self.nv = Some(Box::new(crate::nvafx::NvDenoiser::new(m, fs as u32)));
-                self.dn = None;
+                (self.dn, self.deep) = (None, None);
             }
         }
         match &mut self.nv {
             Some(d) => d.process(buf, ch),
-            None => self.dn.get_or_insert_with(|| Box::new(Denoiser::new(fs as u32))).process(buf, ch),
+            None if deep => {
+                if !self.keep {
+                    self.dn = None;
+                }
+                self.deep.get_or_insert_with(|| Box::new(Denoiser::deep(fs as u32))).process(buf, ch)
+            }
+            None => {
+                if !self.keep {
+                    self.deep = None;
+                }
+                self.dn.get_or_insert_with(|| Box::new(Denoiser::new(fs as u32))).process(buf, ch)
+            }
         }
     }
 

@@ -585,7 +585,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                     if let Some(x) = v.denoise {
                         m.denoise = x;
                     }
-                    if let Some(k) = v.denoise_kind.filter(|k| k == "rnn" || k == "nv") {
+                    if let Some(k) = v.denoise_kind.filter(|k| k == "rnn" || k == "dfn" || k == "nv") {
                         m.denoise_kind = k;
                     }
                     if let Some(k) = v.nv_mode.filter(|k| crate::nvafx::mode_index(k).is_some()) {

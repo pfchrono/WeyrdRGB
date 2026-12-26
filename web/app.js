@@ -249,7 +249,7 @@
     ['eq', 'Еквалайзер', 'гарнітури й вбудовані в неї пресети'],
     ['profiles', 'Профілі', 'набори налаштувань звуку, перемикання з трею'],
     ['volmem', 'Пам’ять гучності', 'повертає гучність програм і мікрофона, якщо її змінить Windows чи інша програма'],
-    ['denoise', 'Шумодав', 'прибирає клавіатуру, вентилятор, вуличний шум · через віртуальний кабель'],
+    ['denoise', 'Шумодав', 'прибирає клавіатуру, вентилятор, вуличний шум'],
     ['duck', 'Автоприглушення гри', 'коли говорять у чаті'],
     ['vst', 'VST-плагіни для мікрофона', 'через віртуальний кабель'],
     ['monitor', 'Послухати себе', 'запис і прослуховування свого мікрофона'],
@@ -1684,9 +1684,13 @@
   var STAGES = ['denoise', 'comp', 'plugins', 'gate'], STAGE_N = { denoise: 'Шумодав', plugins: 'VST-плагіни', gate: 'Поріг шумодаву', comp: 'Компресор' };
   var ordSig = '', ordDrag = false;
   // a stage: on or off, and what it does now
+  // the noise suppressor that works now (RNNoise fills in until the NVIDIA one is ready)
+  function dnName(mf, s) {
+    return mf.denoiseKind === 'dfn' ? 'DeepFilterNet' : mf.denoiseKind === 'nv' && !micInWin(mf) && (s.nv || {}).state === 'ready' ? 'NVIDIA RTX' : 'RNNoise';
+  }
   function stageInfo(k, s) {
-    var mf = s.cfg.micFx || {}, nv = s.nv || {};
-    if (k === 'denoise') return [!!mf.denoise, mf.denoise ? (mf.denoiseKind === 'nv' && nv.state === 'ready' ? 'NVIDIA RTX · ' + (mf.nvStrength == null ? 100 : mf.nvStrength) + '%' : 'RNNoise') : tx('Вимк.')];
+    var mf = s.cfg.micFx || {};
+    if (k === 'denoise') return [!!mf.denoise, mf.denoise ? dnName(mf, s) + (dnName(mf, s) === 'NVIDIA RTX' ? ' · ' + (mf.nvStrength == null ? 100 : mf.nvStrength) + '%' : '') : tx('Вимк.')];
     if (k === 'comp') return [!!mf.comp, mf.comp ? dbLabel(mf.compDb == null ? -24 : mf.compDb) + ' · ' + (mf.compRatio || 3) + ':1' : tx('Вимк.')];
     if (k === 'plugins') {
       var on = (mf.plugins || []).filter(function (x) { return x.on; }).map(function (x) { return x.id; });
@@ -1855,12 +1859,12 @@
     var t = win ? micWinText(s) : mf.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.micFx, !!mf.out);
     $('mfxStatus').textContent = t[0]; $('mfxStatus').className = 'sub ' + t[1];
     setSw('swMfx', !!mf.on); setSw('swDenoise', !!mf.denoise);
-    // the kind of denoiser: RNNoise or NVIDIA (its SDK installed by the user, an RTX graphics card)
-    var kind = mf.denoiseKind === 'nv' && !win ? 'nv' : 'rnn', nv = s.nv || {};
+    // the kind of denoiser: RNNoise, DeepFilterNet or, through a cable only, NVIDIA (its SDK installed by the user, an RTX graphics card)
+    var kind = mf.denoiseKind === 'dfn' || (mf.denoiseKind === 'nv' && !win) ? mf.denoiseKind : 'rnn', nv = s.nv || {};
     $('dnBox').classList.toggle('hide', !mf.denoise);
     pressed('dnKind', kind);
-    $('dnKind').classList.toggle('hide', win);
-    $('dnHint').textContent = tx(kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB' : 'RNNoise · найменша затримка, +10 мс');
+    $('dnKind').querySelector('[data-v=nv]').classList.toggle('hide', win);
+    $('dnHint').textContent = tx(kind === 'dfn' && win && (s.micMod || {}).old ? 'Update the WeyrdRGB module on the Microphone page to use DeepFilterNet: the installed one runs RNNoise instead' : kind === 'dfn' ? 'DeepFilterNet · takes out more typing and voices around you, +40 ms, a little more processor' : kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB' : 'RNNoise · найменша затримка, +20 мс');
     var nvNote = kind === 'nv' && nv.state !== 'ready' ? (nv.state === 'loading' ? tx('Шумодав NVIDIA завантажується (перший раз — до пів хвилини). Поки що працює RNNoise.')
       : nv.state === 'failed' ? tx('Шумодав NVIDIA не запустився — працює RNNoise. Потрібна відеокарта NVIDIA RTX.')
       : tx('Потрібна відеокарта NVIDIA RTX і NVIDIA Audio Effects (безкоштовно, з сайту NVIDIA): оберіть свою серію RTX у розділі Audio Effects. Поки його немає, працює RNNoise.')) : '';
@@ -1877,7 +1881,7 @@
     }
     $('qNs').classList.toggle('on', !!(mf.on && mf.denoise)); $('qNs').setAttribute('aria-checked', !!(mf.on && mf.denoise));
     $('qNs').classList.toggle('live', !!(mf.on && mf.denoise && (win ? md.live : s.micFx && s.micFx.running)) && !cableTrouble(s));
-    $('qNsV').textContent = !(mf.on && mf.denoise) ? tx('Вимкнено') : win ? (!md.inst ? tx('Module not installed yet') : md.live ? 'RNNoise' : tx('пауза')) : cableTrouble(s) ? tx('Немає кабелю') : (s.micFx && s.micFx.asleep ? tx('пауза') : s.micFx && s.micFx.running ? (kind === 'nv' && nv.state === 'ready' ? 'NVIDIA RTX' : 'RNNoise') : (s.micFx && s.micFx.err ? tx('Помилка') : tx('Запуск…')));
+    $('qNsV').textContent = !(mf.on && mf.denoise) ? tx('Вимкнено') : win ? (!md.inst ? tx('Module not installed yet') : md.live ? dnName(mf, s) : tx('пауза')) : cableTrouble(s) ? tx('Немає кабелю') : (s.micFx && s.micFx.asleep ? tx('пауза') : s.micFx && s.micFx.running ? dnName(mf, s) : (s.micFx && s.micFx.err ? tx('Помилка') : tx('Запуск…')));
     $('mfxNoCable').classList.toggle('hide', !micNoCable || !mf.on);
     $('vstSafe').classList.toggle('hide', !s.cfg.vstSafe);
     $('mfxBody').classList.toggle('hide', !mf.on || micNoCable);
@@ -2660,9 +2664,8 @@
     $('micName').textContent = c.micDev || c.winCtl ? (m.ok ? m.name : tx('мікрофон не знайдено')) : (m.ok ? m.name : tx('Як у Windows'));
     // what the others hear: processed into a cable, or the microphone as is
     var mfm = c.micFx || {}, cab = (virt().filter(function (d) { return d.id === mfm.out; })[0] || {}).name;
-    var dn = mfm.denoise && feat('denoise') ? (mfm.denoiseKind === 'nv' && (s.nv || {}).state === 'ready' ? tx('Шумодав') + ' NVIDIA' : tx('Шумодав') + ' RNNoise') : tx('з обробкою');
+    var dn = mfm.denoise && feat('denoise') ? dnName(mfm, s) : tx('з обробкою');
     var mw = micInWin(mfm);
-    if (mw && mfm.denoise && feat('denoise')) dn = tx('Шумодав') + ' RNNoise';
     $('micSub').textContent = mfm.on && (mw ? (s.micMod || {}).inst : mfm.out) ? dn + (cab && !mw ? ' · ' + cab : '') : tx('без обробки');
     renderBalKeys(c);
     $('micDev').title = m.ok ? m.name : '';

@@ -69,6 +69,9 @@ pub struct MicEntry {
     pub comp_gain: f32,
 }
 
+/// MicEntry::denoise: DeepFilterNet (1 — RNNoise, 0 — none).
+pub const DEEP: u32 = 2;
+
 const MIC_MAGIC: u32 = 0x4349_4d57; // "WMIC"
 const MIC_VERSION: u32 = 1;
 pub const MIC_SIZE: usize = HEAD + ENTRIES * std::mem::size_of::<MicEntry>();

@@ -158,15 +158,15 @@
    "pt": "NVIDIA RTX · a voz mais limpa, na placa de vídeo. Só carrega quando alguém ouve o microfone; depois disso as bibliotecas da NVIDIA (~300 MB de memória) ficam até fechar o WeyrdRGB",
    "tr": "NVIDIA RTX · en temiz ses, ekran kartında. Yalnızca mikrofonu biri dinlerken yüklenir; o andan sonra NVIDIA kitaplıkları (~300 MB bellek) WeyrdRGB kapanana kadar kalır"
   },
-  "RNNoise · найменша затримка, +10 мс": {
-   "de": "RNNoise · geringste Verzögerung, +10 ms",
-   "en": "RNNoise · the lowest delay, +10 ms",
-   "es": "RNNoise · el menor retardo, +10 ms",
-   "fr": "RNNoise · le plus faible délai, +10 ms",
-   "it": "RNNoise · il ritardo minore, +10 ms",
-   "pl": "RNNoise · najmniejsze opóźnienie, +10 ms",
-   "pt": "RNNoise · o menor atraso, +10 ms",
-   "tr": "RNNoise · en düşük gecikme, +10 ms"
+  "RNNoise · найменша затримка, +20 мс": {
+   "de": "RNNoise · geringste Verzögerung, +20 ms",
+   "en": "RNNoise · the lowest delay, +20 ms",
+   "es": "RNNoise · el menor retardo, +20 ms",
+   "fr": "RNNoise · le plus faible délai, +20 ms",
+   "it": "RNNoise · il ritardo minore, +20 ms",
+   "pl": "RNNoise · najmniejsze opóźnienie, +20 ms",
+   "pt": "RNNoise · o menor atraso, +20 ms",
+   "tr": "RNNoise · en düşük gecikme, +20 ms"
   },
   "VST-плагіни": {
    "de": "VST-Plugins",
@@ -1988,16 +1988,6 @@
    "pt": "Cadeia de processamento",
    "tr": "İşleme zinciri"
   },
-  "Легкий": {
-   "de": "Leicht",
-   "en": "Light",
-   "es": "Ligero",
-   "fr": "Léger",
-   "it": "Leggero",
-   "pl": "Lekki",
-   "pt": "Leve",
-   "tr": "Hafif"
-  },
   "Луна": {
    "de": "Hall",
    "en": "Echo",
@@ -2018,15 +2008,15 @@
    "pt": "Saída de linha",
    "tr": "Hat çıkışı"
   },
-  "Ліцензія GNU GPL v3. Використано: описи пристроїв Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs і webview2-com (MIT / Apache-2.0), шрифт Onest (SIL OFL).": {
-   "de": "Lizenz: GNU GPL v3. Verwendet: Gerätebeschreibungen aus Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs und webview2-com (MIT / Apache-2.0), Schriftart Onest (SIL OFL).",
-   "en": "License: GNU GPL v3. Uses device descriptions from Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs and webview2-com (MIT / Apache-2.0), and the Onest font (SIL OFL).",
-   "es": "Licencia GNU GPL v3. Usa: descripciones de dispositivos de Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs y webview2-com (MIT / Apache-2.0), fuente Onest (SIL OFL).",
-   "fr": "Licence GNU GPL v3. Utilise : descriptions d'appareils de Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs et webview2-com (MIT / Apache-2.0), police Onest (SIL OFL).",
-   "it": "Licenza GNU GPL v3. Utilizza: descrizioni dei dispositivi di Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs e webview2-com (MIT / Apache-2.0), font Onest (SIL OFL).",
-   "pl": "Licencja GNU GPL v3. Wykorzystano: opisy urządzeń z Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs i webview2-com (MIT / Apache-2.0), font Onest (SIL OFL).",
-   "pt": "Licença GNU GPL v3. Usa: descrições de dispositivos do Linux-Arctis-Manager, RNNoise (BSD-3-Clause), windows-rs e webview2-com (MIT / Apache-2.0), fonte Onest (SIL OFL).",
-   "tr": "Lisans: GNU GPL v3. Kullanılanlar: Linux-Arctis-Manager cihaz tanımları, RNNoise (BSD-3-Clause), windows-rs ve webview2-com (MIT / Apache-2.0), Onest yazı tipi (SIL OFL)."
+  "Ліцензія GNU GPL v3. Використано: описи пристроїв Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs і webview2-com (MIT / Apache-2.0), шрифт Onest (SIL OFL).": {
+   "de": "Lizenz: GNU GPL v3. Verwendet: Gerätebeschreibungen aus Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs und webview2-com (MIT / Apache-2.0), Schriftart Onest (SIL OFL).",
+   "en": "License: GNU GPL v3. Uses device descriptions from Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs and webview2-com (MIT / Apache-2.0), and the Onest font (SIL OFL).",
+   "es": "Licencia GNU GPL v3. Usa: descripciones de dispositivos de Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs y webview2-com (MIT / Apache-2.0), fuente Onest (SIL OFL).",
+   "fr": "Licence GNU GPL v3. Utilise : descriptions d'appareils de Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs et webview2-com (MIT / Apache-2.0), police Onest (SIL OFL).",
+   "it": "Licenza GNU GPL v3. Utilizza: descrizioni dei dispositivi di Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs e webview2-com (MIT / Apache-2.0), font Onest (SIL OFL).",
+   "pl": "Licencja GNU GPL v3. Wykorzystano: opisy urządzeń z Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs i webview2-com (MIT / Apache-2.0), font Onest (SIL OFL).",
+   "pt": "Licença GNU GPL v3. Usa: descrições de dispositivos do Linux-Arctis-Manager, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs e webview2-com (MIT / Apache-2.0), fonte Onest (SIL OFL).",
+   "tr": "Lisans: GNU GPL v3. Kullanılanlar: Linux-Arctis-Manager cihaz tanımları, RNNoise (BSD-3-Clause), DeepFilterNet (MIT / Apache-2.0), windows-rs ve webview2-com (MIT / Apache-2.0), Onest yazı tipi (SIL OFL)."
   },
   "Майже готово": {
    "de": "Fast fertig",
@@ -5447,16 +5437,6 @@
    "pl": "usuwa dźwięki klawiatury, wentylatora i ulicy",
    "pt": "remove ruído de teclado, ventilador e rua",
    "tr": "klavye, fan ve sokak gürültüsünü giderir"
-  },
-  "прибирає клавіатуру, вентилятор, вуличний шум · через віртуальний кабель": {
-   "de": "entfernt Tastatur-, Lüfter- und Straßenlärm · über ein virtuelles Kabel",
-   "en": "removes keyboard, fan and street noise · via a virtual cable",
-   "es": "elimina teclado, ventilador y ruido de la calle · mediante un cable virtual",
-   "fr": "supprime clavier, ventilateur, bruit de la rue · via un câble virtuel",
-   "it": "elimina tastiera, ventola e rumore della strada · tramite un cavo virtuale",
-   "pl": "usuwa klawiaturę, wentylator, hałas z ulicy · przez wirtualny kabel",
-   "pt": "remove teclado, ventilador e ruído da rua · por um cabo virtual",
-   "tr": "klavye, fan ve sokak gürültüsünü giderir · sanal kablo ile"
   },
   "приглушено": {
    "de": "abgesenkt",
