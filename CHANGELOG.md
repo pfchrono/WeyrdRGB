@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (2026-12-25)
+
+### Fixed
+
+- Ukrainian text left in other languages
+
 ## 0.2.0 (2026-12-25)
 
 ### New
