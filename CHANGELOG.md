@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 (2026-12-25)
+
+### New
+
+- Microphone processing inside Windows, without a virtual cable
+- Equalizer presets for games, video, music and chat, in groups
+
 ## 0.4.1 (2026-12-25)
 
 ### New
