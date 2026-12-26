@@ -89,6 +89,7 @@ pub struct CfgJson {
     pub win_ctl: bool,
     #[serde(rename = "chatToHs")]
     pub chat_to_hs: bool,
+    pub split: bool,
     #[serde(rename = "apoHs")]
     pub apo_hs: bool,
     /// AutoEQ per output device: only whether it is on (the curves stay in the config)
@@ -165,6 +166,7 @@ pub struct StateJson {
     #[serde(rename = "chatMiss", skip_serializing_if = "Vec::is_empty")]
     pub chat_miss: Vec<String>,
     pub route: router::PipeStatus,
+    pub split: router::PipeStatus,
     #[serde(rename = "micFx")]
     pub mic_fx: router::PipeStatus,
     /// the NVIDIA ("quality") denoiser
@@ -261,7 +263,7 @@ pub fn build() -> StateJson {
         hk.insert(k.to_string(), hotkeys::hotkey_of(&c, k));
     }
     let features = config::FEATURE_KEYS.iter().map(|k| (k.to_string(), c.on(k))).collect();
-    let (route, mic_fx) = router::status(&c);
+    let (route, mic_fx, split) = router::status(&c);
     let device = devices::state();
     // each taken once per build (a state goes out on every change)
     let (out, mic) = (audio::out_state(), audio::mic_state());
@@ -314,6 +316,7 @@ pub fn build() -> StateJson {
             vst_safe: c.vst_safe,
             win_ctl: c.win_ctl,
             chat_to_hs: c.chat_to_hs,
+            split: c.split,
             apo_hs: c.apo_hs,
             auto_eq: c.auto_eq.iter().map(|(k, a)| (k.clone(), AeqOn { on: a.on })).collect(),
             duck_level: c.duck_level,
@@ -347,6 +350,7 @@ pub fn build() -> StateJson {
         hw_chatmix: crate::devices::hardware_chatmix(),
         chat_miss: crate::audio::chat_miss(),
         route,
+        split,
         mic_fx,
         nv: crate::nvafx::status(),
         app_route: audio::app_route_ok(),

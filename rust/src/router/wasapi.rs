@@ -5,23 +5,25 @@
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE},
-        Media::Audio::{AUDCLNT_SHAREMODE_SHARED, IAudioCaptureClient, IAudioClient, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, WAVEFORMATEX},
+        Media::Audio::{
+            AUDCLNT_E_RAW_MODE_UNSUPPORTED, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMOPTIONS_RAW, AudioCategory_Media, AudioClientProperties, IAudioCaptureClient, IAudioClient, IAudioClient2, IAudioRenderClient, IMMDevice, IMMDeviceEnumerator, WAVEFORMATEX,
+        },
         System::{
             Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
             Threading::{AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW, WaitForSingleObject},
         },
     },
-    core::{HSTRING, w},
+    core::{HSTRING, Interface, w},
 };
 
 use crate::dsp::{SampleFmt, scratch};
 
 const STREAM_LOOPBACK: u32 = 0x0002_0000;
 const STREAM_EVENT: u32 = 0x0004_0000;
-const STREAM_NO_PERSIST: u32 = 0x0008_0000;
-const BUF_SILENT: u32 = 0x2;
+pub const STREAM_NO_PERSIST: u32 = 0x0008_0000;
+pub const BUF_SILENT: u32 = 0x2;
 /// the device dropped data before this packet (the thread came too late)
-const BUF_GAP: u32 = 0x1;
+pub const BUF_GAP: u32 = 0x1;
 
 pub fn hr_err(what: &str, e: &windows::core::Error) -> String {
     format!("{what}: 0x{:08x}", e.code().0 as u32)
@@ -91,6 +93,8 @@ pub struct Client {
     cc: Option<IAudioCaptureClient>,
     event: HANDLE,
     pub fmt: SampleFmt,
+    /// the output stream goes past the device's effects
+    pub raw: bool,
     pub buf_frames: u32,
     /// the Windows audio engine period, frames
     pub period: u32,
@@ -99,6 +103,12 @@ pub struct Client {
 /// Opens a device by id. render — output; loopback — capture of what plays on an output device;
 /// otherwise — normal recording (a microphone).
 pub fn open(en: &IMMDeviceEnumerator, id: &str, render: bool, loopback: bool) -> Result<Client, String> {
+    open_with(en, id, render, loopback, false, STREAM_NO_PERSIST)
+}
+
+/// raw — an output stream past the device's effects (the equalizer module among them), when the device has
+/// such streams (virtual ones may not); flags — of the stream.
+pub fn open_with(en: &IMMDeviceEnumerator, id: &str, render: bool, loopback: bool, mut raw: bool, mut flags: u32) -> Result<Client, String> {
     let dev = unsafe { en.GetDevice(&HSTRING::from(id)) }.map_err(|e| hr_err("device not found", &e))?;
     let client: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }.map_err(|e| hr_err("Activate", &e))?;
     let wfx = unsafe { client.GetMixFormat() }.map_err(|e| hr_err("GetMixFormat", &e))?;
@@ -116,7 +126,6 @@ pub fn open(en: &IMMDeviceEnumerator, id: &str, render: bool, loopback: bool) ->
     if !ok {
         return Err(format!("unsupported device format ({} ch, {} Hz, {} bit)", f.channels, f.rate, f.bits));
     }
-    let mut flags = STREAM_NO_PERSIST;
     let mut dur = 200_000i64; // 20 ms (100 ns units)
     // output and a microphone wake their thread by event when data is due; loopback capture is
     // polled (its events are not reliable on every Windows 10)
@@ -130,6 +139,14 @@ pub fn open(en: &IMMDeviceEnumerator, id: &str, render: bool, loopback: bool) ->
             flags |= STREAM_EVENT;
         }
     }
+    if raw {
+        let c2: IAudioClient2 = client.cast().map_err(|e| hr_err("raw stream", &e))?;
+        let p = AudioClientProperties { cbSize: std::mem::size_of::<AudioClientProperties>() as u32, bIsOffload: false.into(), eCategory: AudioCategory_Media, Options: AUDCLNT_STREAMOPTIONS_RAW };
+        match unsafe { c2.SetClientProperties(&p) } {
+            Err(e) if e.code() == AUDCLNT_E_RAW_MODE_UNSUPPORTED => raw = false,
+            r => r.map_err(|e| hr_err("raw stream", &e))?,
+        }
+    }
     unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, dur, 0, wfx, None) }.map_err(|e| hr_err("Initialize", &e))?;
     let buf_frames = unsafe { client.GetBufferSize() }.unwrap_or(0);
     let (mut def_period, mut min_period) = (0i64, 0i64);
@@ -140,7 +157,7 @@ pub fn open(en: &IMMDeviceEnumerator, id: &str, render: bool, loopback: bool) ->
     if period == 0 || period > buf_frames {
         period = buf_frames / 2;
     }
-    let mut c = Client { dev, client, rc: None, cc: None, event: HANDLE::default(), fmt: f, buf_frames, period };
+    let mut c = Client { dev, client, rc: None, cc: None, event: HANDLE::default(), fmt: f, raw, buf_frames, period };
     if render || !loopback {
         c.event = unsafe { CreateEventW(None, false, false, None) }.map_err(|e| hr_err("CreateEvent", &e))?;
         unsafe { c.client.SetEventHandle(c.event) }.map_err(|e| hr_err("SetEventHandle", &e))?;
@@ -270,89 +287,159 @@ mod tests {
     use std::time::{Duration, Instant};
     use windows::Win32::Media::Audio::ISimpleAudioVolume;
 
-    /// What a capture of one program's own sound gives while that program is turned down or muted, and how
-    /// late it comes. This process plays a faint tone to an output nobody listens to and captures itself:
+    /// The other process of tap_turned_down: a faint tone, its volume changed as the steps go.
+    const STEPS: [(f32, bool); 6] = [(1.0, false), (0.01, false), (0.001, false), (0.0001, false), (1.0, true), (1.0, false)];
+    const STEP: Duration = Duration::from_millis(1500);
+
+    #[test]
+    #[ignore]
+    fn tone_player() {
+        let Ok(id) = std::env::var("WEYRDRGB_TAP_PLAY") else { return };
+        let _t = audio_thread();
+        let en: IMMDeviceEnumerator = unsafe { windows::Win32::System::Com::CoCreateInstance(&windows::Win32::Media::Audio::MMDeviceEnumerator, None, CLSCTX_ALL) }.unwrap();
+        let out = open_with(&en, &id, true, false, false, 0).unwrap();
+        let vol: ISimpleAudioVolume = unsafe { out.client.GetService() }.unwrap();
+        // a plain program: it plays on and leaves its volume alone
+        let plain = std::env::var("WEYRDRGB_TAP_PLAIN").is_ok();
+        out.start(0).unwrap();
+        let (mut n, mut tmp, t0, mut at) = (0u64, Vec::new(), Instant::now(), usize::MAX);
+        loop {
+            let step = (t0.elapsed().as_millis() / STEP.as_millis()) as usize;
+            let Some(&(level, mute)) = STEPS.get(step) else { return };
+            if step != at && !plain {
+                at = step;
+                unsafe {
+                    vol.SetMasterVolume(level, std::ptr::null()).unwrap();
+                    vol.SetMute(mute, std::ptr::null()).unwrap();
+                }
+            }
+            out.wait(50);
+            let free = out.buf_frames - out.padding().unwrap();
+            let (rate, ch) = (out.fmt.rate as f64, out.fmt.channels);
+            out.render_frames(free, &mut tmp, |b, k| {
+                for i in 0..k {
+                    b[i * ch..(i + 1) * ch].fill((0.01 * (std::f64::consts::TAU * 1000.0 * (n + i as u64) as f64 / rate).sin()) as f32);
+                }
+            })
+            .unwrap();
+            n += free as u64;
+        }
+    }
+
+    /// Another process that plays the faint tone; plain — it does not touch its own volume.
+    fn player(id: &str, plain: bool) -> std::process::Child {
+        let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+        c.args(["--ignored", "tone_player"]).env("WEYRDRGB_TAP_PLAY", id).stdout(std::process::Stdio::null());
+        if plain {
+            c.env("WEYRDRGB_TAP_PLAIN", "1");
+        }
+        c.spawn().unwrap()
+    }
+
+    fn session_of(pid: u32) -> crate::audio::com::Session {
+        let mut en = crate::audio::com::Enum::default();
+        let en = en.get().cloned().unwrap();
+        for _ in 0..100 {
+            std::thread::sleep(Duration::from_millis(50));
+            let all = crate::audio::com::sessions(&en, &mut Default::default(), 0).unwrap();
+            if let Some(s) = all.into_iter().find(|s| s.pid == pid) {
+                return s;
+            }
+        }
+        panic!("the player has no session");
+    }
+
+    /// Does a program that quits while turned down start turned down again, and can the volume of its ended
+    /// session still be put back? WEYRDRGB_TAP_OUT=<endpoint id> cargo test volume_after_quit -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn volume_after_quit() {
+        let _t = audio_thread();
+        let Some(id) = crate::audio::com::test_output() else { return };
+        for back in [false, true] {
+            let mut c = player(&id, true);
+            let s = session_of(c.id());
+            crate::audio::com::set_vol(&s.sav, 0.25);
+            std::thread::sleep(Duration::from_millis(500));
+            c.kill().unwrap();
+            c.wait().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            if back {
+                println!("set after the end: {:?}", unsafe { s.sav.SetMasterVolume(1.0, std::ptr::null()) });
+            }
+            drop(s);
+            std::thread::sleep(Duration::from_millis(500));
+            let mut c = player(&id, true);
+            let s = session_of(c.id());
+            println!("put back after the end: {back}; the next start is at {}", crate::audio::com::get_vol(&s.sav));
+            crate::audio::com::set_vol(&s.sav, 1.0);
+            std::thread::sleep(Duration::from_millis(500));
+            c.kill().unwrap();
+            c.wait().unwrap();
+        }
+    }
+
+    /// What a capture of another program's own sound gives while that program is turned down or muted: a second
+    /// process plays a faint tone to an output nobody uses:
     /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test tap_turned_down -- --ignored --nocapture
     #[test]
     #[ignore]
     fn tap_turned_down() {
-        let Ok(id) = std::env::var("WEYRDRGB_TAP_OUT") else { return };
         let _t = audio_thread();
-        let en: IMMDeviceEnumerator = unsafe { windows::Win32::System::Com::CoCreateInstance(&windows::Win32::Media::Audio::MMDeviceEnumerator, None, CLSCTX_ALL) }.unwrap();
-        let out = open(&en, &id, true, false).unwrap();
-        let vol: ISimpleAudioVolume = unsafe { out.client.GetService() }.unwrap();
-        let (rate, ch) = (out.fmt.rate as f64, out.fmt.channels);
-        println!("output {rate} Hz, {ch} channels, period {} frames", out.period);
-        let tap = crate::audio::procmeter::activate(std::process::id()).unwrap();
+        let Some(id) = crate::audio::com::test_output() else { return };
+        let mut child = player(&id, false);
+        let tap = crate::audio::procmeter::activate(child.id()).unwrap();
         let wf = WAVEFORMATEX { wFormatTag: 3, nChannels: 2, nSamplesPerSec: 48000, nAvgBytesPerSec: 48000 * 8, nBlockAlign: 8, wBitsPerSample: 32, cbSize: 0 };
         unsafe { tap.Initialize(AUDCLNT_SHAREMODE_SHARED, STREAM_LOOPBACK | STREAM_EVENT, 200_000, 0, &wf, None) }.unwrap();
         let ev = unsafe { CreateEventW(None, false, false, None) }.unwrap();
         unsafe { tap.SetEventHandle(ev) }.unwrap();
         let cc: IAudioCaptureClient = unsafe { tap.GetService() }.unwrap();
-        out.start(0).unwrap();
         unsafe { tap.Start() }.unwrap();
-        let (mut tmp, mut n) = (Vec::new(), 0u64);
-        const AMP: f64 = 0.01;
-        for (level, mute) in [(1.0f32, false), (0.01, false), (0.0001, false), (0.000001, false), (1.0, true), (1.0, false)] {
-            unsafe {
-                vol.SetMasterVolume(level, std::ptr::null()).unwrap();
-                vol.SetMute(mute, std::ptr::null()).unwrap();
-            }
-            // a second of tone, the level and the purity measured over the second half; then silence and a
-            // tone again for the delay
-            let (t0, mut sq, mut re, mut im, mut cnt) = (Instant::now(), 0f64, 0f64, 0f64, 0u64);
-            let (mut on_at, mut heard): (Option<Instant>, Option<Duration>) = (None, None);
-            while t0.elapsed() < Duration::from_millis(1800) {
-                unsafe { WaitForSingleObject(ev, 5) };
-                let el = t0.elapsed().as_millis();
-                let tone = el < 1000 || el >= 1400;
-                let free = out.buf_frames - out.padding().unwrap();
-                if free >= out.period {
-                    if el >= 1400 && on_at.is_none() {
-                        on_at = Some(Instant::now());
+        // the clock of the steps starts with the first sound
+        let (mut t0, mut sums, mut k) = (None::<Instant>, [(0f64, 0f64, 0f64, 0u64); STEPS.len()], 0u64);
+        let begin = Instant::now();
+        while begin.elapsed() < STEP * (STEPS.len() as u32 + 3) && child.try_wait().unwrap().is_none() {
+            unsafe { WaitForSingleObject(ev, 20) };
+            while unsafe { cc.GetNextPacketSize() }.unwrap() > 0 {
+                let (mut data, mut frames, mut flags) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
+                unsafe { cc.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }.unwrap();
+                if frames > 0 && !data.is_null() && flags & BUF_SILENT == 0 {
+                    let s = unsafe { std::slice::from_raw_parts(data as *const f32, frames as usize * 2) };
+                    if t0.is_none() && s.iter().any(|v| v.abs() > 0.001) {
+                        t0 = Some(Instant::now());
                     }
-                    out.render_frames(free, &mut tmp, |b, k| {
-                        for i in 0..k {
-                            let v = if tone { (AMP * (std::f64::consts::TAU * 1000.0 * (n + i as u64) as f64 / rate).sin()) as f32 } else { 0.0 };
-                            b[i * ch..(i + 1) * ch].fill(v);
-                        }
-                    })
-                    .unwrap();
-                    n += free as u64;
-                }
-                while unsafe { cc.GetNextPacketSize() }.unwrap() > 0 {
-                    let (mut data, mut frames, mut flags) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
-                    unsafe { cc.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }.unwrap();
-                    if frames > 0 && !data.is_null() && flags & BUF_SILENT == 0 {
-                        let s = unsafe { std::slice::from_raw_parts(data as *const f32, frames as usize * 2) };
-                        if (500..950).contains(&el) {
+                    if let Some(t) = t0 {
+                        let el = t.elapsed();
+                        let (step, part) = ((el.as_millis() / STEP.as_millis()) as usize, el.as_millis() % STEP.as_millis());
+                        if step < STEPS.len() && (500..1200).contains(&part) {
+                            let m = &mut sums[step];
                             for f in s.chunks(2) {
-                                let (v, a) = (f[0] as f64, std::f64::consts::TAU * 1000.0 * cnt as f64 / 48000.0);
-                                (sq, re, im, cnt) = (sq + v * v, re + v * a.cos(), im + v * a.sin(), cnt + 1);
-                            }
-                        }
-                        if let (Some(at), None) = (on_at, heard) {
-                            if s.iter().any(|v| v.abs() as f64 > AMP * level as f64 * 0.1) {
-                                heard = Some(at.elapsed());
+                                let (v, a) = (f[0] as f64, std::f64::consts::TAU * 1000.0 * k as f64 / 48000.0);
+                                (m.0, m.1, m.2, m.3, k) = (m.0 + v * v, m.1 + v * a.cos(), m.2 + v * a.sin(), m.3 + 1, k + 1);
                             }
                         }
                     }
-                    unsafe { cc.ReleaseBuffer(frames) }.unwrap();
                 }
+                unsafe { cc.ReleaseBuffer(frames) }.unwrap();
             }
-            let k = cnt.max(1) as f64;
-            let (rms, tone) = ((sq / k).sqrt(), 2.0 * (re * re + im * im).sqrt() / k);
-            let noise = (sq / k - tone * tone / 2.0).max(0.0).sqrt();
-            println!("volume {level} mute {mute}: tone {tone:.3e} (played {AMP}), rest {:.0} dB below, {cnt} frames, heard after {heard:?} (own buffer {} frames)", 20.0 * (rms / noise.max(1e-30)).log10(), out.buf_frames);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        for ((level, mute), (sq, re, im, n)) in STEPS.iter().zip(sums) {
+            let n = n.max(1) as f64;
+            let tone = 2.0 * (re * re + im * im).sqrt() / n;
+            let rest = (sq / n - tone * tone / 2.0).max(0.0).sqrt();
+            println!("volume {level} mute {mute}: tone {:.3e} of what was played, the rest {:.0} dB below", tone / 0.01, 20.0 * (tone / 2f64.sqrt() / rest.max(1e-30)).log10());
         }
     }
+
     /// How late a program's own sound comes, beside the loopback of the whole output (how cables are read):
     /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test tap_delay -- --ignored --nocapture
     #[test]
     #[ignore]
     fn tap_delay() {
-        let Ok(id) = std::env::var("WEYRDRGB_TAP_OUT") else { return };
         let _t = audio_thread();
+        let Some(id) = crate::audio::com::test_output() else { return };
         let en: IMMDeviceEnumerator = unsafe { windows::Win32::System::Com::CoCreateInstance(&windows::Win32::Media::Audio::MMDeviceEnumerator, None, CLSCTX_ALL) }.unwrap();
         for buf in [0i64, 50_000, 200_000, -1] {
             let out = open(&en, &id, true, false).unwrap();
@@ -446,8 +533,8 @@ mod tests {
     #[ignore]
     fn raw_skips_eq() {
         use windows::Win32::Media::Audio::{AUDCLNT_STREAMOPTIONS, AUDCLNT_STREAMOPTIONS_RAW, AudioCategory_Media, AudioClientProperties, IAudioClient2};
-        let Ok(id) = std::env::var("WEYRDRGB_TAP_OUT") else { return };
         let _t = audio_thread();
+        let Some(id) = crate::audio::com::test_output() else { return };
         let en: IMMDeviceEnumerator = unsafe { windows::Win32::System::Com::CoCreateInstance(&windows::Win32::Media::Audio::MMDeviceEnumerator, None, CLSCTX_ALL) }.unwrap();
         const AMP: f64 = 0.001;
         // usual, raw, nothing

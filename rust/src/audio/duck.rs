@@ -26,6 +26,8 @@ use windows::{
     core::Interface,
 };
 
+use crate::router::split::{self, WHISPER};
+
 use super::{
     DUCK_ACTIVE, DUCK_WATCHING, Engine, SELF_EXE, com,
     echo::{ECHO_CORR, ECHO_MIN_N, LvlHist, echo_of, mirror_evidence, residual_db},
@@ -338,7 +340,8 @@ impl Engine {
             // other apps' volume and mute, after apply has set them
             for o in d.others.iter_mut() {
                 if let Some(s) = &o.sav {
-                    o.vol = com::get_vol(s);
+                    // a whispering program is heard through its copy
+                    o.vol = com::get_vol(s) / if self.vols.get(&o.key).is_some_and(|v| v.whisper) { WHISPER } else { 1.0 };
                     o.mute = unsafe { s.GetMute() }.map(|b| b.as_bool()).unwrap_or(false);
                 }
             }
@@ -534,7 +537,10 @@ impl Engine {
     fn duck_set_volumes(&mut self) {
         let (cur, gf) = (self.dk.cur, self.dk.game_factor);
         for g in &self.dk.games {
-            let f = if g.game { cur * gf } else { cur }; // ChatMix applies only to the game
+            // a split program whispers, once apply has turned it down
+            let whisper = split::live().is_some() && self.vols.get(&g.key).is_some_and(|v| v.whisper);
+            let quiet = if whisper { WHISPER } else { 1.0 };
+            let f = (if g.game { cur * gf } else { cur }) * quiet; // ChatMix applies only to the game
             let v = com::get_vol(&g.sav);
             let sv = match self.vols.get_mut(&g.key) {
                 None => {
@@ -542,25 +548,28 @@ impl Engine {
                         continue;
                     }
                     let base = super::known_base(&self.vols, &mut self.lost, &g.exe).unwrap_or(v);
-                    self.vols.entry(g.key.clone()).or_insert(super::SessVol { base, last: v, fac: 1.0, seen: true, exe: g.exe.clone() })
+                    self.vols.entry(g.key.clone()).or_insert(super::SessVol { base, last: v, fac: 1.0, whisper: false, seen: true, exe: g.exe.clone(), sav: Some(g.sav.clone()) })
                 }
                 Some(sv) => {
-                    if (v - sv.last).abs() > 0.01 && sv.fac > 0.05 {
-                        sv.base = (v / sv.fac).min(1.0); // the user changed the volume in the mixer
+                    if let Some(b) = sv.moved_to(v, 0.0) {
+                        sv.base = b; // the user changed the volume in the mixer
                     }
                     sv
                 }
             };
             let target = sv.base * f;
             if target != v {
+                if f < 0.999 {
+                    self.guard.note(&g.key, &g.exe, sv.base);
+                }
                 com::set_vol(&g.sav, target);
                 // the volume other apps' level is weighed with (duck_step)
                 for o in self.dk.others.iter_mut().filter(|o| o.key == g.key) {
-                    o.vol = target.clamp(0.0, 1.0);
+                    o.vol = (target / quiet).clamp(0.0, 1.0);
                 }
             }
             sv.last = target;
-            sv.fac = f;
+            (sv.fac, sv.whisper) = (f, whisper);
             if f >= 0.999 {
                 self.vols.remove(&g.key); // the user's level is back — no more tracking
             }

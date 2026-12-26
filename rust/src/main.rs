@@ -150,6 +150,10 @@ fn main() {
     if args.get(1).is_some_and(|a| a == update::CHECK_ARG) {
         return; // it starts: all an update wants to know
     }
+    if args.get(1).is_some_and(|a| a == audio::volguard::ARG) {
+        let (pid, path) = (args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0), args.get(3).map_or("", |s| s.as_str()));
+        std::process::exit(audio::volguard::watch(pid, std::path::Path::new(path)));
+    }
     if args.get(1).is_some_and(|a| a == adopt::ARG) {
         std::process::exit(adopt::run(args.get(2).is_some_and(|a| a == "autostart")));
     }

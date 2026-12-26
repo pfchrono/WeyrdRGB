@@ -1676,6 +1676,15 @@
     if (el.dataset.h !== html && document.activeElement !== el) { el.innerHTML = html; el.dataset.h = html; }
     if (document.activeElement !== el) el.value = cur || '';
   }
+  // the split of one Media program: what it does right now
+  function splitText(s, c) {
+    var p = s.split || {}, rc = c.route || {};
+    if (!c.split) return [tx('Вимкнено'), ''];
+    if (rc.on && c.cables !== false) return ['Off while sound is routed through cables', ''];
+    if (!p.app) return ['Waiting for a Media program to play', ''];
+    var t = pipeText(p, true);
+    return [p.app + ' · ' + t[0], t[1]];
+  }
   function pipeText(p, ready) {
     if (!p || !p.on) return [tx('Вимкнено'), ''];
     if (p.err) return [tx('Помилка') + ': ' + (p.hint ? tx(p.hint) : p.err), 'st-err'];
@@ -1931,6 +1940,9 @@
     renderVst(s);
     t = rc.on && c.cables === false ? [tx('Вимкнено разом з віртуальними кабелями'), ''] : pipeText(s.route, ['game', 'chat', 'media'].some(function (k) { return rc[k] && !(mf.on && !win && rc[k] === mf.out); }));
     $('rtStatus').textContent = t[0]; $('rtStatus').className = 'sub ' + t[1];
+    t = splitText(s, c);
+    $('splitStatus').textContent = t[0]; $('splitStatus').className = 'sub ' + t[1];
+    setSw('swSplit', !!c.split);
     setSw('swRt', !!rc.on); setSw('swRtAuto', !!rc.auto);
     $('rtNoCable').classList.toggle('hide', !noCable);
     $('rtBody').classList.toggle('hide', !rc.on || noCable);
@@ -2030,6 +2042,7 @@
     }
     api('/api/route', o);
   };
+  $('swSplit').onclick = function () { patch({ split: !S.cfg.split }); };
   $('swRtAuto').onclick = function () { api('/api/route', { auto: !(S.cfg.route || {}).auto }); };
   ['rtGame', 'rtChat', 'rtMedia', 'rtOut'].forEach(function (id) {
     $(id).onchange = function () { var o = {}; o[{ rtGame: 'game', rtChat: 'chat', rtMedia: 'media', rtOut: 'out' }[id]] = this.value; api('/api/route', o); cabPicked(this.value); };

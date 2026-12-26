@@ -6,8 +6,11 @@
 //!
 //! "mic": microphone → low cut, RNNoise denoiser, plugins, noise gate, limiter → a virtual cable;
 //! in Discord or a game the other end of that cable is chosen as the microphone.
+//!
+//! "split": the sound of one Media program without a cable (see split.rs).
 
 mod monitor;
+pub mod split;
 pub mod wasapi;
 
 use std::{
@@ -41,6 +44,9 @@ pub struct PipeStatus {
     /// microphone processing sleeps: no app records from its cable (micFx.sleep)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub asleep: bool,
+    /// "split": the program
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub app: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub err: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -65,6 +71,8 @@ struct TapState {
 #[derive(Default)]
 struct PipeIn {
     id: String,
+    /// "split": the program whose sound is captured
+    pid: u32,
     loopback: bool,
     tap: bool,
     /// set by the input thread; fifo_gen grows on every change (the output thread re-reads it then)
@@ -135,6 +143,8 @@ struct Pipeline {
     stop_cv: Condvar,
     stopping: AtomicBool,
     running: AtomicBool,
+    /// "split": the output stream goes past the equalizer module
+    raw: AtomicBool,
     /// glitches after the warm-up: capture gaps (the device dropped data), output underruns
     gaps: AtomicU32,
     dry: AtomicU32,
@@ -166,6 +176,7 @@ impl Pipeline {
             stop_cv: Condvar::new(),
             stopping: AtomicBool::new(false),
             running: AtomicBool::new(false),
+            raw: AtomicBool::new(false),
             gaps: AtomicU32::new(0),
             dry: AtomicU32::new(0),
             restart: AtomicBool::new(false),
@@ -173,6 +184,15 @@ impl Pipeline {
             lat_ms: AtomicU64::new(0),
             started: Instant::now(),
             handle: Mutex::new(None),
+        }
+    }
+
+    /// The equalizer of the whole mix.
+    fn set_eq(&self, w: Option<Arc<Vec<f64>>>) {
+        let mut cur = lock(&self.eq_want);
+        if !same_bands(&cur, &w) {
+            *cur = w;
+            self.eq_gen.fetch_add(1, Ordering::Release);
         }
     }
 
@@ -304,7 +324,8 @@ fn output_main(p: &Arc<Pipeline>) {
         p.fail("output device is also an input (feedback loop)");
         return;
     }
-    let out = match wasapi::open(&enm, &out_id, true, false) {
+    // the split program's sound goes past the equalizer module
+    let out = match wasapi::open_with(&enm, &out_id, true, false, p.kind == "split", wasapi::STREAM_NO_PERSIST) {
         Ok(c) => c,
         Err(e) => {
             p.fail(&format!("output: {e}"));
@@ -312,6 +333,7 @@ fn output_main(p: &Arc<Pipeline>) {
         }
     };
     let of = out.fmt;
+    p.raw.store(out.raw, Ordering::Relaxed);
     std::thread::scope(|s| {
         for inp in &p.ins {
             let (p, inp) = (p.clone(), inp.clone());
@@ -339,7 +361,11 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
     // trouble take a step back, but only while the lowest fill of that spell keeps 2 ms after the cut,
     // 1 ms above the trigger (as StreamFifo: otherwise it would run nearly dry again every spell).
     const MARGIN_CALM: Duration = Duration::from_secs(20);
-    let margin0 = of.rate * 3 / 1000;
+    // A split program is late anyway and must not crackle: more margin, and it grows from the start, while the
+    // copy is still silent (some devices take two periods at once).
+    let split = kind == "split";
+    let margin0 = of.rate * if split { 10 } else { 3 } / 1000;
+    let settle = if split { Duration::from_millis(100) } else { WARMUP };
     let step = of.rate * 2 / 1000;
     let mut margin = margin0;
     let mut target_pad = out.buf_frames.min(out.period + margin);
@@ -398,7 +424,7 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
             p.dry.fetch_add(1, Ordering::Relaxed);
         }
         // the first seconds do not count: threads are still "warming up", the margin would grow for nothing
-        if pad < of.rate / 1000 && target_pad < out.buf_frames && started.elapsed() > WARMUP {
+        if pad < of.rate / 1000 && target_pad < out.buf_frames && started.elapsed() > settle {
             // the sound nearly ran out — 2 ms more margin
             margin += step;
             target_pad = out.buf_frames.min(out.period + margin);
@@ -478,7 +504,9 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
                     worst = worst.max(f.latency_ms(inp.in_rate.load(Ordering::Relaxed).max(1)));
                 }
             }
-            p.lat_ms.store((lat + worst + 10.0).to_bits(), Ordering::Relaxed); // + a capture packet ~10 ms
+            // + a capture packet ~10 ms; Windows' copy of a program comes ~40 ms later still (measured)
+            let capture = if split { 50.0 } else { 10.0 };
+            p.lat_ms.store((lat + worst + capture).to_bits(), Ordering::Relaxed);
         }
         if kind == "mic" && last_check.elapsed() >= GLITCH_WINDOW {
             last_check = Instant::now();
@@ -506,6 +534,9 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
 }
 
 fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
+    if inp.pid != 0 {
+        return split::run_input(p, inp, of);
+    }
     if inp.tap {
         // the sound comes from the microphone processing thread
         lock(&inp.tap_st).of = of;
@@ -605,6 +636,7 @@ struct Mgr {
     mic: Option<Arc<Pipeline>>,
     /// "listen to yourself"
     mon: Option<Arc<Pipeline>>,
+    split: Option<Arc<Pipeline>>,
     retry_at: HashMap<&'static str, Instant>,
     /// failed starts in a row: the pause between attempts grows up to a minute
     tries: HashMap<&'static str, u32>,
@@ -726,10 +758,10 @@ pub fn eq_files_stale() {
 /// eq_elsewhere by (config::generation, audio::dev_generation, device id), looked up again once a minute
 /// like EQ_FILES: the registry reads and the device list are not repeated every 2 s.
 type EqElsewhereKey = (u64, u64, String);
-static EQ_ELSEWHERE: Mutex<Option<(EqElsewhereKey, Instant, bool)>> = Mutex::new(None);
+static EQ_ELSEWHERE: Mutex<Option<(EqElsewhereKey, Instant, (bool, bool))>> = Mutex::new(None);
 
-/// Equalizer APO or the module applies the "all" curve on the device the routing plays to.
-fn eq_elsewhere(c: &Config, dest: &str, o: &audio::OutInfo) -> bool {
+/// Whether Equalizer APO and the module apply the "all" curve on the device the sound plays to.
+fn eq_elsewhere(c: &Config, dest: &str, o: &audio::OutInfo) -> (bool, bool) {
     let key = (config::generation(), audio::dev_generation(), dest.to_string());
     if let Some((k, t, v)) = lock(&EQ_ELSEWHERE).as_ref()
         && *k == key
@@ -738,7 +770,7 @@ fn eq_elsewhere(c: &Config, dest: &str, o: &audio::OutInfo) -> bool {
         return *v;
     }
     let name = if dest == o.id { o.name.clone() } else { audio::list_devices().0.into_iter().find(|d| d.id == dest).map(|d| d.name).unwrap_or_default() };
-    let v = crate::apo::applies_on(c, dest, &name) || crate::apomod::applies_on(c, dest, &name);
+    let v = (crate::apo::applies_on(c, dest, &name), crate::apomod::applies_on(c, dest, &name));
     *lock(&EQ_ELSEWHERE) = Some((key, Instant::now(), v));
     v
 }
@@ -802,17 +834,31 @@ pub fn sync(c: &Config) {
         // on the device they play to (it would be heard twice)
         let o = crate::audio::out_state();
         let dest = if rc.out.is_empty() { &o.id } else { &rc.out };
-        let w = if eq_elsewhere(c, dest, &o) { None } else { soft_bands(c, "all") };
-        let mut cur = lock(&p.eq_want);
-        if !same_bands(&cur, &w) {
-            *cur = w;
-            p.eq_gen.fetch_add(1, Ordering::Release);
-        }
+        let (apo, module) = eq_elsewhere(c, dest, &o);
+        p.set_eq(if apo || module { None } else { soft_bands(c, "all") });
     }
     // the render thread sets it (and clears it on its way out, then reapply): only cleared here when no
     // routing is left, so this never races its guard
     if r.route.is_none() {
         ROUTE_LIVE.store(false, Ordering::Relaxed);
+    }
+
+    // ----- one Media program without a cable -----
+    if !c.split {
+        split::forget_fails();
+    }
+    let t = split::target().filter(|t| c.split && !c.route_live() && split::gave_up(t.pid).is_none());
+    let ssig = t.as_ref().map(|t| format!("{}|{}", t.pid, t.dev)).unwrap_or_default();
+    let cur = r.split.take();
+    r.split = r.keep(cur, "split", t.is_some(), &ssig, || {
+        let t = t.clone().unwrap_or(split::Target { pid: 0, exe: String::new(), dev: String::new() });
+        logf!("split: {} (process {})", t.exe, t.pid);
+        Pipeline::new("split", ssig.clone(), t.dev, vec![Arc::new(PipeIn { pid: t.pid, ..Default::default() })])
+    });
+    if let Some(p) = &r.split {
+        // the raw stream passes by the module: its curve is applied here instead
+        let o = crate::audio::out_state();
+        p.set_eq(if p.raw.load(Ordering::Relaxed) && eq_elsewhere(c, &p.out_id, &o).1 { soft_bands(c, "all") } else { None });
     }
 
     // ----- microphone -----
@@ -968,7 +1014,7 @@ pub fn mic_running() -> bool {
     lock(&MGR).mic.as_ref().is_some_and(|p| p.running.load(Ordering::Relaxed))
 }
 
-pub fn status(c: &Config) -> (PipeStatus, PipeStatus) {
+pub fn status(c: &Config) -> (PipeStatus, PipeStatus, PipeStatus) {
     let g = lock(&MGR);
     let st = |p: &Option<Arc<Pipeline>>, on: bool| {
         let mut s = PipeStatus { on, ..Default::default() };
@@ -983,7 +1029,15 @@ pub fn status(c: &Config) -> (PipeStatus, PipeStatus) {
     mic.asleep = mic.on && MIC_ASLEEP.load(Ordering::Relaxed);
     route.hint = wasapi::err_hint(&route.err).into();
     mic.hint = wasapi::err_hint(&mic.err).into();
-    (route, mic)
+    let mut sp = st(&g.split, c.split);
+    if let Some(t) = split::target().filter(|_| c.split) {
+        if let Some(e) = split::gave_up(t.pid) {
+            sp.err = e;
+        }
+        sp.app = t.exe;
+    }
+    sp.hint = wasapi::err_hint(&sp.err).into();
+    (route, mic, sp)
 }
 
 /// Microphone levels for the meter in the settings: in, out (dBFS), gate open, running.
@@ -1003,9 +1057,34 @@ pub fn mic_meter() -> (f64, f64, bool, bool) {
 
 pub fn shutdown() {
     let mut g = lock(&MGR);
-    for p in [g.route.take(), g.mic.take(), g.mon.take()].into_iter().flatten() {
+    for p in [g.route.take(), g.mic.take(), g.mon.take(), g.split.take()].into_iter().flatten() {
         p.halt();
         p.join(Duration::from_millis(1500));
     }
     ROUTE_LIVE.store(false, Ordering::Relaxed);
+}
+
+/// The "split" pipeline without the manager (tests that play real sound).
+#[cfg(test)]
+pub(crate) struct TestSplit(Arc<Pipeline>);
+
+#[cfg(test)]
+impl TestSplit {
+    pub fn start(t: split::Target) -> TestSplit {
+        let p = Arc::new(Pipeline::new("split", String::new(), t.dev, vec![Arc::new(PipeIn { pid: t.pid, ..Default::default() })]));
+        let p2 = p.clone();
+        *lock(&p.handle) = Some(std::thread::spawn(move || run_output(p2)));
+        TestSplit(p)
+    }
+
+    /// The shown latency, the output underruns, the capture gaps, the error.
+    pub fn state(&self) -> (f64, u32, u32, String) {
+        let p = &self.0;
+        (f64::from_bits(p.lat_ms.load(Ordering::Relaxed)), p.dry.load(Ordering::Relaxed), p.gaps.load(Ordering::Relaxed), lock(&p.err).clone())
+    }
+
+    pub fn stop(&self) {
+        self.0.halt();
+        assert!(self.0.join(JOIN_MAX));
+    }
 }

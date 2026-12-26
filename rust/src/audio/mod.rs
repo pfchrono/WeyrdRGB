@@ -10,6 +10,7 @@ pub mod echo;
 mod output;
 pub mod outprio;
 pub(crate) mod procmeter;
+pub mod volguard;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -23,11 +24,17 @@ use std::{
 
 use serde::Serialize;
 use windows::Win32::{
-    Media::Audio::{AudioSessionStateActive, AudioSessionStateExpired, eCapture, eRender},
+    Media::Audio::{AudioSessionStateActive, AudioSessionStateExpired, ISimpleAudioVolume, eCapture, eRender},
     System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
 };
 
-use crate::{appinfo, config, logf, server, state::DuckJson, util};
+use crate::{
+    appinfo, config, logf,
+    router::split::{self, Target, WHISPER},
+    server,
+    state::DuckJson,
+    util,
+};
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub struct MicInfo {
@@ -522,8 +529,52 @@ struct SessVol {
     last: f32,
     /// the factor `last` was set with
     fac: f32,
+    /// turned down to a whisper: its copy is heard instead (router::split)
+    whisper: bool,
     seen: bool,
     exe: String,
+    /// kept past the end of the session: its level can still be put back then
+    sav: Option<ISimpleAudioVolume>,
+}
+
+impl SessVol {
+    /// The user's level after the volume was changed by someone else (the Windows mixer, the app itself);
+    /// None — it was not. factor — what `cur` would be scaled with now.
+    fn moved_to(&self, cur: f32, factor: f32) -> Option<f32> {
+        if self.whisper {
+            // the mixer shows a whisper as 0 %: any level picked there is meant as it is
+            return (cur > 0.01).then(|| cur.min(1.0));
+        }
+        if (cur - self.last).abs() <= 0.01 {
+            return None;
+        }
+        [self.fac, factor].into_iter().find(|f| *f > 0.05).map(|f| (cur / f).min(1.0))
+    }
+}
+
+/// The program split off now (router::split) and when it last played.
+type SplitPick = Option<(Target, Instant)>;
+/// A split program that stays silent this long is let go: its output stream would keep the computer awake.
+const SPLIT_IDLE: Duration = Duration::from_secs(30);
+
+/// Which Media program to split: the current one while it plays (or fell silent just now and no other plays),
+/// otherwise the first that plays. here — the current one still runs as a Media program.
+fn split_pick(cur: SplitPick, playing: &[Target], here: bool, now: Instant) -> SplitPick {
+    if let Some((t, at)) = cur
+        && here
+    {
+        if playing.contains(&t) {
+            return Some((t, now));
+        }
+        // it moved to another output
+        if let Some(n) = playing.iter().find(|n| n.pid == t.pid) {
+            return Some((n.clone(), now));
+        }
+        if playing.is_empty() && now.duration_since(at) < SPLIT_IDLE {
+            return Some((t, at));
+        }
+    }
+    playing.first().map(|t| (t.clone(), now))
 }
 
 /// The user's level of an app scaled right now (ChatMix, ducking) in another session, or when its last
@@ -574,6 +625,9 @@ pub struct Engine {
     hw_prev: HashSet<String>,
     /// session managers of the playback devices, kept between applies (com::sessions)
     sess_mgrs: com::SessMgrs,
+    /// the changed volumes on disk, for when the app dies
+    guard: volguard::Guard,
+    split: SplitPick,
 }
 
 pub(crate) static SELF_PID: LazyLock<u32> = LazyLock::new(std::process::id);
@@ -590,35 +644,8 @@ fn engine_loop(rx: Receiver<Msg>) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
-    let mut e = Engine {
-        en: com::Enum::default(),
-        game: 100,
-        chat: 100,
-        ticks: 0,
-        vols: HashMap::new(),
-        lost: HashMap::new(),
-        routed: HashMap::new(),
-        routing: None,
-        dk: duck::Ducker::default(),
-        pm: procmeter::ProcMeters::default(),
-        act: activity::Activity::default(),
-        wincall: activity::WinCall::default(),
-        listen: listen::Listen::default(),
-        devs: output::DevWatch::default(),
-        sig: String::new(),
-        mic_hold_log: None,
-        bt_batt: btbatt::Cache::default(),
-        out_vol: None,
-        vol_restore_log: HashMap::new(),
-        endpoints_log: String::new(),
-        fx_mic: None,
-        fx_prev: String::new(),
-        hw_chat: String::new(),
-        comm_ours: String::new(),
-        moved: HashSet::new(),
-        hw_prev: HashSet::new(),
-        sess_mgrs: com::SessMgrs::default(),
-    };
+    let mut e = Engine::new();
+    e.guard = volguard::Guard::open(&util::data_dir());
     util::safely("audio start", || {
         e.refresh_mic();
         e.refresh_out();
@@ -636,10 +663,13 @@ fn engine_loop(rx: Receiver<Msg>) {
     let mut start_due = Some(now + Duration::from_millis(4500));
     let mut next_tick = now + Duration::from_secs(3);
     let mut dev_due: Option<Instant> = None;
+    let mut split_look = now;
     loop {
         let now = Instant::now();
         let mut deadline = next_tick;
-        for d in [start_due, dev_due, e.dk.next, e.act.next].into_iter().flatten() {
+        // a split program is looked after more often: it may open another stream
+        let split_due = split::live().map(|_| now + Duration::from_secs(1));
+        for d in [start_due, dev_due, e.dk.next, e.act.next, split_due].into_iter().flatten() {
             deadline = deadline.min(d);
         }
         match rx.recv_timeout(deadline.saturating_duration_since(now)) {
@@ -676,6 +706,10 @@ fn engine_loop(rx: Receiver<Msg>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let now = Instant::now();
+        if split::live().is_some() && split_look.elapsed() >= Duration::from_secs(1) {
+            split_look = now;
+            util::safely("split", || e.apply(false));
+        }
         if e.dk.next.is_some_and(|t| now >= t) {
             util::safely("duck", || e.duck_step());
             if e.dk.next.is_some() {
@@ -738,6 +772,40 @@ fn engine_loop(rx: Receiver<Msg>) {
 }
 
 impl Engine {
+    fn new() -> Engine {
+        Engine {
+            en: com::Enum::default(),
+            game: 100,
+            chat: 100,
+            ticks: 0,
+            vols: HashMap::new(),
+            lost: HashMap::new(),
+            routed: HashMap::new(),
+            routing: None,
+            dk: duck::Ducker::default(),
+            pm: procmeter::ProcMeters::default(),
+            act: activity::Activity::default(),
+            wincall: activity::WinCall::default(),
+            listen: listen::Listen::default(),
+            devs: output::DevWatch::default(),
+            sig: String::new(),
+            mic_hold_log: None,
+            bt_batt: btbatt::Cache::default(),
+            out_vol: None,
+            vol_restore_log: HashMap::new(),
+            endpoints_log: String::new(),
+            fx_mic: None,
+            fx_prev: String::new(),
+            hw_chat: String::new(),
+            comm_ours: String::new(),
+            moved: HashSet::new(),
+            hw_prev: HashSet::new(),
+            sess_mgrs: com::SessMgrs::default(),
+            guard: volguard::Guard::default(),
+            split: None,
+        }
+    }
+
     /// Windows sometimes gives a device a new id (e.g. after VB-CABLE is reinstalled). Then the
     /// chosen cable or microphone "disappears" although the same device is there. The names of the
     /// chosen devices are remembered and, when an id is gone, the device is found by name.
@@ -818,15 +886,30 @@ impl Engine {
         let mut to_chat: Vec<String> = Vec::new();
         let mut miss: Vec<String> = Vec::new();
         let dgen = dev_generation();
+        let mut listed = true;
         let sessions = match self.en.get().cloned().map(|en| com::sessions(&en, &mut self.sess_mgrs, dgen)) {
             Some(Some(s)) => s,
             Some(None) => {
                 self.en.reset(); // try to create it anew next time
                 self.sess_mgrs = com::SessMgrs::default();
+                listed = false;
                 Vec::new()
             }
-            None => Vec::new(),
+            None => {
+                listed = false;
+                Vec::new()
+            }
         };
+        let hush = if restore { None } else { split::live() };
+        let mut hushed = None; // whether every session of the split program whispers
+        let mut split_playing: Vec<Target> = Vec::new();
+        let owed_before = self.guard.owed_len();
+        if restore {
+            split::revoke();
+        }
+        // Windows copies the sound of the program's child processes too
+        let hush_pids = hush.map(|(_, pid)| appinfo::process_tree(pid)).unwrap_or_default();
+        let mut hush_vols = Vec::new();
         for s in &sessions {
             if s.pid == *SELF_PID && collect && listen.contains(&s.dev_id) && !s.sys {
                 // own sound ("listen to yourself", mic sounds): untouched, but counted to recognise a
@@ -886,6 +969,10 @@ impl Engine {
                     self.pm.want_pid(s.pid, &exe);
                 }
             }
+            if playing && cat == "media" && !s.sys && !mixes_others(&exe) {
+                split_playing.push(Target { pid: s.pid, exe: exe.clone(), dev: s.dev_id.clone() });
+            }
+            let mut whisper = hush_pids.contains(&s.pid);
             let mut factor = 1.0f32; // media: ChatMix does not apply
             match cat {
                 "game" => factor = game as f32 / 100.0 * self.dk.cur,
@@ -895,6 +982,9 @@ impl Engine {
             }
             if restore {
                 factor = 1.0;
+            }
+            if whisper {
+                factor *= WHISPER;
             }
             let mut cur = com::get_vol(&s.sav);
             let (mut pv, mut has_pend) = match pend.get(&exe) {
@@ -917,7 +1007,9 @@ impl Engine {
                 }
             };
             if !self.vols.contains_key(&s.key) {
-                let known = if has_pend { None } else { known_base(&self.vols, &mut self.lost, &exe) };
+                let owed = self.guard.owed(&exe);
+                // owed since an earlier run: a higher level is the user's own since then
+                let known = if has_pend { None } else { known_base(&self.vols, &mut self.lost, &exe).or(owed.filter(|b| cur < *b)) };
                 if factor >= 0.999 {
                     if let Some(b) = known.filter(|b| (cur - b).abs() > 0.004) {
                         logf!("volume: {exe} came back at {:.0}% (left scaled by the balance or ducking), set to its {:.0}%", cur * 100.0, b * 100.0);
@@ -934,41 +1026,75 @@ impl Engine {
                     continue; // ChatMix leaves this session alone
                 }
                 let base = if has_pend { pv } else { known.unwrap_or(cur) };
-                self.vols.insert(s.key.clone(), SessVol { base, last: cur, fac: 1.0, seen: false, exe: exe.clone() });
+                self.vols.insert(s.key.clone(), SessVol { base, last: cur, fac: 1.0, whisper: false, seen: false, exe: exe.clone(), sav: Some(s.sav.clone()) });
             } else if let Some(sv) = self.vols.get_mut(&s.key) {
                 if has_pend {
                     sv.base = pv;
-                } else if (cur - sv.last).abs() > 0.01 {
-                    // the user changed the volume — it becomes the new base level
-                    if sv.fac > 0.05 {
-                        sv.base = (cur / sv.fac).min(1.0);
-                    } else if factor > 0.05 {
-                        sv.base = (cur / factor).min(1.0);
-                    }
+                } else if let Some(b) = sv.moved_to(cur, factor) {
+                    sv.base = b; // the user changed the volume — it becomes the new base level
                 }
             }
             let sv = self.vols.get_mut(&s.key).unwrap();
             sv.seen = true;
+            if factor < 0.999 {
+                // on disk first; a whisper only when it surely will be put back
+                let safe = self.guard.note(&s.key, &exe, sv.base) && self.guard.watched();
+                if whisper && !safe {
+                    whisper = false;
+                    factor /= WHISPER;
+                    hushed = Some(false);
+                    split::revoke();
+                }
+            }
             let target = sv.base * factor;
             let d = cur - target;
-            if d.abs() > 0.004 || (factor >= 0.999 && d != 0.0) {
-                com::set_vol(&s.sav, target);
-                sv.last = target;
-            } else {
-                sv.last = cur;
+            let (mut set, mut last) = (true, cur);
+            if d.abs() > if whisper { 0.004 * WHISPER } else { 0.004 } || (factor >= 0.999 && d != 0.0) {
+                set = com::set_vol(&s.sav, target);
+                last = if set { target } else { cur }; // failed: tried again next time
             }
-            sv.fac = factor;
+            sv.last = last;
+            if whisper {
+                hushed = Some(set && hushed.unwrap_or(true));
+                hush_vols.push(s.sav.clone());
+            }
+            if set {
+                (sv.fac, sv.whisper) = (factor, whisper);
+            }
             let base = sv.base;
             note(&mut seen, base);
-            if factor >= 0.999 {
+            if factor >= 0.999 && set {
                 self.vols.remove(&s.key); // the user's level is back — no more tracking
             }
         }
-        // finished sessions; one that ended scaled leaves the app's level for its next session
+        if let (Some((attempt, _)), Some(true)) = (hush, hushed) {
+            split::hushed(attempt, hush_vols);
+        }
+        // finished sessions; one that ended scaled leaves the app's level for its next session, and gets it
+        // back itself: Windows remembers the last volume of an app and starts it with that
+        // (the list could not be read — nothing is known to have ended)
+        for v in self.vols.values_mut().filter(|_| !listed) {
+            v.seen = true;
+        }
         for v in self.vols.values().filter(|v| !v.seen && v.fac < 0.999) {
+            if !v.sav.as_ref().is_some_and(|sav| com::set_vol(sav, v.base)) {
+                self.guard.owe(&v.exe, v.base);
+            }
             self.lost.insert(v.exe.clone(), v.base);
         }
         self.vols.retain(|_, v| v.seen);
+        self.guard.keep(self.vols.iter().filter(|(_, v)| v.fac < 0.999).map(|(k, v)| (k.as_str(), v.exe.as_str(), v.base)), owed_before, !restore);
+        self.split = if cfg.split && !restore && !cfg.route_live() {
+            // one that failed again and again gives way to the others
+            if split_playing.iter().any(|t| split::gave_up(t.pid).is_none()) {
+                split_playing.retain(|t| split::gave_up(t.pid).is_none());
+            }
+            let here = self.split.as_ref().is_some_and(|(t, _)| seen_pid.contains(&t.pid) && cfg.category(&t.exe) == "media");
+            split_pick(self.split.take(), &split_playing, here, Instant::now())
+        } else {
+            None
+        };
+        split::set_target(self.split.as_ref().map(|(t, _)| t.clone()));
         self.duck_end(game);
         // a volume set for an app with no sound yet is kept: volume memory puts it in place once it plays
         for (exe, &v) in &pend {
@@ -1294,5 +1420,339 @@ impl Engine {
                 logf!("{title} device: {}", d.name);
             }
         }
+    }
+}
+
+/// The split of one program with real sound: the engine, the capture and the output as in the app, on an
+/// output nobody uses right now (com::test_output refuses others). Another copy of the test exe is the "music program".
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+    use crate::router::{TestSplit, wasapi};
+    use std::process::{Child, Command, Stdio};
+
+    const LEVEL: f32 = 0.8;
+
+    fn child(test: &str, env: &[(&str, &str)]) -> Child {
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["--ignored", "--exact", test]).stdout(Stdio::null());
+        c.envs(env.iter().copied()).spawn().unwrap()
+    }
+
+    fn engine() -> (Engine, windows::Win32::Media::Audio::IMMDeviceEnumerator) {
+        let mut c = config::Config::default();
+        c.split = true;
+        c.duck_level = 100;
+        c.media = vec![util::base_name(&std::env::current_exe().unwrap().display().to_string()).to_lowercase()];
+        config::replace(c);
+        let mut e = Engine::new();
+        let en = e.en.get().cloned().unwrap();
+        (e, en)
+    }
+
+    /// What is left of w without its sine of this pitch (least squares), against the sine, dB.
+    fn rest_db(w: &[f32], rate: usize, hz: f64) -> f64 {
+        let (mut cc, mut ss, mut cs, mut xc, mut xs, mut xx) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
+        for (k, v) in w.iter().enumerate() {
+            let ((s, c), v) = ((std::f64::consts::TAU * hz * k as f64 / rate as f64).sin_cos(), *v as f64);
+            (cc, ss, cs, xc, xs, xx) = (cc + c * c, ss + s * s, cs + c * s, xc + v * c, xs + v * s, xx + v * v);
+        }
+        let det = cc * ss - cs * cs;
+        let (a, b) = ((xc * ss - xs * cs) / det, (xs * cc - xc * cs) / det);
+        let sine = a * xc + b * xs;
+        10.0 * ((xx - sine).max(1e-20) / sine.max(1e-20)).log10()
+    }
+
+    fn volume_of(en: &windows::Win32::Media::Audio::IMMDeviceEnumerator, pid: u32) -> Option<f32> {
+        com::sessions(en, &mut Default::default(), 0)?.iter().find(|s| s.pid == pid).map(|s| com::get_vol(&s.sav))
+    }
+
+    /// The music program: a steady tone on the left, a short burst twice a second on the right.
+    #[test]
+    #[ignore]
+    fn music_program() {
+        let Ok(id) = std::env::var("WEYRDRGB_SPLIT_PLAY") else { return };
+        let _t = wasapi::audio_thread();
+        let mut en = com::Enum::default();
+        let out = wasapi::open_with(&en.get().cloned().unwrap(), &id, true, false, true, 0).unwrap(); // raw as the copy: no effects of the device
+        out.start(0).unwrap();
+        let (mut n, mut tmp, t0) = (0usize, Vec::new(), Instant::now());
+        let (rate, ch) = (out.fmt.rate as usize, out.fmt.channels);
+        let silent = std::env::var("WEYRDRGB_SPLIT_SILENT").is_ok();
+        while t0.elapsed() < Duration::from_secs(40) {
+            out.wait(50);
+            let free = out.buf_frames - out.padding().unwrap();
+            out.render_frames(free, &mut tmp, |b, k| {
+                for i in 0..k {
+                    let (at, f) = (n + i, &mut b[i * ch..(i + 1) * ch]);
+                    f.fill(0.0);
+                    if silent {
+                        continue;
+                    }
+                    f[0] = 0.3 * ((at % rate) as f32 / rate as f32 * 1000.0 * std::f32::consts::TAU).sin();
+                    if at % (rate / 2) < rate / 200 {
+                        f[1] = 0.5 * ((at % rate) as f32 / rate as f32 * 3000.0 * std::f32::consts::TAU).sin();
+                    }
+                }
+            })
+            .unwrap();
+            n += free as usize;
+        }
+    }
+
+    /// Who plays where right now (read only):
+    #[test]
+    #[ignore]
+    fn who_plays() {
+        let _t = wasapi::audio_thread();
+        let mut en = com::Enum::default();
+        let en = en.get().cloned().unwrap();
+        println!("default: {}", com::default_id(&en, eRender));
+        for s in com::sessions(&en, &mut Default::default(), 0).unwrap() {
+            println!("{} {} state {} volume {:.3}", s.dev_id, util::base_name(&util::exe_path_of(s.pid)), s.state.0, com::get_vol(&s.sav));
+        }
+    }
+
+    /// The app: splits the music program of WEYRDRGB_SPLIT_DIR until it is killed.
+    #[test]
+    #[ignore]
+    fn splitting_app() {
+        let (Ok(dir), Ok(exe)) = (std::env::var("WEYRDRGB_SPLIT_DIR"), std::env::var("WEYRDRGB_EXE")) else { return };
+        let _t = wasapi::audio_thread();
+        let (mut e, _) = engine();
+        e.guard = volguard::Guard::open_with(dir.as_ref(), exe.as_ref());
+        e.apply(false);
+        let p = TestSplit::start(split::target().unwrap());
+        for _ in 0..800 {
+            e.apply(false);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        p.stop();
+    }
+
+    /// The delay of the copy, its clicks, and the volume put back at a normal end:
+    /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test split_plays_clean -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn split_plays_clean() {
+        let _t = wasapi::audio_thread();
+        let Some(id) = com::test_output() else { return };
+        let (mut e, en) = engine();
+        let mut music = child("audio::split_tests::music_program", &[("WEYRDRGB_SPLIT_PLAY", &id)]);
+        let ear = wasapi::open(&en, &id, false, true).unwrap();
+        ear.start(0).unwrap();
+        let (mut tmp, mut left, mut right) = (Vec::new(), Vec::new(), Vec::new());
+        let (ch, rate) = (ear.fmt.channels, ear.fmt.rate as usize);
+        let mut split_on: Option<TestSplit> = None;
+        let (t0, mut level_set, mut last) = (Instant::now(), false, Instant::now());
+        let mut hush_at = 0;
+        let mut seen_at = Instant::now();
+        while t0.elapsed() < Duration::from_secs(14) {
+            std::thread::sleep(Duration::from_millis(5));
+            let had = left.len();
+            ear.capture_all(&mut tmp, |b, n| {
+                for f in b.chunks(ch).take(n) {
+                    left.push(f[0]);
+                    right.push(f[1]);
+                }
+            })
+            .unwrap();
+            if left.len() > had {
+                // the device itself stood still: no sound of any program came
+                if seen_at.elapsed() > Duration::from_millis(40) {
+                    println!("the output device stood still for {:?}, {:.1} s in, {} frames came then", seen_at.elapsed(), t0.elapsed().as_secs_f64(), left.len() - had);
+                }
+                seen_at = Instant::now();
+            }
+            if last.elapsed() < Duration::from_millis(50) {
+                continue;
+            }
+            last = Instant::now();
+            if !level_set {
+                let all = com::sessions(&en, &mut Default::default(), 0).unwrap();
+                if let Some(s) = all.iter().find(|s| s.pid == music.id()) {
+                    level_set = com::set_vol(&s.sav, LEVEL);
+                }
+                continue;
+            }
+            e.apply(false);
+            if split_on.is_none()
+                && t0.elapsed() > Duration::from_secs(3)
+                && let Some(t) = split::target()
+            {
+                assert_eq!(t.pid, music.id());
+                split_on = Some(TestSplit::start(t));
+                hush_at = left.len();
+            }
+        }
+        let p = split_on.expect("no Media program found");
+        let st = p.state();
+        println!("shown latency {:.0} ms, underruns {}, gaps {}, error {:?}", st.0, st.1, st.2, st.3);
+        let quiet = volume_of(&en, music.id()).unwrap();
+        p.stop();
+        e.apply(true);
+        let back = volume_of(&en, music.id()).unwrap();
+        let _ = music.kill();
+        let _ = music.wait();
+        println!("volume while split {quiet}, after {back}");
+
+        // from 3 s after the start of the split: the start itself is not smooth
+        let from = hush_at + rate * 3;
+        let peak = |v: &[f32]| v.iter().fold(0f32, |m, x| m.max(x.abs()));
+        let before = peak(&right[hush_at - rate..hush_at]);
+        let after = peak(&right[from..]);
+        println!("bursts: {before:.3} before, {after:.3} split");
+        // the whispered original, then the copy
+        let (mut i, mut delays) = (from, Vec::new());
+        while i < right.len() - rate / 4 {
+            if right[i].abs() > before * 2e-4 {
+                if let Some(d) = right[i..i + rate / 4].iter().position(|v| v.abs() > before * 0.3) {
+                    delays.push(d as f64 * 1000.0 / rate as f64);
+                }
+                i += rate / 4;
+            }
+            i += 1;
+        }
+        println!("the copy comes later by, ms: {delays:.1?}");
+        // the steady tone: what is left of each 10 ms after taking a sine out. Its pitch is searched for, as
+        // the clocks of the capture and the output are matched by a slightly changing speed
+        // Not where a burst plays: some devices let it into the other channel
+        let rests = |at: std::ops::Range<usize>| {
+            let n = rate / 100;
+            let calm = |i: &usize| right[i.saturating_sub(n)..(i + 2 * n).min(right.len())].iter().all(|v| v.abs() < before * 0.01);
+            let mut all: Vec<f64> = at.step_by(n).filter(|i| i + n <= left.len()).filter(calm).map(|i| &left[i..i + n]).map(|w| (-40..=40).map(|d| rest_db(w, rate, 1000.0 + d as f64 * 0.5)).fold(f64::MAX, f64::min)).collect();
+            all.sort_by(f64::total_cmp);
+            (all[all.len() / 2], all[all.len() - 1], all.iter().filter(|v| **v > -40.0).count())
+        };
+        let (was, now) = (rests(hush_at - rate..hush_at), rests(from..left.len()));
+        println!("steady tone, the usual rest, the worst, windows with a click: {was:.0?} before, {now:.0?} split");
+        assert!(st.3.is_empty() && quiet < 0.002);
+        assert!((back - LEVEL).abs() < 0.001);
+        assert!((after / before - 1.0).abs() < 0.1, "as loud as before");
+        assert!(!delays.is_empty() && delays.iter().all(|d| *d < 120.0));
+        assert_eq!((was.2, now.2), (0, 0), "clicks before and with the split");
+    }
+
+    /// The app killed while the program whispers: the watcher gives the program its volume back.
+    /// WEYRDRGB_TAP_OUT=<endpoint id> WEYRDRGB_EXE=<WeyrdRGB.exe> cargo test split_app_killed -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn split_app_killed() {
+        let Ok(exe) = std::env::var("WEYRDRGB_EXE") else { return };
+        let _t = wasapi::audio_thread();
+        let Some(id) = com::test_output() else { return };
+        let mut en = com::Enum::default();
+        let en = en.get().cloned().unwrap();
+        let dir = std::env::temp_dir().join(format!("weyrdrgb-split-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("log.txt"), "").unwrap();
+        let mut music = child("audio::split_tests::music_program", &[("WEYRDRGB_SPLIT_PLAY", &id)]);
+        std::thread::sleep(Duration::from_secs(1));
+        let all = com::sessions(&en, &mut Default::default(), 0).unwrap();
+        com::set_vol(&all.iter().find(|s| s.pid == music.id()).unwrap().sav, LEVEL);
+        let mut app = child("audio::split_tests::splitting_app", &[("WEYRDRGB_SPLIT_DIR", &dir.display().to_string()), ("WEYRDRGB_EXE", &exe)]);
+        let wait = |ok: &dyn Fn(f32) -> bool, max: Duration| {
+            let t = Instant::now();
+            while t.elapsed() < max {
+                if volume_of(&en, music.id()).is_some_and(ok) {
+                    return Some(t.elapsed());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            None
+        };
+        let hushed = wait(&|v| v < 0.002, Duration::from_secs(10));
+        std::thread::sleep(Duration::from_secs(1));
+        let _ = app.kill();
+        let _ = app.wait();
+        let back = wait(&|v| (v - LEVEL).abs() < 0.001, Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(300));
+        let log = std::fs::read_to_string(dir.join("log.txt")).unwrap();
+        let left = dir.join("volumes.json").exists();
+        let _ = music.kill();
+        let _ = music.wait();
+        println!("turned down after {hushed:?}, back {back:?} after the kill; journal left: {left}; log: {}", log.trim());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(hushed.is_some() && back.is_some() && !left);
+    }
+
+    /// The app of killed_in_silence: turns the program of WEYRDRGB_SPLIT_PID down as the engine does.
+    #[test]
+    #[ignore]
+    fn whispering_app() {
+        let (Ok(dir), Ok(exe), Ok(pid)) = (std::env::var("WEYRDRGB_SPLIT_DIR"), std::env::var("WEYRDRGB_EXE"), std::env::var("WEYRDRGB_SPLIT_PID")) else { return };
+        let _t = wasapi::audio_thread();
+        let mut en = com::Enum::default();
+        let all = com::sessions(&en.get().cloned().unwrap(), &mut Default::default(), 0).unwrap();
+        let s = all.iter().find(|s| s.pid.to_string() == pid).unwrap();
+        let mut g = volguard::Guard::open_with(dir.as_ref(), exe.as_ref());
+        assert!(g.note(&s.key, "music.exe", com::get_vol(&s.sav)) && g.watched());
+        com::set_vol(&s.sav, LEVEL * WHISPER);
+        std::thread::sleep(Duration::from_secs(20));
+    }
+
+    /// The watcher with a real app and a real program, but without any sound (the program plays silence to
+    /// Windows' default output): WEYRDRGB_EXE=<WeyrdRGB.exe> cargo test killed_in_silence -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn killed_in_silence() {
+        let Ok(exe) = std::env::var("WEYRDRGB_EXE") else { return };
+        let _t = wasapi::audio_thread();
+        let mut en = com::Enum::default();
+        let en = en.get().cloned().unwrap();
+        let dir = std::env::temp_dir().join(format!("weyrdrgb-silent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut music = child("audio::split_tests::music_program", &[("WEYRDRGB_SPLIT_PLAY", &com::default_id(&en, eRender)), ("WEYRDRGB_SPLIT_SILENT", "1")]);
+        std::thread::sleep(Duration::from_secs(1));
+        let all = com::sessions(&en, &mut Default::default(), 0).unwrap();
+        com::set_vol(&all.iter().find(|s| s.pid == music.id()).unwrap().sav, LEVEL);
+        let mut app = child("audio::split_tests::whispering_app", &[("WEYRDRGB_SPLIT_DIR", &dir.display().to_string()), ("WEYRDRGB_EXE", &exe), ("WEYRDRGB_SPLIT_PID", &music.id().to_string())]);
+        std::thread::sleep(Duration::from_secs(1));
+        let hushed = volume_of(&en, music.id());
+        let _ = app.kill();
+        let _ = app.wait();
+        std::thread::sleep(Duration::from_millis(500));
+        let (back, left) = (volume_of(&en, music.id()), dir.join("volumes.json").exists());
+        // Windows keeps the volume for the next time this exe plays
+        if let Some(s) = com::sessions(&en, &mut Default::default(), 0).unwrap().iter().find(|s| s.pid == music.id()) {
+            com::set_vol(&s.sav, 1.0);
+        }
+        let _ = music.kill();
+        let _ = music.wait();
+        std::fs::remove_dir_all(&dir).unwrap();
+        println!("volume while turned down {hushed:?}, after the kill {back:?}, journal left: {left}");
+        assert!(hushed.unwrap() < 0.002 && (back.unwrap() - LEVEL).abs() < 0.001 && !left);
+    }
+
+    #[test]
+    fn a_split_program_is_kept_until_it_falls_silent() {
+        let t = |pid: u32, dev: &str| Target { pid, exe: format!("{pid}.exe"), dev: dev.into() };
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        assert!(split_pick(None, &[], false, t0).is_none());
+        let a = split_pick(None, &[t(1, "a"), t(2, "a")], false, t0);
+        assert_eq!(a, Some((t(1, "a"), t0)));
+        // another one before it in the list changes nothing
+        let a = split_pick(a, &[t(2, "a"), t(1, "a")], true, at(5));
+        assert_eq!(a, Some((t(1, "a"), at(5))));
+        // moved to another output
+        let a = split_pick(a, &[t(1, "b")], true, at(6));
+        assert_eq!(a, Some((t(1, "b"), at(6))));
+        // silent: kept for a while, unless another plays
+        assert_eq!(split_pick(a.clone(), &[], true, at(20)), a);
+        assert_eq!(split_pick(a.clone(), &[t(2, "a")], true, at(20)), Some((t(2, "a"), at(20))));
+        assert!(split_pick(a.clone(), &[], true, at(40)).is_none());
+        assert!(split_pick(a, &[], false, at(7)).is_none(), "it quit, or is no Media program any more");
+    }
+
+    #[test]
+    fn a_level_picked_in_the_mixer_while_whispering() {
+        let mut v = SessVol { base: 0.8, last: 0.8 * WHISPER, fac: WHISPER, whisper: true, seen: true, exe: String::new(), sav: None };
+        assert_eq!(v.moved_to(0.8 * WHISPER, WHISPER), None);
+        assert_eq!(v.moved_to(0.0, WHISPER), None, "0 % is what the mixer shows anyway");
+        assert_eq!(v.moved_to(0.5, WHISPER), Some(0.5));
+        // the usual scaling by ChatMix
+        (v.whisper, v.fac, v.last) = (false, 0.5, 0.4);
+        assert_eq!((v.moved_to(0.4, 0.5), v.moved_to(0.2, 0.5)), (None, Some(0.4)));
     }
 }

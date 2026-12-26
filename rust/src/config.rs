@@ -182,6 +182,8 @@ pub struct Config {
     /// hardware ChatMix: chat apps play to the headset's "Chat" device (Engine::route_app)
     #[serde(rename = "chatToHs")]
     pub chat_to_hs: bool,
+    /// the sound of one Media program split off without a cable (router::split; experimental)
+    pub split: bool,
     /// Equalizer APO also on a headset that has its own equalizer (off: only the headset's one works)
     #[serde(rename = "apoHs")]
     pub apo_hs: bool,
@@ -522,6 +524,7 @@ impl Default for Config {
             untested_eq: false,
             win_ctl: true,
             chat_to_hs: true,
+            split: false,
             apo_hs: false,
             ui_colors: Vec::new(),
             duck_level: 100,

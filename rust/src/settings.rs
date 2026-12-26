@@ -144,8 +144,8 @@ fn system_info() -> String {
     for x in &c {
         b += &format!("capture: {}{}{}\n", x.name, if x.default { " [default]" } else { "" }, if x.is_virtual { " [virtual]" } else { "" });
     }
-    let (rt, mic) = crate::router::status(&config::get());
-    b += &format!("routing: {rt:?}\nmic processing: {mic:?}\n");
+    let (rt, mic, split) = crate::router::status(&config::get());
+    b += &format!("routing: {rt:?}\nmic processing: {mic:?}\nsplit: {split:?}\n");
     for p in crate::vst::status() {
         b += &format!("vst: {} {}\n", p.name, p.err);
     }

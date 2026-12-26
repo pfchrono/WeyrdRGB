@@ -196,14 +196,24 @@ fn sessions_of_mgr(mgr: &IAudioSessionManager2, dev_id: &str, out: &mut Vec<Sess
     true
 }
 
+/// The output for tests that play sound (WEYRDRGB_TAP_OUT). Refused when it is Windows' default or a program plays
+/// there: someone would hear the test, also through a virtual output (a game stream to another device).
+#[cfg(test)]
+pub fn test_output() -> Option<String> {
+    let id = std::env::var("WEYRDRGB_TAP_OUT").ok()?;
+    let en = Enum::default().get().cloned().unwrap();
+    assert_ne!(default_id(&en, windows::Win32::Media::Audio::eRender), id, "this is Windows' default output");
+    let all = sessions(&en, &mut Default::default(), 0).unwrap();
+    assert!(!all.iter().any(|s| s.dev_id == id && s.state == windows::Win32::Media::Audio::AudioSessionStateActive), "a program plays to this output");
+    Some(id)
+}
+
 pub fn get_vol(sav: &ISimpleAudioVolume) -> f32 {
     unsafe { sav.GetMasterVolume() }.unwrap_or(0.0)
 }
 
-pub fn set_vol(sav: &ISimpleAudioVolume, v: f32) {
-    unsafe {
-        let _ = sav.SetMasterVolume(v.clamp(0.0, 1.0), std::ptr::null());
-    }
+pub fn set_vol(sav: &ISimpleAudioVolume, v: f32) -> bool {
+    unsafe { sav.SetMasterVolume(v.clamp(0.0, 1.0), std::ptr::null()) }.is_ok()
 }
 
 pub fn endpoint_volume(dev: &IMMDevice) -> Option<IAudioEndpointVolume> {

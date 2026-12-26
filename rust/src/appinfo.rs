@@ -2,7 +2,7 @@
 //! running processes.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::c_void,
     sync::{Mutex, mpsc},
     time::Duration,
@@ -322,6 +322,35 @@ pub fn is_visible(h: HWND) -> bool {
     unsafe { IsWindowVisible(h).as_bool() }
 }
 
+/// The process and all its descendants.
+pub fn process_tree(pid: u32) -> HashSet<u32> {
+    let mut parents = Vec::new();
+    unsafe {
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut pe = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut ok = Process32FirstW(snap, &mut pe).is_ok();
+            while ok {
+                parents.push((pe.th32ProcessID, pe.th32ParentProcessID));
+                ok = Process32NextW(snap, &mut pe).is_ok();
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+    tree_of(pid, &parents)
+}
+
+/// all — (process, its parent).
+fn tree_of(pid: u32, all: &[(u32, u32)]) -> HashSet<u32> {
+    let mut tree = HashSet::from([pid]);
+    loop {
+        let n = tree.len();
+        tree.extend(all.iter().filter(|(p, parent)| *p != 0 && tree.contains(parent)).map(|(p, _)| *p).collect::<Vec<_>>());
+        if tree.len() == n {
+            return tree;
+        }
+    }
+}
+
 /// Running processes (lower-case exe name → PID): an app that is silent right now (no audio
 /// session, like Discord outside a voice channel) is not "not running", and gets its icon.
 pub fn running_procs() -> HashMap<String, u32> {
@@ -342,6 +371,13 @@ pub fn running_procs() -> HashMap<String, u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_with_all_below_it() {
+        let all = [(0, 0), (4, 0), (12, 10), (11, 10), (10, 4), (13, 12), (20, 4)];
+        assert_eq!(tree_of(10, &all), HashSet::from([10, 11, 12, 13]));
+        assert_eq!(tree_of(99, &all), HashSet::from([99]));
+    }
 
     /// App icons for the mock (tools/mock/icons, not in git), extracted the way the app does:
     /// WEYRDRGB_ICON_DUMP="<out dir>|<exe path>;<exe path>…" cargo test -- --ignored icon_dump
