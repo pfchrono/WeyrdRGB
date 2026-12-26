@@ -1,6 +1,6 @@
 [package]
 name = "weyrdrgb"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "RGB lighting and headset audio in one tray app"
 license = "GPL-3.0-only"

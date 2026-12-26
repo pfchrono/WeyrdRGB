@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-26)
+
+### New
+
+- Lights that follow the sound of the PC
+
 ## 0.6.1 (2026-12-26)
 
 ### New
