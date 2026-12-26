@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 (2026-12-25)
+
+### New
+
+- The About page shows the day of the version
+- Temperatures and fan speeds of the graphics card, processor and motherboard
+
 ## 0.4.0 (2026-12-25)
 
 ### New
