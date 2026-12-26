@@ -3,7 +3,7 @@
 
 use windows::{
     Win32::System::Services::{
-        CloseServiceHandle, ControlService, OpenSCManagerW, OpenServiceW, QueryServiceStatus, QueryServiceStatusEx, SC_HANDLE, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_CONTROL_STOP, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
+        ChangeServiceConfigW, CloseServiceHandle, ControlService, ENUM_SERVICE_TYPE, OpenSCManagerW, OpenServiceW, QueryServiceStatus, QueryServiceStatusEx, SC_HANDLE, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_CONTROL_STOP, SERVICE_DEMAND_START, SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
         SERVICE_START, SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STATUS_PROCESS, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
     },
     core::{HSTRING, PCWSTR},
@@ -11,6 +11,8 @@ use windows::{
 
 /// ASUS Aura: its service redraws the motherboard and its addressable header.
 const AURA: &str = "LightingService";
+/// Razer's Chroma SDK, in the order to stop them: while they run, games with Razer's library speak to them.
+const RAZER: [&str; 3] = ["Razer Chroma SDK Service", "Razer Chroma SDK Server", "Razer Chroma SDK Diagnostic Service"];
 /// PawnIO, a signed driver by namazso: the way to the SMBus, where memory lights are.
 const PAWNIO: &str = "PawnIO";
 pub const ELEVATED_ARG: &str = "--service";
@@ -76,9 +78,38 @@ fn ask(op: &str) -> bool {
     r == Some(0)
 }
 
-/// (background thread; Windows asks for administrator rights) Has Razer's library put in Windows' folder.
-pub fn place_library(from: &std::path::Path) -> bool {
-    ask(&format!("library-place \"{}\"", from.display()))
+/// Razer's Chroma services: "" — not installed, "running" (any of them), "stopped".
+pub fn razer() -> &'static str {
+    let all = RAZER.map(run_state);
+    ["running", "stopped"].into_iter().find(|s| all.contains(s)).unwrap_or("")
+}
+
+/// (background thread; Windows asks for administrator rights) Stops Razer's Chroma services and keeps them
+/// from starting with Windows, or has them run again.
+pub fn set_razer(run: bool) -> bool {
+    ask(if run { "razer-start" } else { "razer-stop" })
+}
+
+/// (background thread; Windows asks for administrator rights) Runs Razer's installer, the one in that file.
+pub fn run_razer_installer(from: &std::path::Path) -> bool {
+    ask(&format!("razer-install \"{}\"", from.display()))
+}
+
+/// (the elevated copy)
+fn turn_razer(run: bool) -> i32 {
+    let mut names = RAZER;
+    if run {
+        names.reverse();
+    }
+    names.into_iter().filter(|n| !run_state(n).is_empty()).map(|n| start_by_itself(n, run).max(turn(n, run))).max().unwrap_or(3)
+}
+
+/// Whether a service starts with Windows, or only when something asks for it.
+fn start_by_itself(name: &str, yes: bool) -> i32 {
+    let Some(s) = open(name, SERVICE_CHANGE_CONFIG) else { return 3 };
+    let (same, start) = (SERVICE_NO_CHANGE, if yes { SERVICE_AUTO_START } else { SERVICE_DEMAND_START });
+    let r = unsafe { ChangeServiceConfigW(s.0, ENUM_SERVICE_TYPE(same), start, SERVICE_ERROR(same), None, None, None, None, None, None, None) };
+    if r.is_ok() { 0 } else { 4 }
 }
 
 /// The driver for memory lights is installed.
@@ -115,7 +146,9 @@ pub fn elevated(op: &str, arg: &str) -> i32 {
         "aura-stop" => turn(AURA, false),
         "lights-install" => super::service::setup::install(),
         "lights-remove" => super::service::setup::remove(),
-        "library-place" => super::live::library::place(arg.as_ref()),
+        "razer-install" => super::live::library::run(arg.as_ref()),
+        "razer-start" => turn_razer(true),
+        "razer-stop" => turn_razer(false),
         _ => 2,
     }
 }

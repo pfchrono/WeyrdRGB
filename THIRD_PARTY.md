@@ -33,7 +33,7 @@ own library, are ported to our code from `crates/neuron-host/src/adapters/chroma
 Copyright (c) 2026 Woflo Labs; changed and shortened in 2026. The files in `rust/src/rgb/live/data` (a table and records of a
 game, for tests) are from there too, unchanged. GPL-3.0-or-later, with an additional permission by its authors that is not
 used here; the same text as [LICENSE](LICENSE). No file of Razer's is included; the app
-can fetch one from Razer's server when the user asks for it, under Razer's license.
+can fetch Razer's own installer from Razer's server when the user asks for it, under Razer's license.
 That newer games call on a pipe, and the registry value the library waits for, we learned from
 [OpenSynapse](https://github.com/A1mAssist/OpenSynapse); no code of it is used.
 
@@ -195,9 +195,6 @@ Compiled into `Arcmix.exe` from crates.io (exact versions in `rust/Cargo.lock`):
 | `webview2-com`, `webview2-com-sys` | MIT | the [webview2-rs](https://github.com/wravery/webview2-rs) authors |
 | `serde`, `serde_core`, `serde_json`, `itoa`, `zmij`, `thiserror` | MIT or Apache-2.0 (`zmij`: MIT) | their authors (David Tolnay and contributors) |
 | `memchr` | MIT or Unlicense | Copyright (c) 2015 Andrew Gallant |
-| `lzma-rs` | MIT | Copyright (c) 2017 - 2018 Guillaume Endignoux |
-| `byteorder` | MIT or Unlicense | Copyright (c) 2015 Andrew Gallant |
-| `crc`, `crc-catalog` | MIT or Apache-2.0 | Copyright (c) 2017 crc-rs Developers |
 
 Arcmix uses them under the MIT license:
 

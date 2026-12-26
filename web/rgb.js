@@ -150,7 +150,8 @@ window.RgbTab = function (h) {
   // Razer's library for games: offered while it is all that is missing
   var razOpen = false, razWas = '';
   $('razBtn').onclick = function () { razOpen = !razOpen; drawLibrary(); };
-  $('razGet').onclick = function () { razOpen = false; send({ library: 'fetch' }); };
+  $('razGet').onclick = function () { razOpen = false; send({ library: 'install' }); };
+  $('razSvcBtn').onclick = function () { send({ razer: R.razer === 'stopped' ? 'start' : 'stop' }); };
   $('razTerms').onclick = function () { api('/api/open', { url: 'https://www.razer.com/legal/razer-end-user-license-agreement' }); };
   $('razSite').onclick = function () { api('/api/open', { url: 'https://www.razer.com/synapse-4' }); };
   function drawLibrary() {
@@ -162,9 +163,14 @@ window.RgbTab = function (h) {
     hide('razRow', !ask && !busy); hide('razBtn', busy); hide('razBox', !razOpen);
     hide('razSite', R.library !== 'unreachable');
     $('razBtn').setAttribute('aria-expanded', String(razOpen));
-    $('razSub').textContent = { busy: 'Getting it from Razer. Windows may ask for permission…',
+    var rz = R.razer;
+    hide('razSvc', !rz || !(R.games.live || rz === 'stopped')); hide('razSvcBtn', rz === 'busy');
+    $('razSvcBtn').textContent = rz === 'stopped' ? 'Resume' : 'Pause';
+    $('razSvcSub').textContent = { busy: 'Just a moment. Windows may ask for permission…', failed: 'They could not be paused. Try again.',
+      stopped: R.games.live ? 'Paused. Games with Razer’s library speak to WeyrdRGB' : 'Paused' }[rz] || 'Running: games with Razer’s library speak to them, not to WeyrdRGB. Razer Synapse needs them for its lights';
+    $('razSub').textContent = { busy: 'Running Razer’s installer. Windows may ask for permission…',
       unreachable: 'It could not be downloaded from Razer. Try again later, or install Razer Synapse, which brings it too.',
-      failed: 'The file was not put in place. Try again.' }[R.library] || 'RzChromaSDK64.dll is not on this PC';
+      failed: 'Razer’s installer did not finish. Try again.' }[R.library] || 'RzChromaSDK64.dll is not on this PC';
   }
 
   $('arcBtn').onclick = function () { this.disabled = true; api('/api/apo', { op: 'takeover' }); };
@@ -291,7 +297,8 @@ window.RgbTab = function (h) {
   function drawGames() {
     on('swRgbLive', R.games.live);
     $('rgbLiveSub').textContent = !R.games.live ? 'Those that send effects to SteelSeries GG or Razer Chroma'
-      : R.native_missing === 'taken' ? 'Razer’s own Chroma service is running: games that use it keep sending their effects there'
+      : R.native_missing === 'taken' && R.razer !== 'running' ? 'Another program stands in for Razer’s Chroma service: games that use it send their effects there'
+      : R.native_missing === 'taken' ? 'Razer’s own Chroma service is running: games that use it send their effects there. Pause it below'
       : R.chroma_taken ? 'Another program holds the Razer Chroma port: some Chroma games are not heard'
       : R.native_missing === 'service' ? 'Games such as Warframe also need the light service: see Memory and drive lights below'
       : R.native_missing === 'library' ? 'Listening. Games such as Warframe also need a file from Razer: see below'

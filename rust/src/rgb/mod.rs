@@ -198,8 +198,10 @@ pub struct Patch {
     aura: String,
     /// "install" the driver for memory lights
     memory: String,
-    /// "fetch" Razer's library for games
+    /// "install" what brings Razer's library for games
     library: String,
+    /// "stop" | "start" Razer's Chroma services
+    razer: String,
     /// "install" (or replace) | "remove" our light service
     service: String,
 }
@@ -226,14 +228,24 @@ pub fn patch(p: Patch) {
             server::notify_subs();
         });
     }
-    if p.library == "fetch" && std::mem::replace(&mut shared().library, "busy") != "busy" {
+    if p.library == "install" && std::mem::replace(&mut shared().library, "busy") != "busy" {
         std::thread::spawn(|| {
-            let r = live::library::fetch();
+            let r = live::library::install();
             shared().library = match r {
                 Ok(()) => "",
                 Err(live::library::Failed::Download) => "unreachable",
-                Err(live::library::Failed::Place) => "failed",
+                Err(live::library::Failed::Install) => "failed",
             };
+            refresh_aura();
+            server::notify_subs();
+        });
+    }
+    if matches!(p.razer.as_str(), "stop" | "start") && std::mem::replace(&mut shared().razer, "busy") != "busy" {
+        let run = p.razer == "start";
+        std::thread::spawn(move || {
+            let ok = conflicts::set_razer(run);
+            shared().razer = if ok || run { "" } else { "failed" };
+            refresh_aura();
             server::notify_subs();
         });
     }
@@ -358,8 +370,10 @@ struct Shared {
     aura: &'static str,
     /// the driver for memory lights: "" fine, "missing", "busy" installing, "failed"
     memory: &'static str,
-    /// fetching Razer's library: "", "busy", "unreachable", "failed" (not put in place)
+    /// fetching Razer's library: "", "busy", "unreachable", "failed" (the installer did not finish)
     library: &'static str,
+    /// Razer's Chroma services: "" not installed, "running", "stopped", "busy", "failed" (not stopped)
+    razer: &'static str,
     /// our light service: "" not known yet, "on", "missing", "stopped", "old", "busy" with it, "failed" to
     /// install
     service: &'static str,
@@ -369,7 +383,7 @@ struct Shared {
     live: Option<String>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", library: "", service: "", devs: Vec::new(), playing: game::Playing::NONE, live: None });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", library: "", razer: "", service: "", devs: Vec::new(), playing: game::Playing::NONE, live: None });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -398,6 +412,7 @@ pub struct StateJson {
     aura: &'static str,
     memory: &'static str,
     library: &'static str,
+    razer: &'static str,
     service: &'static str,
     /// the light service can be installed from this copy of the app
     installed: bool,
@@ -452,6 +467,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         aura: s.aura,
         memory: s.memory,
         library: s.library,
+        razer: s.razer,
         service: s.service,
         installed: service::setup::installed(),
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
@@ -473,6 +489,14 @@ fn memory_now(was: &'static str, installed: bool) -> &'static str {
     }
 }
 
+/// The same about Razer's Chroma services; `state` as `conflicts::razer` gives it.
+fn razer_now(was: &'static str, state: &'static str) -> &'static str {
+    match (was, state) {
+        ("busy", _) | ("failed", "running") => was,
+        _ => state,
+    }
+}
+
 /// The same about our light service; `state` as `conflicts::light_service_state` gives it.
 fn service_now(was: &'static str, state: &str, other_rev: bool) -> &'static str {
     match (was, state, other_rev) {
@@ -488,13 +512,14 @@ fn service_now(was: &'static str, state: &str, other_rev: bool) -> &'static str 
 pub use helper::sensors as board_sensors;
 
 fn refresh_aura() {
-    let (now, driver, ours) = (conflicts::aura(), conflicts::memory_driver(), conflicts::light_service_state());
+    let (now, driver, ours, theirs) = (conflicts::aura(), conflicts::memory_driver(), conflicts::light_service_state(), conflicts::razer());
     let changed = {
         let mut s = shared();
         let memory = memory_now(s.memory, driver);
         let service = service_now(s.service, ours, helper::OTHER_REV.load(Ordering::Relaxed));
-        let changed = (s.aura, s.memory, s.service) != (now, memory, service);
-        (s.aura, s.memory, s.service) = (now, memory, service);
+        let razer = razer_now(s.razer, theirs);
+        let changed = (s.aura, s.memory, s.service, s.razer) != (now, memory, service, razer);
+        (s.aura, s.memory, s.service, s.razer) = (now, memory, service, razer);
         changed
     };
     if changed {
@@ -957,6 +982,13 @@ mod tests {
         sanitize(&mut c);
         let ok = Look { speed: 1, ..Default::default() };
         assert_eq!((&c.all, &c.dev["a"], &c.profiles[0].all, c.brightness), (&ok, &ok, &ok, 100));
+    }
+
+    #[test]
+    fn the_state_of_razers_services() {
+        assert_eq!([razer_now("", ""), razer_now("", "running"), razer_now("running", "stopped"), razer_now("stopped", "")], ["", "running", "stopped", ""]);
+        // a try that failed is told until they stop; "busy" ends by itself
+        assert_eq!([razer_now("failed", "running"), razer_now("failed", "stopped"), razer_now("busy", "stopped")], ["failed", "stopped", "busy"]);
     }
 
     #[test]
