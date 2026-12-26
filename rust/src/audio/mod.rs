@@ -552,29 +552,62 @@ impl SessVol {
     }
 }
 
-/// The program split off now (router::split) and when it last played.
-type SplitPick = Option<(Target, Instant)>;
+/// A program split off now (router::split) and when it last played.
+type SplitPick = (Target, Instant);
 /// A split program that stays silent this long is let go: its output stream would keep the computer awake.
 const SPLIT_IDLE: Duration = Duration::from_secs(30);
+/// Each split program has its own capture and output.
+const SPLIT_MAX: usize = 8;
 
-/// Which Media program to split: the current one while it plays (or fell silent just now and no other plays),
-/// otherwise the first that plays. here — the current one still runs as a Media program.
-fn split_pick(cur: SplitPick, playing: &[Target], here: bool, now: Instant) -> SplitPick {
-    if let Some((t, at)) = cur
-        && here
-    {
-        if playing.contains(&t) {
-            return Some((t, now));
+/// The programs of Chat and Media that can be split, whether they play now, and those that cannot, with the
+/// reason. all — every session: (its program with the category, it plays now); kept — a silent program that is
+/// split still; tree — a process with its descendants, whose sound Windows copies together; mic — the cable of
+/// microphone processing: what plays into it is for the others to hear, as it is.
+fn splittable(all: &[(Target, bool)], kept: impl Fn(u32) -> bool, tree: impl Fn(u32) -> HashSet<u32>, mic: &str) -> (Vec<(Target, bool)>, Vec<(Target, String)>) {
+    let (mut ok, mut no) = (Vec::<(Target, bool, HashSet<u32>)>::new(), Vec::<(Target, String)>::new());
+    // the sessions that play first: they say where the program plays
+    let silent = all.iter().filter(|(t, playing)| !*playing && kept(t.pid));
+    for (t, _) in all.iter().filter(|(_, playing)| *playing).chain(silent).filter(|(t, _)| t.cat != "game") {
+        if ok.iter().any(|(x, ..)| x.pid == t.pid) || no.iter().any(|(x, _)| x.pid == t.pid) {
+            continue;
         }
-        // it moved to another output
-        if let Some(n) = playing.iter().find(|n| n.pid == t.pid) {
-            return Some((n.clone(), now));
-        }
-        if playing.is_empty() && now.duration_since(at) < SPLIT_IDLE {
-            return Some((t, at));
+        let tr = tree(t.pid);
+        let has = |f: &dyn Fn(&Target, bool) -> bool| all.iter().any(|(x, playing)| tr.contains(&x.pid) && f(x, *playing));
+        let why = if has(&|x, _| x.cat != t.cat) {
+            "it started a program of another group"
+        } else if !mic.is_empty() && has(&|x, _| x.dev == mic) {
+            "it also plays into the microphone's cable"
+        } else if has(&|x, playing| playing && x.dev != t.dev) {
+            "it plays to two devices at once"
+        } else {
+            let playing = has(&|_, playing| playing);
+            ok.push((t.clone(), playing, tr));
+            continue;
+        };
+        no.push((t.clone(), why.into()));
+    }
+    // a program inside another one is heard in the copy of that one
+    let inner: HashSet<u32> = ok.iter().filter(|(t, ..)| ok.iter().any(|(x, _, tr)| x.pid != t.pid && tr.contains(&t.pid))).map(|(t, ..)| t.pid).collect();
+    (ok.into_iter().filter(|(t, ..)| !inner.contains(&t.pid)).map(|(t, playing, _)| (t, playing)).collect(), no)
+}
+
+/// Which programs to split: the current ones while they play or fell silent just now, then the others that play.
+/// can — see splittable.
+fn split_pick(cur: Vec<SplitPick>, can: &[(Target, bool)], now: Instant) -> Vec<SplitPick> {
+    let mut out: Vec<SplitPick> = Vec::new();
+    for (t, at) in cur {
+        match can.iter().find(|(n, _)| n.pid == t.pid) {
+            Some((n, true)) => out.push((n.clone(), now)), // it may have moved to another output
+            Some((n, false)) if now.duration_since(at) < SPLIT_IDLE => out.push((Target { cat: n.cat, ..t }, at)),
+            _ => {}
         }
     }
-    playing.first().map(|t| (t.clone(), now))
+    for (n, _) in can.iter().filter(|(_, playing)| *playing) {
+        if out.len() < SPLIT_MAX && !out.iter().any(|(t, _)| t.pid == n.pid) {
+            out.push((n.clone(), now));
+        }
+    }
+    out
 }
 
 /// The user's level of an app scaled right now (ChatMix, ducking) in another session, or when its last
@@ -627,7 +660,7 @@ pub struct Engine {
     sess_mgrs: com::SessMgrs,
     /// the changed volumes on disk, for when the app dies
     guard: volguard::Guard,
-    split: SplitPick,
+    split: Vec<SplitPick>,
 }
 
 pub(crate) static SELF_PID: LazyLock<u32> = LazyLock::new(std::process::id);
@@ -668,7 +701,7 @@ fn engine_loop(rx: Receiver<Msg>) {
         let now = Instant::now();
         let mut deadline = next_tick;
         // a split program is looked after more often: it may open another stream
-        let split_due = split::live().map(|_| now + Duration::from_secs(1));
+        let split_due = split::any_live().then(|| now + Duration::from_secs(1));
         for d in [start_due, dev_due, e.dk.next, e.act.next, split_due].into_iter().flatten() {
             deadline = deadline.min(d);
         }
@@ -706,7 +739,7 @@ fn engine_loop(rx: Receiver<Msg>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let now = Instant::now();
-        if split::live().is_some() && split_look.elapsed() >= Duration::from_secs(1) {
+        if split::any_live() && split_look.elapsed() >= Duration::from_secs(1) {
             split_look = now;
             util::safely("split", || e.apply(false));
         }
@@ -802,7 +835,7 @@ impl Engine {
             hw_prev: HashSet::new(),
             sess_mgrs: com::SessMgrs::default(),
             guard: volguard::Guard::default(),
-            split: None,
+            split: Vec::new(),
         }
     }
 
@@ -900,21 +933,27 @@ impl Engine {
                 Vec::new()
             }
         };
-        let hush = if restore { None } else { split::live() };
-        let mut hushed = None; // whether every session of the split program whispers
-        let mut split_playing: Vec<Target> = Vec::new();
+        let split_on = cfg.split_live() && !restore;
+        let live = if split_on { split::live() } else { Vec::new() };
+        // Windows copies the sound of a program's child processes too
+        let procs = if split_on { appinfo::parents() } else { Vec::new() };
+        let hush_of: HashMap<u32, u64> = live.iter().flat_map(|(a, pid)| appinfo::tree_of(*pid, &procs).into_iter().map(|p| (p, *a))).collect();
+        // attempt → a session of its program is not turned down; those that are
+        let mut hushed: HashMap<u64, (bool, Vec<split::SessCtl>)> = HashMap::new();
+        let mut split_all: Vec<(Target, bool)> = Vec::new();
+        let mic_cable = if cfg.mic_fx_live() { cfg.mic_fx.out.clone() } else { String::new() };
         let owed_before = self.guard.owed_len();
-        if restore {
-            split::revoke();
+        if !split_on {
+            split::revoke_all();
         }
-        // Windows copies the sound of the program's child processes too
-        let hush_pids = hush.map(|(_, pid)| appinfo::process_tree(pid)).unwrap_or_default();
-        let mut hush_vols = Vec::new();
         for s in &sessions {
             if s.pid == *SELF_PID && collect && listen.contains(&s.dev_id) && !s.sys {
                 // own sound ("listen to yourself", mic sounds): untouched, but counted to recognise a
                 // chat session that repeats everything playing on the headset
-                self.duck_collect("self", &s.key, SELF_EXE, s.pid, s, true);
+                // (not with the copies of split programs in it: those are counted as themselves)
+                if !split::any_live() {
+                    self.duck_collect("self", &s.key, SELF_EXE, s.pid, s, true);
+                }
                 continue;
             }
             if s.pid == 0 || s.state == AudioSessionStateExpired || s.pid == *SELF_PID {
@@ -965,14 +1004,22 @@ impl Engine {
             }
             if playing && meter {
                 self.act_collect(&exe, &s.key, cat, s.pid, s);
-                if cat == "chat" {
+                if cat == "chat" && !split::has_level(s.pid) {
                     self.pm.want_pid(s.pid, &exe);
                 }
             }
-            if playing && cat == "media" && !s.sys && !mixes_others(&exe) {
-                split_playing.push(Target { pid: s.pid, exe: exe.clone(), dev: s.dev_id.clone() });
+            if split_on && !s.sys && !mixes_others(&exe) {
+                split_all.push((Target { pid: s.pid, exe: exe.clone(), dev: s.dev_id.clone(), cat }, playing));
             }
-            let mut whisper = hush_pids.contains(&s.pid);
+            let mut attempt = hush_of.get(&s.pid).copied();
+            if let Some(a) = attempt.filter(|_| cat == "game") {
+                // a game started by a split program, or one just moved to Game: never turned down, so there is
+                // no copy either
+                hushed.entry(a).or_default().0 = true;
+                split::revoke(a);
+                attempt = None;
+            }
+            let mut whisper = attempt.is_some();
             let mut factor = 1.0f32; // media: ChatMix does not apply
             match cat {
                 "game" => factor = game as f32 / 100.0 * self.dk.cur,
@@ -1042,8 +1089,10 @@ impl Engine {
                 if whisper && !safe {
                     whisper = false;
                     factor /= WHISPER;
-                    hushed = Some(false);
-                    split::revoke();
+                    if let Some(a) = attempt {
+                        hushed.entry(a).or_default().0 = true;
+                        split::revoke(a);
+                    }
                 }
             }
             let target = sv.base * factor;
@@ -1055,8 +1104,11 @@ impl Engine {
             }
             sv.last = last;
             if whisper {
-                hushed = Some(set && hushed.unwrap_or(true));
-                hush_vols.push(s.sav.clone());
+                if let Some(a) = attempt {
+                    let h = hushed.entry(a).or_default();
+                    h.0 |= !set;
+                    h.1.push((s.sav.clone(), windows::core::Interface::cast(&s.ctl).ok()));
+                }
             }
             if set {
                 (sv.fac, sv.whisper) = (factor, whisper);
@@ -1067,8 +1119,12 @@ impl Engine {
                 self.vols.remove(&s.key); // the user's level is back — no more tracking
             }
         }
-        if let (Some((attempt, _)), Some(true)) = (hush, hushed) {
-            split::hushed(attempt, hush_vols);
+        for (a, (loud, vols)) in hushed {
+            if loud {
+                split::revoke(a);
+            } else {
+                split::hushed(a, vols);
+            }
         }
         // finished sessions; one that ended scaled leaves the app's level for its next session, and gets it
         // back itself: Windows remembers the last volume of an app and starts it with that
@@ -1084,17 +1140,26 @@ impl Engine {
         }
         self.vols.retain(|_, v| v.seen);
         self.guard.keep(self.vols.iter().filter(|(_, v)| v.fac < 0.999).map(|(k, v)| (k.as_str(), v.exe.as_str(), v.base)), owed_before, !restore);
-        self.split = if cfg.split && !restore && !cfg.route_live() {
+        let mut refused = Vec::new();
+        self.split = if split_on {
+            let kept = |pid: u32| self.split.iter().any(|(t, _)| t.pid == pid);
+            let (can, mut no) = splittable(&split_all, kept, |pid| appinfo::tree_of(pid, &procs), &mic_cable);
             // one that failed again and again gives way to the others
-            if split_playing.iter().any(|t| split::gave_up(t.pid).is_none()) {
-                split_playing.retain(|t| split::gave_up(t.pid).is_none());
+            let (mut left, mut failed) = (Vec::new(), Vec::new());
+            for (t, playing) in can {
+                match split::gave_up(t.pid) {
+                    Some(e) => failed.push((t, e)),
+                    None => left.push((t, playing)),
+                }
             }
-            let here = self.split.as_ref().is_some_and(|(t, _)| seen_pid.contains(&t.pid) && cfg.category(&t.exe) == "media");
-            split_pick(self.split.take(), &split_playing, here, Instant::now())
+            no.append(&mut failed);
+            let picked = split_pick(std::mem::take(&mut self.split), &left, Instant::now());
+            refused = no;
+            picked
         } else {
-            None
+            Vec::new()
         };
-        split::set_target(self.split.as_ref().map(|(t, _)| t.clone()));
+        split::set_targets(self.split.iter().map(|(t, _)| t.clone()).collect(), refused);
         self.duck_end(game);
         // a volume set for an app with no sound yet is kept: volume memory puts it in place once it plays
         for (exe, &v) in &pend {
@@ -1479,6 +1544,7 @@ mod split_tests {
         let (mut n, mut tmp, t0) = (0usize, Vec::new(), Instant::now());
         let (rate, ch) = (out.fmt.rate as usize, out.fmt.channels);
         let silent = std::env::var("WEYRDRGB_SPLIT_SILENT").is_ok();
+        let hz: f32 = std::env::var("WEYRDRGB_SPLIT_HZ").map_or(1000.0, |v| v.parse().unwrap());
         while t0.elapsed() < Duration::from_secs(40) {
             out.wait(50);
             let free = out.buf_frames - out.padding().unwrap();
@@ -1489,7 +1555,7 @@ mod split_tests {
                     if silent {
                         continue;
                     }
-                    f[0] = 0.3 * ((at % rate) as f32 / rate as f32 * 1000.0 * std::f32::consts::TAU).sin();
+                    f[0] = 0.3 * ((at % rate) as f32 / rate as f32 * hz * std::f32::consts::TAU).sin();
                     if at % (rate / 2) < rate / 200 {
                         f[1] = 0.5 * ((at % rate) as f32 / rate as f32 * 3000.0 * std::f32::consts::TAU).sin();
                     }
@@ -1522,7 +1588,7 @@ mod split_tests {
         let (mut e, _) = engine();
         e.guard = volguard::Guard::open_with(dir.as_ref(), exe.as_ref());
         e.apply(false);
-        let p = TestSplit::start(split::target().unwrap());
+        let p = TestSplit::start(split::targets().remove(0));
         for _ in 0..800 {
             e.apply(false);
             std::thread::sleep(Duration::from_millis(50));
@@ -1578,7 +1644,7 @@ mod split_tests {
             e.apply(false);
             if split_on.is_none()
                 && t0.elapsed() > Duration::from_secs(3)
-                && let Some(t) = split::target()
+                && let Some(t) = split::targets().pop()
             {
                 assert_eq!(t.pid, music.id());
                 split_on = Some(TestSplit::start(t));
@@ -1631,6 +1697,106 @@ mod split_tests {
         assert!((after / before - 1.0).abs() < 0.1, "as loud as before");
         assert!(!delays.is_empty() && delays.iter().all(|d| *d < 120.0));
         assert_eq!((was.2, now.2), (0, 0), "clicks before and with the split");
+    }
+
+    /// A program of Chat and one of Media at once: the balance, the equalizers, the level for ducking, and an
+    /// output that is muted for a while.
+    /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test groups_are_split -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn groups_are_split() {
+        let _t = wasapi::audio_thread();
+        let Some(id) = com::test_output() else { return };
+        let (mut e, en) = engine();
+        let me = std::env::current_exe().unwrap();
+        // a group goes by the name of the exe
+        let dir = std::env::temp_dir().join(format!("weyrdrgb-groups-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let talk = dir.join("weyrdrgb-testchat.exe");
+        std::fs::copy(&me, &talk).unwrap();
+        // (not config::set: that one writes a file)
+        let mut c = config::Config::default();
+        (c.split, c.duck_level) = (true, 100);
+        c.media = vec![util::base_name(&me.display().to_string()).to_lowercase()];
+        c.chat = vec!["weyrdrgb-testchat.exe".into()];
+        config::replace(c);
+        let play = |exe: &std::path::Path, hz: &str| {
+            let mut c = Command::new(exe);
+            c.args(["--ignored", "--exact", "audio::split_tests::music_program"]).stdout(Stdio::null());
+            c.env("WEYRDRGB_SPLIT_PLAY", &id).env("WEYRDRGB_SPLIT_HZ", hz).spawn().unwrap()
+        };
+        let mut kids = [play(&me, "1000"), play(&talk, "2000")];
+        let ear = wasapi::open(&en, &id, false, true).unwrap();
+        ear.start(0).unwrap();
+        let (ch, rate) = (ear.fmt.channels, ear.fmt.rate as usize);
+        // runs the engine for a while; the level of both tones over the last half second
+        let listen = |e: &mut Engine, ms: u64| {
+            let (mut tmp, mut left, t0) = (Vec::new(), Vec::new(), Instant::now());
+            while t0.elapsed() < Duration::from_millis(ms) {
+                std::thread::sleep(Duration::from_millis(20));
+                ear.capture_all(&mut tmp, |b, n| left.extend(b.chunks(ch).take(n).map(|f| f[0]))).unwrap();
+                e.apply(false);
+            }
+            let w = &left[left.len().saturating_sub(rate / 2)..];
+            [1000.0, 2000.0].map(|hz: f64| {
+                // short pieces: the pitch of a copy moves a little (matched clocks)
+                let parts = w.chunks_exact(rate / 50).map(|w| {
+                    let (mut c, mut s) = (0f64, 0f64);
+                    for (k, v) in w.iter().enumerate() {
+                        let (y, x) = (std::f64::consts::TAU * hz * k as f64 / rate as f64).sin_cos();
+                        (c, s) = (c + *v as f64 * x, s + *v as f64 * y);
+                    }
+                    2.0 * c.hypot(s) / w.len() as f64
+                });
+                parts.sum::<f64>() / (w.len() / (rate / 50)).max(1) as f64
+            })
+        };
+        let direct = listen(&mut e, 2000);
+        let t = split::targets();
+        let runs: Vec<TestSplit> = t.iter().cloned().map(TestSplit::start).collect();
+        let copied = listen(&mut e, 4000);
+        let open = t.iter().filter(|t| split::is_open(t.pid)).count();
+        let _ = t.iter().map(|t| split::take_level(t.pid, 0)).count();
+        std::thread::sleep(Duration::from_millis(200));
+        let levels: Vec<_> = t.iter().map(|t| (t.cat, split::take_level(t.pid, 0))).collect();
+        e.chat = 50;
+        let balanced = listen(&mut e, 1500);
+        e.chat = 100;
+        let mut curve = vec![0.0; 10];
+        curve[6] = -12.0; // 2 kHz
+        let chat = t.iter().position(|t| t.cat == "chat");
+        if let Some(i) = chat {
+            runs[i].set_eq(curve);
+        }
+        let equalized = listen(&mut e, 1500);
+        let muted = com::set_mute(&en, &id, true);
+        listen(&mut e, 2500);
+        com::set_mute(&en, &id, muted);
+        let after_mute: Vec<_> = runs.iter().map(|r| r.state().3).collect();
+        // one of them fails: only that one plays directly again
+        if let Some(i) = chat {
+            runs[i].stop();
+        }
+        let one_left = listen(&mut e, 1500);
+        let vols = kids.each_ref().map(|k| volume_of(&en, k.id()));
+        runs.iter().for_each(|r| r.stop());
+        e.apply(true);
+        for k in &mut kids {
+            let _ = k.kill();
+            let _ = k.wait();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        println!("Media and Chat, direct {direct:.3?}, split {copied:.3?}, Chat at 50% {balanced:.3?}, Chat with -12 dB {equalized:.3?}, Chat let go {one_left:.3?}");
+        println!("levels {levels:?}, errors after the mute {after_mute:?}, volumes at the end {vols:?}");
+        let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.1;
+        assert_eq!((t.len(), open), (2, 2));
+        assert!(near(copied[0], direct[0]) && near(copied[1], direct[1]), "as loud as before");
+        assert!(near(balanced[0], direct[0]) && near(balanced[1], direct[1] / 2.0), "the balance");
+        assert!(near(equalized[0], direct[0]) && near(equalized[1], direct[1] * 10f64.powf(-0.6)), "the equalizer of Chat only");
+        assert!(levels.iter().all(|(_, l)| l.is_some_and(|l| l > -20.0)), "ducking hears the program, not its whisper");
+        assert!(after_mute.iter().all(|e| e.is_empty()));
+        assert!(near(one_left[0], direct[0]) && near(one_left[1], direct[1]));
+        assert!(vols[0].unwrap() < 0.002 && vols[1].unwrap() > 0.5);
     }
 
     /// The app killed while the program whispers: the watcher gives the program its volume back.
@@ -1724,25 +1890,54 @@ mod split_tests {
         assert!(hushed.unwrap() < 0.002 && (back.unwrap() - LEVEL).abs() < 0.001 && !left);
     }
 
+    fn prog(pid: u32, cat: &'static str, dev: &str) -> Target {
+        Target { pid, exe: format!("{pid}.exe"), dev: dev.into(), cat }
+    }
+
     #[test]
-    fn a_split_program_is_kept_until_it_falls_silent() {
-        let t = |pid: u32, dev: &str| Target { pid, exe: format!("{pid}.exe"), dev: dev.into() };
+    fn split_programs_are_kept_until_they_fall_silent() {
+        let t = |pid: u32, dev: &str| prog(pid, "media", dev);
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
-        assert!(split_pick(None, &[], false, t0).is_none());
-        let a = split_pick(None, &[t(1, "a"), t(2, "a")], false, t0);
-        assert_eq!(a, Some((t(1, "a"), t0)));
-        // another one before it in the list changes nothing
-        let a = split_pick(a, &[t(2, "a"), t(1, "a")], true, at(5));
-        assert_eq!(a, Some((t(1, "a"), at(5))));
-        // moved to another output
-        let a = split_pick(a, &[t(1, "b")], true, at(6));
-        assert_eq!(a, Some((t(1, "b"), at(6))));
-        // silent: kept for a while, unless another plays
-        assert_eq!(split_pick(a.clone(), &[], true, at(20)), a);
-        assert_eq!(split_pick(a.clone(), &[t(2, "a")], true, at(20)), Some((t(2, "a"), at(20))));
-        assert!(split_pick(a.clone(), &[], true, at(40)).is_none());
-        assert!(split_pick(a, &[], false, at(7)).is_none(), "it quit, or is no Media program any more");
+        let pids = |v: &[SplitPick]| v.iter().map(|(t, _)| t.pid).collect::<Vec<_>>();
+        assert!(split_pick(vec![], &[(t(1, "a"), false)], t0).is_empty());
+        let a = split_pick(vec![], &[(t(1, "a"), true), (t(2, "a"), true)], t0);
+        assert_eq!(pids(&a), [1, 2]);
+        // moved to another output, the other one silent
+        let now = [(t(1, "b"), true), (t(2, "a"), false)];
+        let a = split_pick(a, &now, at(20));
+        assert_eq!(a, [(t(1, "b"), at(20)), (t(2, "a"), t0)]);
+        assert_eq!(pids(&split_pick(a.clone(), &now, at(40))), [1]);
+        assert_eq!(pids(&split_pick(a, &[(t(2, "a"), false), (t(3, "a"), true)], at(21))), [2, 3], "1 quit, or cannot be split any more");
+        let many: Vec<_> = (0..20).map(|i| (t(i, "a"), true)).collect();
+        assert_eq!(split_pick(vec![], &many, t0).len(), SPLIT_MAX);
+    }
+
+    #[test]
+    fn which_programs_can_be_split() {
+        // 1 started 2, 2 started 3; kept — split already
+        let all = |v: &[(Target, bool)], kept: &[u32]| {
+            let (ok, no) = splittable(v, |pid| kept.contains(&pid), |pid| appinfo::tree_of(pid, &[(1, 0), (2, 1), (3, 2), (4, 0)]), "mic");
+            (ok.iter().map(|(t, playing)| (t.pid, *playing)).collect::<Vec<_>>(), no.iter().map(|(t, _)| t.pid).collect::<Vec<_>>())
+        };
+        let (m, c) = (|pid: u32| prog(pid, "media", "a"), |pid: u32, dev: &str| prog(pid, "chat", dev));
+        // a game launcher in Chat with a game (silent for now) inside; the player next to it is fine
+        let v = [(c(1, "a"), true), (prog(3, "game", "a"), false), (m(4), true)];
+        assert_eq!(all(&v, &[]), (vec![(4, true)], vec![1]));
+        assert_eq!(all(&[(c(1, "a"), false), (prog(3, "game", "a"), false)], &[1]), (vec![], vec![1]), "split already, then a game came");
+        // the inner program of the same group comes with the outer one, unless that one is silent
+        assert_eq!(all(&[(m(2), true), (m(1), true)], &[]), (vec![(1, true)], vec![]));
+        assert_eq!(all(&[(m(2), true), (m(1), false)], &[]), (vec![(2, true)], vec![]));
+        // never both: whichever was split first
+        assert_eq!(all(&[(m(2), false), (m(1), true)], &[2]), (vec![(1, true)], vec![]));
+        assert_eq!(all(&[(m(2), true), (m(1), false)], &[1]), (vec![(1, true)], vec![]));
+        assert_eq!(all(&[(m(2), true), (m(1), false)], &[1, 2]), (vec![(1, true)], vec![]));
+        // the copy has the sound for both devices, and can play to one
+        assert_eq!(all(&[(c(4, "a"), true), (c(4, "b"), true)], &[]), (vec![], vec![4]));
+        assert_eq!(all(&[(c(4, "b"), false), (c(4, "a"), true)], &[]), (vec![(4, true)], vec![]));
+        // a soundboard for the others, even while it is silent there
+        assert_eq!(all(&[(c(4, "a"), true), (c(4, "mic"), false)], &[]), (vec![], vec![4]));
+        assert_eq!(all(&[(prog(4, "game", "a"), true)], &[]), (vec![], vec![]));
     }
 
     #[test]

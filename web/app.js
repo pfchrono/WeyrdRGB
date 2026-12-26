@@ -1334,6 +1334,9 @@
     var viaMod = !!(S.apoMod && S.apoMod.inst && !a.dev);
     $('eqNoteApo').textContent = tx(viaMod ? 'Діє на весь звук цього пристрою через модуль WeyrdRGB — без кабелів і без затримки.' : 'Діє на весь звук цього пристрою через Equalizer APO — без кабелів і без затримки.');
     if (viaApo) $('eqNoteSW').classList.add('hide');
+    $('eqNoteSW').textContent = !splitOn(S.cfg) || eqT === 'all' ? tx('Програмний еквалайзер категорії: діє лише на програми, що грають через маршрутизацію, і додається до еквалайзера гарнітури.')
+      : eqT === 'game' ? 'Applies to everything except the split Chat and Media programs, on top of the other equalizers. No added delay.'
+      : 'Applies to the ' + (eqT === 'chat' ? 'Chat' : 'Media') + ' programs that are split off, on top of the other equalizers.';
     renderApo(S, EQV.hwEq);
   }
   function setTarget(t) {
@@ -1518,7 +1521,7 @@
   // Esc only cancels the name: it does not reach the window's Esc (back / close)
   $('eqName').addEventListener('keydown', function (e) { if (e.key === 'Enter') nameOk(); if (e.key === 'Escape') { e.stopPropagation(); nameMode(''); } });
   // a group without a cable of its own: its tab leads to the routing settings
-  $('eqTarget').querySelectorAll('button').forEach(function (b) { b.onclick = function () { if (b.classList.contains('dim')) go('settings', 'dev', 'rtCard'); else setTarget(b.dataset.t); }; });
+  $('eqTarget').querySelectorAll('button').forEach(function (b) { b.onclick = function () { if (b.classList.contains('dim')) go('settings', 'dev', S && (S.cfg.route || {}).on && S.cfg.cables !== false ? 'rtCard' : 'splitCard'); else setTarget(b.dataset.t); }; });
 
   // ---------- профілі ----------
   $('profName').placeholder = tx('Назва профілю');
@@ -1676,14 +1679,19 @@
     if (el.dataset.h !== html && document.activeElement !== el) { el.innerHTML = html; el.dataset.h = html; }
     if (document.activeElement !== el) el.value = cur || '';
   }
-  // the split of one Media program: what it does right now
+  // Chat and Media without cables, in effect
+  function splitOn(c) { return !!(c.split && !((c.route || {}).on && c.cables !== false)); }
+  // what every split program does right now, a line for each
   function splitText(s, c) {
-    var p = s.split || {}, rc = c.route || {};
+    var l = s.split || [];
     if (!c.split) return [tx('Вимкнено'), ''];
-    if (rc.on && c.cables !== false) return ['Off while sound is routed through cables', ''];
-    if (!p.app) return ['Waiting for a Media program to play', ''];
-    var t = pipeText(p, true);
-    return [p.app + ' · ' + t[0], t[1]];
+    if (!splitOn(c)) return ['Off while sound is routed through cables', ''];
+    if (!l.length) return ['Waiting for a Chat or Media program to play', ''];
+    return [l.map(function (p) {
+      var name = p.app.replace(/\.exe$/i, '') + ' (' + (p.cat === 'chat' ? 'Chat' : 'Media') + ') · ';
+      if (p.state === 'on') return name + 'split, ' + tx('затримка') + ' ~' + p.latency + ' ' + tx('мс');
+      return name + (p.state === 'direct' ? 'plays directly: ' + p.err : 'starts when it makes sound');
+    }).join('\n'), l.some(function (p) { return p.state === 'on'; }) ? 'st-ok' : ''];
   }
   function pipeText(p, ready) {
     if (!p || !p.on) return [tx('Вимкнено'), ''];
@@ -2620,33 +2628,35 @@
     // on a headset with its own equalizer Equalizer APO works only if asked (apoHs)
     var ap = s.apo || {}, apoAvail = !!(ap.ready && ap.dev && !ap.sysfxOff) || !!(s.apoMod && s.apoMod.inst && !ap.dev);
     var rtSW = !!(s.route && s.route.running && (rcfg.game || rcfg.chat || rcfg.media));
-    var canSW = rtSW || apoAvail;
-    rcfg.all = canSW ? 'all' : '';
+    // Chat and Media split off without cables: each group has a curve, that of Game goes through the module
+    var spl = splitOn(c), canSW = rtSW || apoAvail || spl;
+    rcfg.all = rtSW || apoAvail ? 'all' : '';
     // the headset's own equalizer only on a headset tested with WeyrdRGB (or being checked: eq.shown); any
     // other gets the software one. A parametric one comes only when a tester turned it on (untestedEq;
     // otherwise the app does not report it at all)
     var hwEq = dev.eq && (dev.native !== false || dev.eq.kind === 'parametric' || dev.eq.shown) ? dev.eq : null;
+    var grpOn = function (k) { return spl ? k !== 'game' || !!(s.apoMod && s.apoMod.inst) : !!(rcfg[k] && s.route && s.route.running); };
     $('eqTarget').classList.toggle('hide', !canSW);
     if (canSW) {
       $('eqTarget').querySelector('[data-t=hw]').classList.toggle('hide', !hwEq);
       $('eqTarget').querySelector('[data-t=hw]').textContent = 'EQ' + (dev.name ? ' ' + dev.name : '');
-      // a group's own curve works only while the group plays into a virtual cable of its own (routing);
-      // without one its tab is dimmed and leads to the routing settings
+      $('eqTarget').querySelector('[data-t=all]').classList.toggle('hide', !rcfg.all);
+      // a group's own curve works only while the group is split off or plays into a virtual cable of its own;
+      // otherwise its tab is dimmed and leads to the settings
       ['game', 'chat', 'media'].forEach(function (k) {
-        var b = $('eqTarget').querySelector('[data-t=' + k + ']'), on = !!(rcfg[k] && s.route && s.route.running);
-        b.classList.toggle('hide', !feat('route'));
+        var b = $('eqTarget').querySelector('[data-t=' + k + ']'), on = grpOn(k);
+        b.classList.toggle('hide', !feat('route') && !spl);
         b.classList.toggle('dim', !on);
-        b.title = on ? '' : tx('Окрема крива групи працює, коли група грає у свій віртуальний кабель: Налаштування → Пристрої → Маршрутизація');
+        b.title = on ? '' : spl ? 'The curve of Game needs the WeyrdRGB module on this output' : 'A group has its own curve when Chat and Media are split off, or when it plays into its own virtual cable: Settings → Devices';
       });
     }
-    var grpOn = function (k) { return !!(rcfg[k] && s.route && s.route.running); };
-    if (eqT !== 'hw' && !(eqT === 'all' ? canSW : grpOn(eqT))) setTarget('hw');
+    if (eqT !== 'hw' && !(eqT === 'all' ? rcfg.all : grpOn(eqT))) setTarget('hw');
     // no headset equalizer: the software one of everything
-    if (eqT === 'hw' && !hwEq && canSW) setTarget('all');
+    if (eqT === 'hw' && !hwEq && canSW) setTarget(rcfg.all ? 'all' : 'media');
     // the headset is off or gone: what plays is the curve of everything, so it comes into focus (once
     // per change: the headset tab can still be picked by hand)
     var hsRunning = !!(s.connected && s.powered);
-    if (hsRunning !== eqHsRunning && !hsRunning && eqT === 'hw' && canSW) setTarget('all');
+    if (hsRunning !== eqHsRunning && !hsRunning && eqT === 'hw' && rcfg.all) setTarget('all');
     eqHsRunning = hsRunning;
     if (eqT === 'hw' && setEQI(hwEq)) { eqB = zeros(); eqDraw(); }
     // the card is always there: without an equalizer to tune it says how to get the software one

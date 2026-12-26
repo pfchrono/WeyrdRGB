@@ -13,3 +13,6 @@ rust/lab/target/
 rust/df/target/
 denoise-lab-result/
 *.exe.sig
+
+# settings written by tests
+/rust/config.json

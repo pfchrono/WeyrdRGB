@@ -444,11 +444,16 @@ impl Engine {
         d.by_pid.clear();
         let meters = std::mem::take(&mut self.dk.meters);
         for (i, m) in meters.iter().enumerate() {
-            let pm = self.pm.get(m.pid);
             let d = &mut self.dk;
-            let db = if let Some(pm) = pm {
-                // the app's own sound — no copies of foreign sound in it
-                *d.by_pid.entry(m.pid).or_insert_with(|| pm.take(0))
+            // the app's own sound — no copies of foreign sound in it (read once per step: reading resets it)
+            let own = match d.by_pid.get(&m.pid) {
+                Some(v) => Some(*v),
+                None => self.pm.take(m.pid, 0).inspect(|v| {
+                    d.by_pid.insert(m.pid, *v);
+                }),
+            };
+            let db = if let Some(v) = own {
+                v
             } else if let Some(v) = peak_db(&m.meter) {
                 v
             } else {
@@ -458,7 +463,7 @@ impl Engine {
                 hist_push(&mut d.hist, &m.key, db);
             }
             let mut db = db;
-            if pm.is_none() && d.is_mirror(&m.key, &m.exe, &m.dev, db) {
+            if own.is_none() && d.is_mirror(&m.key, &m.exe, &m.dev, db) {
                 // the session meter shows all headset sound; the chat voice is only what is above
                 // other apps' sound (works when the voice is louder than music or the game)
                 db = residual_db(&d.ep_now, &d.sum_lin, &m.dev);
@@ -477,7 +482,7 @@ impl Engine {
             if db > DUCK_MIN_DB && db > f + DUCK_OVER_FLOOR {
                 let h = d.hist.get(&m.key).copied().unwrap_or_default();
                 let (src, r) = d.echo_source(&h);
-                if pm.is_none() && !d.mirror.contains(&m.key) && !src.is_empty() {
+                if own.is_none() && !d.mirror.contains(&m.key) && !src.is_empty() {
                     // the chat level moves together with another app's sound — not a conversation
                     let tag = format!("{}{src}", m.exe);
                     if d.echo_log != tag && r > 0.0 {
@@ -538,7 +543,7 @@ impl Engine {
         let (cur, gf) = (self.dk.cur, self.dk.game_factor);
         for g in &self.dk.games {
             // a split program whispers, once apply has turned it down
-            let whisper = split::live().is_some() && self.vols.get(&g.key).is_some_and(|v| v.whisper);
+            let whisper = split::any_live() && self.vols.get(&g.key).is_some_and(|v| v.whisper);
             let quiet = if whisper { WHISPER } else { 1.0 };
             let f = (if g.game { cur * gf } else { cur }) * quiet; // ChatMix applies only to the game
             let v = com::get_vol(&g.sav);

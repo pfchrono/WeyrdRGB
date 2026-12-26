@@ -2758,16 +2758,6 @@
    "pt": "Processar microfone",
    "tr": "Mikrofonu işle"
   },
-  "Окрема крива групи працює, коли група грає у свій віртуальний кабель: Налаштування → Пристрої → Маршрутизація": {
-   "de": "Die eigene Kurve einer Gruppe wirkt, wenn die Gruppe in ihr eigenes virtuelles Kabel spielt: Einstellungen → Geräte → Audio-Routing",
-   "en": "A group's own curve works while the group plays into a virtual cable of its own: Settings → Devices → Audio routing",
-   "es": "La curva propia de un grupo funciona cuando suena en su propio cable virtual: Ajustes → Dispositivos → Enrutamiento de audio",
-   "fr": "La courbe propre d'un groupe fonctionne quand il joue dans son propre câble virtuel : Paramètres → Périphériques → Routage audio",
-   "it": "La curva propria di un gruppo funziona quando suona nel proprio cavo virtuale: Impostazioni → Dispositivi → Instradamento audio",
-   "pl": "Własna krzywa grupy działa, gdy grupa gra do własnego kabla wirtualnego: Ustawienia → Urządzenia → Routing dźwięku",
-   "pt": "A curva própria de um grupo funciona quando ele toca no seu próprio cabo virtual: Configurações → Dispositivos → Roteamento de áudio",
-   "tr": "Bir grubun kendi eğrisi, grup kendi sanal kablosuna çaldığında çalışır: Ayarlar → Aygıtlar → Ses yönlendirme"
-  },
   "Окремі налаштування для цього мікрофона": {
    "de": "Eigene Einstellungen für dieses Mikrofon",
    "en": "Own settings for this microphone",

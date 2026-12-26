@@ -322,8 +322,8 @@ pub fn is_visible(h: HWND) -> bool {
     unsafe { IsWindowVisible(h).as_bool() }
 }
 
-/// The process and all its descendants.
-pub fn process_tree(pid: u32) -> HashSet<u32> {
+/// Every running process and its parent.
+pub fn parents() -> Vec<(u32, u32)> {
     let mut parents = Vec::new();
     unsafe {
         if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
@@ -336,11 +336,11 @@ pub fn process_tree(pid: u32) -> HashSet<u32> {
             let _ = CloseHandle(snap);
         }
     }
-    tree_of(pid, &parents)
+    parents
 }
 
-/// all — (process, its parent).
-fn tree_of(pid: u32, all: &[(u32, u32)]) -> HashSet<u32> {
+/// The process and all its descendants; all — (process, its parent).
+pub fn tree_of(pid: u32, all: &[(u32, u32)]) -> HashSet<u32> {
     let mut tree = HashSet::from([pid]);
     loop {
         let n = tree.len();

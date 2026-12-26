@@ -301,6 +301,7 @@ fn shutdown() {
         devices::shutdown();
         audio::restore_and_stop(); // puts back apps sent into cables too
         router::shutdown();
+        apomod::shutdown();
         vst::shutdown();
     }
     config::flush();

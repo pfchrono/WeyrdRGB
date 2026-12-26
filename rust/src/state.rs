@@ -166,7 +166,7 @@ pub struct StateJson {
     #[serde(rename = "chatMiss", skip_serializing_if = "Vec::is_empty")]
     pub chat_miss: Vec<String>,
     pub route: router::PipeStatus,
-    pub split: router::PipeStatus,
+    pub split: Vec<router::SplitApp>,
     #[serde(rename = "micFx")]
     pub mic_fx: router::PipeStatus,
     /// the NVIDIA ("quality") denoiser

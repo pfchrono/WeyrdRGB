@@ -415,10 +415,49 @@ pub fn applies_on(c: &Config, id: &str, name: &str) -> bool {
     installed_on(id) && !apo::skips(c, name)
 }
 
+/// The number of the last sync run.
+static RUNS: AtomicU64 = AtomicU64::new(0);
+/// The curves without the one of Game, while that one is applied: without the app nothing splits Chat and Media
+/// off, and they would get it too.
+static WITHOUT_GAME: Mutex<Option<(Vec<Entry>, u32)>> = Mutex::new(None);
+
+/// (exit) Takes the curve of Game back.
+pub fn shutdown() {
+    let kept = WITHOUT_GAME.lock().ok().and_then(|mut w| w.take());
+    if let Some((entries, level)) = kept {
+        // later than any run still on its way
+        write_curves(&entries, level, RUNS.fetch_add(1, Ordering::AcqRel) + 1);
+    }
+}
+
+/// Turned down by as much as a curve lifts at most, dB.
+pub fn eq_preamp(bands: &[f64]) -> f32 {
+    -(bands.iter().cloned().fold(0.0f64, f64::max) as f32)
+}
+
+/// What the module applies on a device: these curves one after another.
+fn curve_entry<'a>(guid: &str, curves: impl Iterator<Item = &'a crate::config::SoftEq>) -> Entry {
+    let freqs = [32.0f32, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
+    let mut e = Entry::EMPTY;
+    e.guid = shared::guid_field(guid);
+    for se in curves {
+        e.on = 1;
+        for (f, gain) in freqs.iter().zip(&se.bands) {
+            let k = e.n as usize;
+            (e.freq[k], e.gain_db[k], e.q[k]) = (*f, *gain as f32, 1.41);
+            e.n += 1;
+        }
+        // the peaks stay below 0 dBFS
+        e.preamp_db += eq_preamp(&se.bands);
+    }
+    e
+}
+
+const _: () = assert!(BANDS >= 20, "two curves of ten bands");
+
 /// Writes the curves of the devices that have the module (on a thread: the device list comes from the
 /// audio thread).
 pub fn sync(c: &Config) {
-    static RUNS: AtomicU64 = AtomicU64::new(0);
     let run = RUNS.fetch_add(1, Ordering::AcqRel) + 1;
     let c = c.clone();
     std::thread::spawn(move || {
@@ -437,24 +476,17 @@ pub fn sync(c: &Config) {
             _ => shared::LEVEL_OFF,
         };
         let user = c.soft_eq.get("all").filter(|s| s.bands.len() == 10 && s.preset != "flat" && s.bands.iter().any(|b| *b != 0.0));
-        let freqs = [32.0f32, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0];
-        let mut entries = Vec::new();
+        let game = c.split_game_eq();
+        let (mut entries, mut without) = (Vec::new(), Vec::new());
         for (id, name) in devs.iter().take(ENTRIES) {
             let Some(g) = guid_of(id) else { continue };
-            let mut e = Entry::EMPTY;
-            e.guid = shared::guid_field(g);
-            if let (Some(se), false) = (user, apo::skips(&c, name)) {
-                e.on = 1;
-                e.n = 10.min(BANDS as u32);
-                for i in 0..10 {
-                    e.freq[i] = freqs[i];
-                    e.gain_db[i] = se.bands[i] as f32;
-                    e.q[i] = 1.41;
-                }
-                // the peaks stay below 0 dBFS
-                e.preamp_db = -(se.bands.iter().cloned().fold(0.0f64, f64::max) as f32);
-            }
-            entries.push(e);
+            let all = user.filter(|_| !apo::skips(&c, name));
+            // the curve of Game was asked for by its own switch: also on a headset with its own equalizer
+            entries.push(curve_entry(g, all.into_iter().chain(game)));
+            without.push(curve_entry(g, all.into_iter()));
+        }
+        if let Ok(mut w) = WITHOUT_GAME.lock() {
+            *w = game.map(|_| (without, level));
         }
         write_curves(&entries, level, run);
     });
@@ -1322,6 +1354,24 @@ mod tests {
         undo_both(dev, Some(ours), Some(arc), "{g}");
         assert!(!has_module_of(dev, &WEYRD) && !has_module_of(dev, &ARCMIX));
         assert_eq!((ours, arc), (&Key::default(), &Key::default()));
+    }
+
+    #[test]
+    fn the_curve_of_game_comes_after_the_one_of_everything() {
+        let eq = |g: f64| crate::config::SoftEq { bands: vec![g; 10], preset: "custom".into(), custom: vec![] };
+        let (all, game) = (eq(3.0), eq(-2.0));
+        let e = curve_entry("{x}", [&all, &game].into_iter());
+        assert_eq!((e.on, e.n, e.preamp_db), (1, 20, -3.0));
+        assert_eq!((e.freq[0], e.gain_db[9], e.freq[10], e.gain_db[10]), (32.0, 3.0, 32.0, -2.0));
+        assert_eq!(curve_entry("{x}", [].into_iter()).on, 0);
+        // Game has a curve of its own only while the other groups are split off
+        let mut c = Config::default();
+        c.soft_eq.insert("game".into(), game);
+        assert!(c.split_game_eq().is_none());
+        c.split = true;
+        assert!(c.split_game_eq().is_some());
+        (c.route.on, c.cables) = (true, true);
+        assert!(c.split_game_eq().is_none());
     }
 
     #[test]

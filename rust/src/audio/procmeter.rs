@@ -31,28 +31,31 @@ use windows::{
     core::{HRESULT, IUnknown, Interface, Ref, implement, w},
 };
 
-use crate::logf;
+use crate::{logf, router::split};
 
 const STARTING: i32 = 0;
 const RUNNING: i32 = 1;
 const FAILED: i32 = 2;
 
-pub(super) struct ProcMeter {
+/// The highest level (f32 bits) since the last read: 0 — ducking, 1 — window.
+#[derive(Default)]
+pub(crate) struct Peaks([AtomicU32; 2]);
+
+struct ProcMeter {
     stop: AtomicBool,
     state: AtomicI32,
-    /// the highest level (f32 bits) since the last read: 0 — ducking, 1 — window
-    peak: [AtomicU32; 2],
+    peak: Peaks,
 }
 
-impl ProcMeter {
+impl Peaks {
     /// The level, dB, since the last read (slot 0 — ducking, 1 — the "playing" mark).
     pub fn take(&self, slot: usize) -> f64 {
-        let v = f32::from_bits(self.peak[slot].swap(0, Ordering::AcqRel));
+        let v = f32::from_bits(self.0[slot].swap(0, Ordering::AcqRel));
         if v > 1e-6 { 20.0 * (v as f64).log10() } else { -120.0 }
     }
 
-    fn put(&self, v: f32) {
-        for p in &self.peak {
+    pub fn put(&self, v: f32) {
+        for p in &self.0 {
             let mut old = p.load(Ordering::Acquire);
             while f32::from_bits(old) < v {
                 match p.compare_exchange_weak(old, v.to_bits(), Ordering::AcqRel, Ordering::Acquire) {
@@ -117,7 +120,7 @@ impl ProcMeters {
                 if self.m.contains_key(pid) || self.retry.get(pid).is_some_and(|t| now < *t) {
                     continue;
                 }
-                let m = Arc::new(ProcMeter { stop: AtomicBool::new(false), state: AtomicI32::new(STARTING), peak: [AtomicU32::new(0), AtomicU32::new(0)] });
+                let m = Arc::new(ProcMeter { stop: AtomicBool::new(false), state: AtomicI32::new(STARTING), peak: Peaks::default() });
                 self.m.insert(*pid, m.clone());
                 let (pid, exe) = (*pid, exe.clone());
                 std::thread::Builder::new().name("procmeter".into()).spawn(move || run_meter(pid, exe, m)).ok();
@@ -133,9 +136,10 @@ impl ProcMeters {
         self.want.clear();
     }
 
-    /// A running meter of the process, or None (then — the session meter).
-    pub fn get(&self, pid: u32) -> Option<&Arc<ProcMeter>> {
-        self.m.get(&pid).filter(|m| m.state.load(Ordering::Acquire) == RUNNING)
+    /// The level of the process's own sound since the last read, or None (then — the session meter). A split
+    /// program is measured by its split: here it would be a whisper.
+    pub fn take(&self, pid: u32, slot: usize) -> Option<f64> {
+        split::take_level(pid, slot).or_else(|| self.m.get(&pid).filter(|m| m.state.load(Ordering::Acquire) == RUNNING).map(|m| m.peak.take(slot)))
     }
 }
 
@@ -238,7 +242,7 @@ fn run_meter(pid: u32, exe: String, m: Arc<ProcMeter>) {
                     if frames > 0 && !data.is_null() && flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 == 0 {
                         let s = std::slice::from_raw_parts(data as *const i16, frames as usize * 2);
                         let pk = s.iter().map(|&v| (v as i32).unsigned_abs()).max().unwrap_or(0);
-                        m.put(pk as f32 / 32768.0);
+                        m.peak.put(pk as f32 / 32768.0);
                     }
                     cc.ReleaseBuffer(frames).map_err(|e| ("capture", e.code()))?;
                 }

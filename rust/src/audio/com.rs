@@ -196,6 +196,17 @@ fn sessions_of_mgr(mgr: &IAudioSessionManager2, dev_id: &str, out: &mut Vec<Sess
     true
 }
 
+/// Mutes a device or not; returns how it was.
+#[cfg(test)]
+pub fn set_mute(en: &IMMDeviceEnumerator, id: &str, mute: bool) -> bool {
+    unsafe {
+        let v: windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume = en.GetDevice(&windows::core::HSTRING::from(id)).unwrap().Activate(windows::Win32::System::Com::CLSCTX_ALL, None).unwrap();
+        let was = v.GetMute().unwrap().as_bool();
+        v.SetMute(mute, std::ptr::null()).unwrap();
+        was
+    }
+}
+
 /// The output for tests that play sound (WEYRDRGB_TAP_OUT). Refused when it is Windows' default or a program plays
 /// there: someone would hear the test, also through a virtual output (a game stream to another device).
 #[cfg(test)]

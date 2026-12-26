@@ -63,7 +63,7 @@ VSTFOUND=[{"path":"C:\\Program Files\\Common Files\\VST3\\TDR Nova.vst3","name":
 def status():
     c=STATE['cfg']; r=c['route']; m=c['micFx']
     STATE['route']={"on":r['on'],"running":r['on'] and bool(r['game'] or r['chat'] or r['media']),"latency":31}
-    STATE['split']={"on":bool(c.get('split')),"running":bool(c.get('split')),"latency":62,"app":"spotify.exe" if c.get('split') else ""}
+    STATE['split']=[{"app":"spotify.exe","cat":"media","state":"on","latency":62},{"app":"Discord.exe","cat":"chat","state":"on","latency":71},{"app":"steam.exe","cat":"chat","state":"direct","latency":0,"err":"it started a program of another group"}] if c.get('split') else []
     # micFx.sleep: asleep while nobody records from the cable (POST /api/mock_set {"listened": false})
     sl=m['on'] and bool(m['out']) and m.get('sleep',True) and not STATE.get('listened',True)
     STATE['micFx']={"on":m['on'],"running":m['on'] and bool(m['out']) and not sl,"asleep":sl,"latency":24}

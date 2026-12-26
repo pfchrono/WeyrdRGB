@@ -1,16 +1,19 @@
-//! The sound of one Media program split off without a virtual cable (experimental, off by default).
+//! The sound of the Chat and Media programs split off without virtual cables (experimental, off by default).
+//! Every program has a pipeline of its own: one that fails lets go of its program, which plays directly again,
+//! and leaves the others alone.
 //!
 //! The program is turned down to a whisper (its volume in Windows × WHISPER), Windows gives a copy of what it
-//! plays (process loopback), and the copy is amplified back and played as a raw stream past the equalizer
-//! module. The volume stays the audio engine's business (Engine::apply): the user's level, ChatMix and ducking
+//! plays (process loopback), and the copy is amplified back, equalized and played: as a raw stream past the
+//! equalizer module while that one applies the curve of Game, otherwise as any other sound. The volume stays the audio engine's business (Engine::apply): the user's level, ChatMix and ducking
 //! scale the whisper, and so the copy, as they would scale the program.
 //!
 //! The copy is only let through while the program really whispers: a part of it at full volume would come out
 //! 60 dB too loud.
 
 use std::{
+    collections::HashMap,
     sync::{
-        Arc, Mutex,
+        Arc, LazyLock, Mutex,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -18,15 +21,15 @@ use std::{
 
 use windows::Win32::{
     Foundation::{CloseHandle, HANDLE},
-    Media::Audio::{AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_LOOPBACK, IAudioCaptureClient, IAudioClient, ISimpleAudioVolume, WAVEFORMATEX},
+    Media::Audio::{AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_LOOPBACK, IAudioCaptureClient, IAudioClient, ISimpleAudioVolume, WAVEFORMATEX, Endpoints::IAudioMeterInformation},
     System::Threading::{CreateEventW, WaitForSingleObject},
 };
 
 use super::{PipeIn, Pipeline, lock, wasapi};
 use crate::{
-    audio::{self, procmeter},
+    audio::{self, procmeter::{self, Peaks}},
     dsp::{SampleFmt, StreamFifo, map_channels, scratch},
-    logf,
+    logf, server,
 };
 
 /// The program's volume while it is split, a part of its usual one (−60 dB). Windows' copy gets quieter by
@@ -38,6 +41,8 @@ const RATE: usize = 48000;
 const CH: usize = 2;
 /// The program is heard this long before it is turned down: it does play, and how loud.
 const HEAR: usize = RATE * 3 / 10;
+/// A chat program: longer than the sound of a message, which the gap at the start would cut.
+const HEAR_CHAT: usize = RATE;
 /// From the engine's word that the program is turned down until its copy surely is: the copy comes ~50 ms late.
 const SETTLE: Duration = Duration::from_millis(150);
 /// Silence after a part that was too loud.
@@ -46,8 +51,13 @@ const HOLD: usize = RATE * 3 / 20;
 const FADE: usize = RATE / 100;
 /// Sound compared with the one before turning down.
 const CHECK: usize = RATE * 3;
-/// Failures after the program was turned down before it is left alone.
+/// Failures after the program was turned down before it is left alone, and how long one counts.
 const GIVE_UP: u32 = 3;
+const FAIL_COUNTS: Duration = Duration::from_secs(600);
+/// A thread without a sign of life this long is stuck: the program gets its volume back without it.
+const STUCK_MS: u64 = 2000;
+/// The program sounds and its copy does not for this long: Windows gives none any more.
+const NO_COPY: Duration = Duration::from_millis(1500);
 
 /// A program to split.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,32 +66,65 @@ pub struct Target {
     pub exe: String,
     /// the output it plays to
     pub dev: String,
+    /// "chat" | "media"
+    pub cat: &'static str,
 }
 
-static WANT: Mutex<Option<Target>> = Mutex::new(None);
-/// The program to be turned down now: a number of the attempt << 32 | pid; 0 — none.
-static LIVE: AtomicU64 = AtomicU64::new(0);
+static WANT: Mutex<Vec<Target>> = Mutex::new(Vec::new());
+/// Programs of the groups that cannot be split, and why.
+static REFUSED: Mutex<Vec<(Target, String)>> = Mutex::new(Vec::new());
+/// The programs to be turned down now: a number of the attempt << 32 | pid, and the last sign of life of its
+/// thread (now_ms).
+static LIVE: Mutex<Vec<(u64, Arc<AtomicU64>)>> = Mutex::new(Vec::new());
 static ATTEMPT: AtomicU64 = AtomicU64::new(0);
-/// The volumes of the program's sessions. The interfaces are free-threaded, used from MTA threads only.
+/// The level of each captured program as it is heard, by pid: a whispering one cannot be measured otherwise.
+static LEVELS: LazyLock<Mutex<HashMap<u32, Arc<Peaks>>>> = LazyLock::new(Default::default);
+
+/// Milliseconds since the first call.
+pub(super) fn now_ms() -> u64 {
+    static T0: LazyLock<Instant> = LazyLock::new(Instant::now);
+    T0.elapsed().as_millis() as u64 + 1
+}
+
+/// The volume and the level meter of one session of a program.
+pub type SessCtl = (ISimpleAudioVolume, Option<IAudioMeterInformation>);
+
+/// The program's sessions. The interfaces are free-threaded, used from MTA threads only.
 #[derive(Clone)]
-struct Vols(Arc<Vec<ISimpleAudioVolume>>);
+struct Vols(Arc<Vec<SessCtl>>);
 unsafe impl Send for Vols {}
 
 impl Vols {
     /// Every session still whispers. A louder one is heard in the copy only ~50 ms later, so a look before each
     /// packet closes the gate in time, whoever raised it.
     fn quiet(&self) -> bool {
-        self.0.iter().all(|v| unsafe { v.GetMasterVolume() }.is_ok_and(|v| v <= WHISPER * 1.01))
+        self.0.iter().all(|(v, _)| unsafe { v.GetMasterVolume() }.is_ok_and(|v| v <= WHISPER * 1.01))
+    }
+
+    /// The program makes sound that its copy must have too (the meter shows it before the volume).
+    fn sounding(&self) -> bool {
+        self.0.iter().any(|(v, m)| unsafe {
+            m.as_ref().and_then(|m| m.GetPeakValue().ok()).is_some_and(|p| p > 0.01) && v.GetMasterVolume().is_ok_and(|v| v > WHISPER * 0.01) && v.GetMute().is_ok_and(|m| !m.as_bool())
+        })
     }
 }
 
-/// The attempt whose program the engine has turned down, since when, and its sessions.
-static HUSHED: Mutex<Option<(u64, Instant, Vols)>> = Mutex::new(None);
-/// Failures after turning down: pid, how many, the last error.
-static FAILS: Mutex<Option<(u32, u32, String)>> = Mutex::new(None);
+/// The attempts whose programs the engine has turned down, since when, and their sessions.
+static HUSHED: LazyLock<Mutex<HashMap<u64, (Instant, Vols)>>> = LazyLock::new(Default::default);
+/// Failures after turning down, by pid: how many, the last error and when.
+static FAILS: LazyLock<Mutex<HashMap<u32, (u32, String, Instant)>>> = LazyLock::new(Default::default);
 
-/// (audio engine) The program to split, or none.
-pub fn set_target(t: Option<Target>) {
+/// (audio engine) The programs to split, and those that cannot be.
+pub fn set_targets(t: Vec<Target>, refused: Vec<(Target, String)>) {
+    let changed = {
+        let mut r = lock(&REFUSED);
+        let ch = *r != refused;
+        *r = refused;
+        ch
+    };
+    if changed {
+        server::notify_subs();
+    }
     let mut w = lock(&WANT);
     if *w != t {
         *w = t;
@@ -90,67 +133,142 @@ pub fn set_target(t: Option<Target>) {
     }
 }
 
-pub fn target() -> Option<Target> {
+pub fn targets() -> Vec<Target> {
     lock(&WANT).clone()
 }
 
-/// (audio engine) The attempt and the pid of the program to keep turned down.
-pub fn live() -> Option<(u64, u32)> {
-    let v = LIVE.load(Ordering::Acquire);
-    (v != 0).then_some((v, v as u32))
+pub fn refused() -> Vec<(Target, String)> {
+    lock(&REFUSED).clone()
+}
+
+/// (audio engine) The attempts and the pids of the programs to keep turned down. One whose thread is stuck is
+/// not among them.
+pub fn live() -> Vec<(u64, u32)> {
+    let now = now_ms();
+    lock(&LIVE).iter().filter(|(_, beat)| now.saturating_sub(beat.load(Ordering::Relaxed)) < STUCK_MS).map(|(a, _)| (*a, *a as u32)).collect()
+}
+
+pub fn any_live() -> bool {
+    !lock(&LIVE).is_empty()
+}
+
+/// The copy of the program is what is heard.
+pub fn is_open(pid: u32) -> bool {
+    lock(&HUSHED).keys().any(|a| *a as u32 == pid)
+}
+
+/// The level of a captured program since the last read (slots as in procmeter), dB; None — it is not captured.
+pub fn take_level(pid: u32, slot: usize) -> Option<f64> {
+    lock(&LEVELS).get(&pid).map(|l| l.take(slot))
+}
+
+pub fn has_level(pid: u32) -> bool {
+    lock(&LEVELS).contains_key(&pid)
 }
 
 /// (audio engine) Every session of the attempt's program is turned down.
-pub fn hushed(attempt: u64, vols: Vec<ISimpleAudioVolume>) {
+pub fn hushed(attempt: u64, vols: Vec<SessCtl>) {
+    // the attempt may have ended meanwhile
+    if !lock(&LIVE).iter().any(|(a, _)| *a == attempt) {
+        return;
+    }
     let mut h = lock(&HUSHED);
-    let since = h.as_ref().filter(|(a, ..)| *a == attempt).map_or_else(Instant::now, |(_, t, _)| *t);
-    *h = Some((attempt, since, Vols(Arc::new(vols))));
+    let since = h.get(&attempt).map(|(t, _)| *t);
+    h.insert(attempt, (since.unwrap_or_else(Instant::now), Vols(Arc::new(vols))));
+    drop(h);
+    if since.is_none() {
+        server::notify_subs();
+    }
 }
 
 /// (audio engine) Before the program is made louder again: the copy stops first.
-pub fn revoke() {
-    *lock(&HUSHED) = None;
+pub fn revoke(attempt: u64) {
+    lock(&HUSHED).remove(&attempt);
+}
+
+pub fn revoke_all() {
+    lock(&HUSHED).clear();
 }
 
 /// How long the program has whispered; None — it does not, or not surely.
-fn hushed_for(attempt: u64) -> Option<Duration> {
-    let (since, vols) = lock(&HUSHED).as_ref().filter(|(a, ..)| *a == attempt).map(|(_, t, v)| (*t, v.clone()))?;
-    vols.quiet().then(|| since.elapsed())
+fn hushed_for(attempt: u64) -> Option<(Duration, Vols)> {
+    let (since, vols) = lock(&HUSHED).get(&attempt).cloned()?;
+    vols.quiet().then(|| (since.elapsed(), vols))
 }
 
 /// The error after which this program is left alone.
 pub fn gave_up(pid: u32) -> Option<String> {
-    lock(&FAILS).as_ref().filter(|(p, n, _)| *p == pid && *n >= GIVE_UP).map(|(_, _, e)| e.clone())
+    lock(&FAILS).get(&pid).filter(|(n, ..)| *n >= GIVE_UP).map(|(_, e, _)| e.clone())
 }
 
 /// Switched off: the next time every program gets its chances again.
 pub fn forget_fails() {
-    *lock(&FAILS) = None;
+    lock(&FAILS).clear();
 }
 
 fn count_fail(pid: u32, err: &str) {
     let mut f = lock(&FAILS);
-    let n = f.as_ref().filter(|(p, ..)| *p == pid).map_or(0, |(_, n, _)| *n);
-    *f = Some((pid, n + 1, err.into()));
+    if f.len() > 64 {
+        f.clear(); // processes long gone
+    }
+    let n = f.get(&pid).filter(|(_, _, at)| at.elapsed() < FAIL_COUNTS).map_or(0, |(n, ..)| *n);
+    f.insert(pid, (n + 1, err.into(), Instant::now()));
 }
 
-/// While it lives, the engine keeps the program turned down.
-struct Hush(u64);
+/// While it lives (and its thread shows signs of life), the engine keeps the program turned down.
+struct Hush(u64, Arc<AtomicU64>);
 
 impl Hush {
     fn new(pid: u32) -> Hush {
         let a = (ATTEMPT.fetch_add(1, Ordering::Relaxed) + 1) << 32 | pid as u64;
-        LIVE.store(a, Ordering::Release);
+        let beat = Arc::new(AtomicU64::new(now_ms()));
+        lock(&LIVE).push((a, beat.clone()));
         audio::reapply();
-        Hush(a)
+        Hush(a, beat)
     }
 }
 
 impl Drop for Hush {
     fn drop(&mut self) {
-        // not a newer attempt's
-        let _ = LIVE.compare_exchange(self.0, 0, Ordering::AcqRel, Ordering::Relaxed);
+        lock(&LIVE).retain(|(a, _)| *a != self.0);
+        revoke(self.0);
         audio::reapply(); // the user's level at once
+        server::notify_subs();
+    }
+}
+
+/// Shows the program's level while it is captured.
+struct Shown(u32, Arc<Peaks>);
+
+impl Shown {
+    fn new(pid: u32) -> Shown {
+        let l = Arc::new(Peaks::default());
+        lock(&LEVELS).insert(pid, l.clone());
+        Shown(pid, l)
+    }
+}
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        let mut l = lock(&LEVELS);
+        // not a newer pipeline's
+        if l.get(&self.0).is_some_and(|x| Arc::ptr_eq(x, &self.1)) {
+            l.remove(&self.0);
+        }
+    }
+}
+
+/// Notices a copy that fell silent while its program plays on.
+#[derive(Default)]
+struct Silence(Option<Instant>);
+
+impl Silence {
+    fn too_long(&mut self, sounding: bool, heard: bool, now: Instant) -> bool {
+        if !sounding || heard {
+            self.0 = None;
+            return false;
+        }
+        now.duration_since(*self.0.get_or_insert(now)) >= NO_COPY
     }
 }
 
@@ -161,8 +279,6 @@ enum Act {
     Hush,
     /// a part of the program is at full volume: the engine should look again
     Recheck,
-    /// the copy is as loud as the program was
-    Proven,
     Fail(&'static str),
 }
 
@@ -177,6 +293,8 @@ enum Phase {
 /// Decides, packet by packet, what of the copy is let through.
 struct Gate {
     phase: Phase,
+    /// sound to be heard before the program is turned down, frames
+    hear: usize,
     /// the loudest packet before turning down and after it (amplified back), rms; sound compared so far
     before: f32,
     after: f32,
@@ -191,8 +309,8 @@ struct Gate {
 }
 
 impl Gate {
-    fn new() -> Gate {
-        Gate { phase: Phase::Listen(0), before: 0.0, after: 0.0, checked: 0, top: 0.0, hold: 0, fade: 0, strange: 0 }
+    fn new(hear: usize) -> Gate {
+        Gate { hear, phase: Phase::Listen(0), before: 0.0, after: 0.0, checked: 0, top: 0.0, hold: 0, fade: 0, strange: 0 }
     }
 
     /// buf — a packet of the copy, replaced by what is to be played.
@@ -208,7 +326,7 @@ impl Gate {
                     *heard += n;
                     self.before = self.before.max(rms);
                     self.top = self.top.max(peak);
-                    if *heard >= HEAR {
+                    if *heard >= self.hear {
                         self.phase = Phase::Hushing(0);
                         return Act::Hush;
                     }
@@ -267,9 +385,6 @@ impl Gate {
         if self.checked < CHECK && rms > 1e-9 {
             self.checked += n;
             self.after = self.after.max(rms / WHISPER);
-            if self.checked >= CHECK && self.after >= self.before * 0.018 {
-                return Act::Proven;
-            }
             if self.checked >= CHECK && self.after < self.before * 0.018 {
                 return Act::Fail("Windows gives a much quieter copy than expected");
             }
@@ -338,7 +453,7 @@ impl Drop for Tap {
     }
 }
 
-/// The input thread of the "split" pipeline.
+/// The input thread of a "split" pipeline (inp.id — the program's name).
 pub(super) fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
     let tap = match Tap::open(inp.pid) {
         Ok(t) => t,
@@ -347,24 +462,37 @@ pub(super) fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
     let f = Arc::new(StreamFifo::new(of.channels, RATE as u32, of.rate, 10.0));
     inp.in_rate.store(RATE as u32, Ordering::Relaxed);
     inp.set_fifo(f.clone());
-    let (mut tmp, mut mapped, mut gate) = (Vec::new(), Vec::new(), Gate::new());
+    let level = Shown::new(inp.pid);
+    let (mut tmp, mut mapped, mut gate) = (Vec::new(), Vec::new(), Gate::new(if inp.chat { HEAR_CHAT } else { HEAR }));
     let mut hush: Option<Hush> = None;
+    let (mut silence, mut heard, mut looked) = (Silence::default(), false, Instant::now());
     while !p.stopped() {
         let mut act = Act::None;
-        let hushed = hush.as_ref().and_then(|h| hushed_for(h.0));
+        if let Some(h) = &hush {
+            h.1.store(now_ms(), Ordering::Relaxed);
+        }
+        let whispers = hush.as_ref().and_then(|h| hushed_for(h.0));
+        let hushed = whispers.as_ref().map(|(t, _)| *t);
         // nothing is turned down before the output runs
         let ready = p.running.load(Ordering::Relaxed);
         let r = tap.read(&mut tmp, |buf| {
+            let peak = |b: &[f32]| b.iter().fold(0f32, |m, v| m.max(v.abs()));
+            let was = peak(buf);
+            heard |= was > 0.0;
             if !ready {
-                return;
+                return level.1.put(was);
             }
             let a = gate.pass(buf, hushed);
             if a != Act::None {
                 act = a;
             }
             if !matches!(gate.phase, Phase::Open) {
+                if hushed.is_none() {
+                    level.1.put(was);
+                }
                 return; // the buffer stays empty until the copy is heard: no delay gathers in it
             }
+            level.1.put(peak(buf));
             let frames = buf.len() / CH;
             let mo = scratch(&mut mapped, frames * of.channels);
             map_channels(mo, buf, frames, CH, of.channels);
@@ -375,16 +503,32 @@ pub(super) fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
                 p.gaps.fetch_add(g, Ordering::Relaxed);
             }
             Ok(_) => {}
-            Err(e) => return p.fail(&wasapi::hr_err("capture of the program", &e)),
+            Err(e) => {
+                let e = wasapi::hr_err("capture of the program", &e);
+                if hush.is_some() {
+                    count_fail(inp.pid, &e);
+                }
+                return p.fail(&e);
+            }
+        }
+        if looked.elapsed() >= Duration::from_millis(200) {
+            looked = Instant::now();
+            let sounding = matches!(gate.phase, Phase::Open) && whispers.is_some_and(|(_, v)| v.sounding());
+            if silence.too_long(sounding, std::mem::take(&mut heard), looked) {
+                act = Act::Fail("Windows gives no copy of the program any more");
+            }
+            let beat = p.beat.load(Ordering::Relaxed);
+            if beat != 0 && now_ms().saturating_sub(beat) > STUCK_MS {
+                return p.fail("the output is stuck");
+            }
         }
         match act {
             Act::None => {}
             Act::Hush => {
-                logf!("split: the program plays, turning it down and its copy on");
+                logf!("split: {} plays, turning it down and its copy on", inp.id);
                 hush = Some(Hush::new(inp.pid));
             }
             Act::Recheck => audio::reapply(),
-            Act::Proven => forget_fails(),
             Act::Fail(e) => {
                 count_fail(inp.pid, e);
                 return p.fail(e);
@@ -409,7 +553,7 @@ mod tests {
 
     /// A gate past the start, the program at `before` until it was turned down.
     fn opened(before: f32) -> Gate {
-        let mut g = Gate::new();
+        let mut g = Gate::new(HEAR);
         while g.pass(&mut tone(before), None) != Act::Hush {}
         g.pass(&mut tone(before), Some(SETTLE));
         g
@@ -417,7 +561,7 @@ mod tests {
 
     #[test]
     fn nothing_is_heard_until_the_program_whispers() {
-        let mut g = Gate::new();
+        let mut g = Gate::new(HEAR);
         for _ in 0..1000 {
             assert_eq!(g.pass(&mut vec![0.0; N * CH], None), Act::None, "a silent program is left alone");
         }
@@ -497,9 +641,32 @@ mod tests {
 
     #[test]
     fn a_program_never_turned_down_fails() {
-        let mut g = Gate::new();
+        let mut g = Gate::new(HEAR);
         while g.pass(&mut tone(0.5), None) != Act::Hush {}
         assert!((0..RATE * 3 / N).map(|_| g.pass(&mut tone(0.5), None)).any(|a| matches!(a, Act::Fail(_))));
+    }
+
+    #[test]
+    fn a_copy_that_fell_silent_is_noticed() {
+        let (mut s, t0) = (Silence::default(), Instant::now());
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        assert!(!s.too_long(true, false, at(0)));
+        assert!(!s.too_long(true, false, at(1400)));
+        assert!(s.too_long(true, false, at(1500)));
+        assert!(!s.too_long(true, true, at(1600)), "heard again");
+        assert!(!s.too_long(true, false, at(3000)));
+        assert!(!s.too_long(false, false, at(4600)), "the program is silent itself");
+    }
+
+    #[test]
+    fn a_stuck_thread_does_not_keep_its_program_down() {
+        let h = Hush::new(4_000_000_001);
+        let mine = |v: Vec<(u64, u32)>| v.into_iter().any(|(a, pid)| a == h.0 && pid == 4_000_000_001);
+        assert!(mine(live()));
+        std::thread::sleep(Duration::from_millis(STUCK_MS + 100));
+        assert!(!mine(live()));
+        h.1.store(now_ms(), Ordering::Relaxed);
+        assert!(mine(live()));
     }
 
     #[test]

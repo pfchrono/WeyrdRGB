@@ -109,9 +109,15 @@ impl Engine {
             let m = &a.meters[i];
             a.db[i] = -120.0;
             a.direct[i] = false;
-            let pm = self.pm.get(m.pid).filter(|_| m.cat == "chat");
-            if let Some(pm) = pm {
-                a.db[i] = *a.by_pid.entry(m.pid).or_insert_with(|| pm.take(1));
+            let own = match a.by_pid.get(&m.pid) {
+                Some(v) => Some(*v),
+                None if m.cat == "chat" => self.pm.take(m.pid, 1).inspect(|v| {
+                    a.by_pid.insert(m.pid, *v);
+                }),
+                None => None,
+            };
+            if let Some(v) = own {
+                a.db[i] = v;
                 a.direct[i] = true; // the level is from the app's own sound, not the session meter
             } else if let Ok(v) = unsafe { m.meter.GetPeakValue() } {
                 a.db[i] = if v > 1e-6 { 20.0 * (v as f64).log10() } else { -120.0 };

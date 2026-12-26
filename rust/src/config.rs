@@ -182,7 +182,7 @@ pub struct Config {
     /// hardware ChatMix: chat apps play to the headset's "Chat" device (Engine::route_app)
     #[serde(rename = "chatToHs")]
     pub chat_to_hs: bool,
-    /// the sound of one Media program split off without a cable (router::split; experimental)
+    /// the sound of the Chat and Media programs split off without cables (router::split; experimental)
     pub split: bool,
     /// Equalizer APO also on a headset that has its own equalizer (off: only the headset's one works)
     #[serde(rename = "apoHs")]
@@ -553,6 +553,16 @@ impl Config {
         self.features.get(f).copied().unwrap_or(true)
     }
 
+
+    /// Chat and Media split off without cables, in effect: switched on, and nothing is routed into cables.
+    pub fn split_live(&self) -> bool {
+        self.split && !self.route_live()
+    }
+
+    /// The curve of Game while Chat and Media are split off: the module applies it to all that is left.
+    pub fn split_game_eq(&self) -> Option<&SoftEq> {
+        self.soft_eq.get("game").filter(|s| self.split_live() && s.bands.len() == 10 && s.preset != "flat" && s.bands.iter().any(|b| *b != 0.0))
+    }
 
     /// Routing into cables in effect: switched on, and the cables are not off.
     pub fn route_live(&self) -> bool {
