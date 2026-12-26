@@ -2465,7 +2465,7 @@
     renderDuck(s);
     renderFeatures(c);
     renderMon(s.monitor);
-    $('ver').textContent = tx('Версія') + ' ' + s.version;
+    $('ver').textContent = tx('Версія') + ' ' + s.version + (s.built ? ', built ' + s.built : '');
     $('rvAbout').textContent = s.newer ? s.newer + ' is out' : s.version;
     $('updGet').textContent = 'Update to ' + s.newer; $('updGet').classList.toggle('hide', !s.newer);
     setSw('swUpd', c.updates);

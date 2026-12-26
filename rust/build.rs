@@ -20,6 +20,13 @@ fn main() {
     if !dll.is_file() {
         panic!("{} is missing: run `cargo build --release --offline` in rust/apo first", dll.display());
     }
+    // the day of this version, from the changelog: 12-25-26
+    let log = root.join("CHANGELOG.md");
+    println!("cargo:rerun-if-changed={}", log.display());
+    let head = format!("## {} (", env::var("CARGO_PKG_VERSION").unwrap());
+    let day = fs::read_to_string(&log).unwrap_or_default().lines().find_map(|l| Some(l.strip_prefix(&head)?.trim_end().trim_end_matches(')').to_string())).unwrap_or_default();
+    let p: Vec<&str> = day.split('-').collect();
+    println!("cargo:rustc-env=BUILD_DAY={}", if let [y, m, d] = p[..] { format!("{m}-{d}-{}", y.get(2..).unwrap_or(y)) } else { String::new() });
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
