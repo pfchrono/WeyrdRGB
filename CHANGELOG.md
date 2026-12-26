@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 (2026-12-26)
+
+### New
+
+- Eleven more light effects, and the RGB page shows what still goes through OpenRGB
+- Updates are taken only with the owner's signature
+
 ## 0.6.0 (2026-12-26)
 
 ### New
