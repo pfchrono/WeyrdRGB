@@ -2,7 +2,7 @@
 """Packs a release: WeyrdRGB-<version>.zip in the repository root with WeyrdRGB.exe, README.txt,
 LICENSE.txt, THIRD_PARTY.md and OFL-Onest.txt inside an WeyrdRGB-<version> folder, and the bare
 WeyrdRGB-<version>.exe next to it (for the app's "Update"), the installer WeyrdRGB-<version>-setup.exe when
-Inno Setup 6 is here, and RELEASE_NOTES.md: this version's part of CHANGELOG.md.
+Inno Setup 6 is here, WeyrdRGB-<version>.exe.sig when there is a signing key, and RELEASE_NOTES.md: this version's part of CHANGELOG.md.
 Usage: python tools/package.py [path to the exe]   (default: rust/target/release/weyrdrgb.exe)"""
 import hashlib, os, re, shutil, subprocess, sys, zipfile
 
@@ -33,6 +33,17 @@ def write_notes(ver):
         f.write(m[1].strip() + '\n')
 
 
+def sign(exe, ver):
+    """<exe>.sig, without which the app does not take the update once it knows a key (tools/sign.ps1)."""
+    if not open(os.path.join(ROOT, 'assets', 'update.pub'), encoding='utf-8').read().strip():
+        print('not signed: there is no key yet (tools/sign.ps1 -NewKey)')
+        return
+    pub = open(os.path.join(ROOT, 'assets', 'update.pub'), 'rb').read().strip()
+    if pub not in open(exe, 'rb').read():
+        sys.exit('this exe does not have the key of assets/update.pub in it: build it again')
+    subprocess.run(['pwsh', '-NoProfile', '-File', os.path.join(ROOT, 'tools', 'sign.ps1'), '-Exe', exe, '-Ver', ver], check=True)
+
+
 def main():
     ver = version()
     exe = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'rust', 'target', 'release', 'weyrdrgb.exe')
@@ -56,8 +67,11 @@ def main():
     print(f'{out}: {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}')
     # the bare exe next to the zip: "Update" in the app downloads it (update::install)
     exe_out = os.path.join(ROOT, f'WeyrdRGB-{ver}.exe')
+    if os.path.exists(exe_out + '.sig'):
+        os.remove(exe_out + '.sig')  # it is another exe's
     open(exe_out, 'wb').write(items[0][1])
     print(f'{exe_out}: {len(items[0][1])} bytes')
+    sign(exe_out, ver)
     write_notes(ver)
     iscc = inno()
     if iscc:

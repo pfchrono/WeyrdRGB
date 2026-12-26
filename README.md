@@ -9,7 +9,7 @@ needed for the equalizer or the microphone.
 ## What it does
 
 **Lights**
-- One look for everything, or one per device: static, breathe, fade, color cycle, rainbow, dark; brightness and speed.
+- One look for everything, or one per device: 17 effects from static and gradient to comet, twinkle, fire, aurora and rainbow; two colors where they fit, brightness and speed.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.
@@ -102,7 +102,7 @@ The audio features do not start while the original Arcmix runs: both would set t
 
 The releases page has `WeyrdRGB-<version>-setup.exe`. It installs into Program Files (Windows asks for permission; other programs cannot change it there) and offers what is missing on the PC, each from its author through winget: WebView2 (needed), PawnIO (memory lights) and OpenRGB (devices without a driver here). The zip is the portable copy: everything but the light service.
 
-**Settings → About** checks GitHub for a newer release, on request and once a day (can be turned off). Nothing installs until you click Update. The installed version then asks for permission and downloads the update itself, into Program Files, after checking its SHA-256.
+**Settings → About** checks GitHub for a newer release, on request and once a day (can be turned off). Nothing installs until you click Update. The installed version then asks for permission and downloads the update itself, into Program Files, after checking its SHA-256. Once a signing key is built in (`assets/update.pub`), it also takes only what that key signed.
 
 ## Release
 
@@ -116,7 +116,8 @@ python tools/release.py --tag       # tags it
 ```
 
 Releases are built here and uploaded: install [Inno Setup 6](https://jrsoftware.org/isinfo.php) and run `python tools/package.py` after a release build.
-The workflow on GitHub Actions does the same when started by hand on a tag.
+
+Updates are signed here, not on GitHub, so that nobody who gets into the account can send one out. `pwsh tools/sign.ps1 -NewKey` makes the key once, `-Backup <file>` copies it under a password: without the key, copies already installed can only be updated by hand. From then on `tools/package.py` writes `WeyrdRGB-<version>.exe.sig`; upload it with the exe. GitHub Actions only builds and tests.
 
 ## Build
 

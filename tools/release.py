@@ -5,7 +5,7 @@ CHANGELOG.md, and committed as "release: vX.Y.Z". Nothing is pushed.
   python tools/release.py --big      a big feature: 0.4.1 -> 0.5.0
   python tools/release.py 1.0.0      this number
   python tools/release.py --dry-run  only shows what would happen
-  python tools/release.py --tag      tags the last release commit; pushing that tag publishes it"""
+  python tools/release.py --tag      tags the last release commit"""
 import datetime, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -68,7 +68,7 @@ def tag():
         sys.exit('no release commit yet')
     name = git('log', '-1', '--format=%s', h).split()[1]
     git('tag', '-a', name, '-m', f'WeyrdRGB {name[1:]}', h)
-    print(f'{name} tagged at {h}. To publish: git push origin HEAD:main {name}')
+    print(f'{name} tagged at {h}')
 
 
 def main():

@@ -11,7 +11,10 @@ use std::{
 };
 
 use windows::{
-    Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash},
+    Win32::Security::Cryptography::{
+        BCRYPT_ECCKEY_BLOB, BCRYPT_ECCPUBLIC_BLOB, BCRYPT_ECDSA_P256_ALG_HANDLE, BCRYPT_ECDSA_PUBLIC_P256_MAGIC, BCRYPT_FLAGS, BCRYPT_KEY_HANDLE, BCRYPT_SHA256_ALG_HANDLE,
+        BCryptDestroyKey, BCryptHash, BCryptImportKeyPair, BCryptVerifySignature,
+    },
     Win32::Networking::WinHttp::{
         INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle,
         WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
@@ -113,10 +116,53 @@ fn parse(v: &serde_json::Value, cur: &str) -> Result<Option<Release>, String> {
     Ok(Some(Release { ver, exe: exe.into(), sha256: sha256.to_ascii_lowercase() }))
 }
 
-fn sha256(data: &[u8]) -> Result<String, String> {
+fn hash(data: &[u8]) -> Result<[u8; 32], String> {
     let mut h = [0u8; 32];
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut h) }.ok().map_err(|e| e.to_string())?;
-    Ok(h.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(h)
+}
+
+fn sha256(data: &[u8]) -> Result<String, String> {
+    Ok(hash(data)?.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whose updates are taken: X and Y of a P-256 key (tools/sign.ps1 -NewKey), so that someone who gets into the
+/// GitHub account cannot update anyone. Empty: no key was made yet, only GitHub's checksum counts.
+const TRUSTED: &str = include_str!("../../assets/update.pub");
+
+/// In the errors about it.
+const SIGNATURE: &str = "signature of the update";
+
+/// 128 hex digits.
+fn hex64(s: &str) -> Option<[u8; 64]> {
+    let s = s.trim().as_bytes();
+    if s.len() != 128 {
+        return None;
+    }
+    let digit = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let mut out = [0; 64];
+    for (o, p) in out.iter_mut().zip(s.chunks(2)) {
+        *o = digit(p[0])? << 4 | digit(p[1])?;
+    }
+    Some(out)
+}
+
+/// Is `sig` (ECDSA, r and s) the owner's of `key` for this version with this checksum? The version is part of
+/// what is signed: an older exe cannot be passed off as a new one.
+fn signed(key: &str, ver: &str, sha256: &str, sig: &str) -> bool {
+    let (Some(key), Some(sig)) = (hex64(key), hex64(sig)) else { return false };
+    let Ok(digest) = hash(format!("WeyrdRGB update\n{ver}\n{sha256}\n").as_bytes()) else { return false };
+    let head = BCRYPT_ECCKEY_BLOB { dwMagic: BCRYPT_ECDSA_PUBLIC_P256_MAGIC, cbKey: 32 };
+    let blob = [&head.dwMagic.to_le_bytes()[..], &head.cbKey.to_le_bytes(), &key].concat();
+    let mut k = BCRYPT_KEY_HANDLE::default();
+    unsafe {
+        if BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, None, BCRYPT_ECCPUBLIC_BLOB, &mut k, &blob, 0).is_err() {
+            return false;
+        }
+        let ok = BCryptVerifySignature(k, None, &digest, &sig, BCRYPT_FLAGS(0)).is_ok();
+        let _ = BCryptDestroyKey(k);
+        ok
+    }
 }
 
 /// (any thread; blocks while downloading) Puts the release's exe in place of the running one (which can be
@@ -134,6 +180,7 @@ pub fn install() -> Result<(), String> {
         match crate::apo::run_elevated(&cur.to_string_lossy(), &format!("{ELEVATED_ARG} {}", r.ver)) {
             Some(0) => {}
             None => return Err("Windows did not get your permission".into()),
+            Some(5) => return Err("the signature of the update is missing or wrong: not installed".into()),
             Some(3) => return Err("the download failed or is damaged".into()),
             Some(c) => return Err(format!("the program could not be replaced ({c})")),
         }
@@ -153,7 +200,7 @@ pub const CHECK_ARG: &str = "--check";
 
 /// (the elevated copy of the installed app) Asks GitHub itself and takes nothing from the user's folders, where
 /// another program could change it. `ver` is what the user agreed to. 0 — done, 2 — bad request, 3 — the
-/// download, 4 — files.
+/// download, 4 — files, 5 — the signature.
 pub fn elevated(ver: &str) -> i32 {
     if !setup::installed() {
         return 2;
@@ -163,7 +210,13 @@ pub fn elevated(ver: &str) -> i32 {
     if r.ver != ver {
         return 3;
     }
-    let Ok(body) = download(&r) else { return 3 };
+    let body = match download(&r) {
+        Ok(b) => b,
+        Err(e) => {
+            logf!("update to {ver}: {e}");
+            return if e.contains(SIGNATURE) { 5 } else { 3 };
+        }
+    };
     let starts = |exe: &Path| match std::process::Command::new(exe).arg(CHECK_ARG).status() {
         Ok(s) if s.success() => Ok(()),
         r => Err(format!("the new version does not start: {r:?}")),
@@ -189,6 +242,12 @@ fn download(r: &Release) -> Result<Vec<u8>, String> {
     let body = get_bytes("github.com", &r.exe, 64 << 20)?;
     if !body.starts_with(b"MZ") || sha256(&body)? != r.sha256 {
         return Err("the download is damaged".into());
+    }
+    if !TRUSTED.trim().is_empty() {
+        let sig = get_bytes("github.com", &format!("{}.sig", r.exe), 1024).map_err(|e| format!("no {SIGNATURE}: {e}"))?;
+        if !signed(TRUSTED, &r.ver, &r.sha256, &String::from_utf8_lossy(&sig)) {
+            return Err(format!("wrong {SIGNATURE}, not installed"));
+        }
     }
     Ok(body)
 }
@@ -379,6 +438,27 @@ mod tests {
     #[test]
     fn checksum() {
         assert_eq!(sha256(b"abc").unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    /// Made with tools/sign.ps1's way of signing and a key thrown away since.
+    #[test]
+    fn only_the_right_signature() {
+        const KEY: &str = "c37ffa5e2a41b6737bbcf00a8817d68a5132ac86a53a227502340967ce82fbd9e20082253971948dd4d8915f4fa8da14e111a20aed4e7dcf12a73498ca52c6f1";
+        const SIG: &str = "c6d98241a8c3f2080573fabfdbc916f201fb99e039c58319640ff9fd92cca33e6fe3f0ee713ed02aebb0da94f7895aa786f1e2ce12d14a5c623659849b24d2f8";
+        let sum = "ab".repeat(32);
+        assert!(signed(KEY, "1.2.3", &sum, SIG) && signed(&format!("{KEY}\n"), "1.2.3", &sum, &format!("{SIG}\r\n")));
+        assert!(!signed(KEY, "1.2.4", &sum, SIG) && !signed(KEY, "1.2.3", &"ac".repeat(32), SIG));
+        let other = |s: &str| format!("{}{}", if s.starts_with('c') { 'd' } else { 'c' }, &s[1..]);
+        assert!(!signed(KEY, "1.2.3", &sum, &other(SIG)) && !signed(&other(KEY), "1.2.3", &sum, SIG));
+        for bad in ["", "00", &"0".repeat(128), &"é".repeat(64), &SIG[..126]] {
+            assert!(!signed(KEY, "1.2.3", &sum, bad) && !signed(bad, "1.2.3", &sum, SIG), "{bad}");
+        }
+    }
+
+    /// The key in the app is a whole one or none.
+    #[test]
+    fn the_key_in_the_app() {
+        assert!(TRUSTED.trim().is_empty() || hex64(TRUSTED).is_some());
     }
 
     /// Asks GitHub: `cargo test real_check -- --ignored --nocapture`.

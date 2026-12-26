@@ -12,3 +12,4 @@ tools/mock/icons/
 rust/lab/target/
 rust/df/target/
 denoise-lab-result/
+*.exe.sig
