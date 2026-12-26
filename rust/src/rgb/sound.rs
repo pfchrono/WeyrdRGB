@@ -341,6 +341,20 @@ mod tests {
         assert!(a.out.level < 0.01 && a.out.beat < 0.01 && a.out.bands.iter().all(|v| *v < 0.01), "{:?}", a.out);
     }
 
+    /// Prints what the lights would hear now, for ten seconds: `cargo test hears_this_pc -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn hears_this_pc() {
+        want(true);
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(250));
+            let s = now();
+            let bars: String = s.bands.iter().map(|v| b" .:-=+*#"[(v * 7.0) as usize] as char).collect();
+            println!("[{bars}] level {:.2} beat {:.2} beats {}", s.level, s.beat, s.beats);
+        }
+        want(false);
+    }
+
     /// Plays drums on an output nobody listens to and hears them back:
     /// `SOUND_DEV=<part of its name> cargo test hears_an_output -- --ignored --nocapture`.
     #[test]
