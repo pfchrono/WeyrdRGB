@@ -46,7 +46,7 @@ pub const NAME: &str = "WeyrdRGBLights";
 pub const ARG: &str = "--lights";
 pub const PIPE: &str = r"\\.\pipe\WeyrdRGBLights";
 /// Raise it with any change in this folder: the app then offers to replace the installed service.
-pub const REV: u32 = 1;
+pub const REV: u32 = 2;
 
 // ---------- between the app and the service ----------
 

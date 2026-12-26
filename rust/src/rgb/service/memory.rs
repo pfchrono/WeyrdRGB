@@ -51,8 +51,8 @@ fn answers(b: &dyn Bus, chip: u8) -> bool {
     matches!(b.read(chip, reg::SIGN_1), Ok(0x1a..=0x1c)) && matches!(b.read(chip, reg::SIGN_2), Ok(1 | 3 | 4))
 }
 
-/// What the chip says about itself; no colour is written before all of it is right.
-fn identify(b: &dyn Bus, chip: u8) -> Result<&'static Model, String> {
+/// The chip's description of itself with a right checksum.
+fn describe(b: &dyn Bus, chip: u8) -> Result<[u8; 32], String> {
     b.write(chip, reg::DEVICE_INFO, 0)?;
     b.write(chip, reg::START, 0)?;
     let mut d = [0; 32];
@@ -62,6 +62,21 @@ fn identify(b: &dyn Bus, chip: u8) -> Result<&'static Model, String> {
     if b.read(chip, reg::CHECKSUM)? != crc(&d) {
         return Err("its description came damaged".into());
     }
+    Ok(d)
+}
+
+/// No colour is written before all of this is right. Another program that asks the same chip meanwhile
+/// (OpenRGB does when it starts) mixes up the answer: it is asked for a few times.
+fn identify(b: &dyn Bus, chip: u8) -> Result<&'static Model, String> {
+    let mut d = describe(b, chip);
+    for _ in 0..4 {
+        if d.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        d = describe(b, chip);
+    }
+    let d = d?;
     let word = |i: usize| u16::from_le_bytes([d[i], d[i + 1]]);
     let m = MODELS.iter().find(|m| word(0) == CORSAIR && m.pids.contains(&word(2))).ok_or_else(|| format!("unknown memory {:04x}:{:04x}", word(0), word(2)))?;
     if d[28] < 4 {
@@ -179,7 +194,8 @@ mod tests {
         info: [u8; 32],
         at: Cell<usize>,
         sent: RefCell<Vec<(u8, u8, Vec<u8>)>>,
-        damaged: bool,
+        /// this many descriptions come damaged
+        damaged: Cell<u32>,
     }
 
     impl Fake {
@@ -188,7 +204,7 @@ mod tests {
             info[..2].copy_from_slice(&vid.to_le_bytes());
             info[2..4].copy_from_slice(&pid.to_le_bytes());
             info[28] = protocol;
-            Fake { info, at: Cell::new(0), sent: RefCell::default(), damaged: false }
+            Fake { info, at: Cell::new(0), sent: RefCell::default(), damaged: Cell::new(0) }
         }
     }
 
@@ -200,8 +216,8 @@ mod tests {
             Ok(match r {
                 reg::SIGN_1 => 0x1a,
                 reg::SIGN_2 => 4,
-                reg::DATA => self.info[self.at.replace(self.at.get() + 1)],
-                reg::CHECKSUM => crc(&self.info) ^ self.damaged as u8,
+                reg::DATA => self.info[self.at.replace(self.at.get() + 1) % 32],
+                reg::CHECKSUM => crc(&self.info) ^ (self.damaged.replace(self.damaged.get().saturating_sub(1)) > 0) as u8,
                 _ => 0,
             })
         }
@@ -234,7 +250,8 @@ mod tests {
         assert!(identify(&Fake::new(CORSAIR, 0x100, 3), 0x5a).is_err()); // would save every frame
         assert!(identify(&Fake::new(CORSAIR, 0x9999, 4), 0x5a).is_err());
         assert!(identify(&Fake::new(0x1234, 0x100, 4), 0x5a).is_err());
-        assert!(identify(&Fake { damaged: true, ..Fake::new(CORSAIR, 0x100, 4) }, 0x5a).is_err());
+        let damaged = |n| Fake { damaged: Cell::new(n), ..Fake::new(CORSAIR, 0x100, 4) };
+        assert!(identify(&damaged(3), 0x5a).is_ok() && identify(&damaged(9), 0x5a).is_err());
     }
 
     #[test]
