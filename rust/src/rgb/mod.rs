@@ -58,6 +58,9 @@ pub enum Poll {
     Closed,
 }
 
+/// Rounds of an effect before it starts over: those with random parts differ from round to round.
+const ROUNDS: f64 = 4096.0;
+
 /// Access to the lights: our own drivers (usb) and OpenRGB, joined in lights.rs.
 trait Backend {
     fn devices(&mut self) -> Result<Vec<Device>, String>;
@@ -320,6 +323,8 @@ struct DevJson {
     name: String,
     kind: u32,
     leds: usize,
+    /// driven by us, not through OpenRGB
+    own: bool,
     look: Look,
     zones: Vec<ZoneJson>,
 }
@@ -350,7 +355,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         service: s.service,
         installed: service::setup::installed(),
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
-        devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, look: c.look(k).clone(), zones: zones(k, d) }).collect(),
+        devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
 
@@ -489,7 +494,7 @@ impl Session {
                 continue;
             }
             t.at = now;
-            t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)).fract() } else { 0.0 };
+            t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)) % ROUNDS } else { 0.0 };
             let f = frame(look, d.leds, t.phase, c.brightness);
             if f != t.shown || now.duration_since(t.sent) >= RESEND {
                 self.b.write(d.id, &f)?;
@@ -513,7 +518,10 @@ fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
         changed
     };
     if changed {
-        logf!("rgb: {} devices, OpenRGB: {}", shared().devs.len(), if connected { "connected" } else { err });
+        let s = shared();
+        let theirs: Vec<&str> = s.devs.iter().filter(|(_, d)| !lights::own(d.id)).map(|(k, _)| k.as_str()).collect();
+        logf!("rgb: {} devices, OpenRGB: {}, through it: {}", s.devs.len(), if connected { "connected" } else { err }, if theirs.is_empty() { "none".into() } else { theirs.join(", ") });
+        drop(s);
         server::notify_subs();
     }
 }

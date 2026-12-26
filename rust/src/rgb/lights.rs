@@ -15,6 +15,11 @@ const THEIRS: u32 = 1 << 31;
 const HELPER: u32 = 1 << 30;
 const RETRY: Duration = Duration::from_secs(5);
 
+/// Is this device driven by us, not through OpenRGB?
+pub fn own(id: u32) -> bool {
+    id & THEIRS == 0
+}
+
 pub struct Lights {
     own: Usb,
     helper: Helper,
@@ -183,7 +188,7 @@ mod tests {
         }
         println!("OpenRGB: {:?}", l.openrgb());
         for d in l.devices().unwrap() {
-            println!("{}: {}, {} LEDs", d.name, if d.id & THEIRS == 0 { "own driver" } else { "OpenRGB" }, d.leds);
+            println!("{}: {}, {} LEDs", d.name, if own(d.id) { "own driver" } else { "OpenRGB" }, d.leds);
         }
     }
 }

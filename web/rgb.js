@@ -5,7 +5,10 @@ window.RgbTab = function (h) {
   // The app's last state, and what the user changed since (kept on top of it for a second: states sent
   // before the change arrive after it): looks by device ('' - all) and the rest. queue - not sent yet.
   var last = null, looks = {}, rest = {}, mineT = 0, queue = {}, queueT = 0;
-  var FX = [['static', 'Static'], ['breathe', 'Breathe'], ['fade', 'Fade'], ['cycle', 'Color cycle'], ['rainbow', 'Rainbow'], ['off', 'Dark']];
+  var FX = [['static', 'Static'], ['gradient', 'Gradient'], ['breathe', 'Breathe'], ['heartbeat', 'Heartbeat'], ['fade', 'Fade'], ['wave', 'Wave'], ['wipe', 'Wipe'], ['chase', 'Chase'], ['comet', 'Comet'],
+    ['scanner', 'Scanner'], ['twinkle', 'Twinkle'], ['fire', 'Fire'], ['aurora', 'Aurora'], ['ocean', 'Ocean'], ['cycle', 'Color cycle'], ['rainbow', 'Rainbow'], ['off', 'Dark']];
+  // effects with a second colour, and those with colours of their own
+  var TWO = /^(gradient|fade|wave|wipe|chase)$/, NONE = /^(fire|aurora|ocean|cycle|rainbow|off)$/;
   var SW = ['#FF0000', '#FF5A00', '#FFC800', '#00FF00', '#00FFC8', '#00A0FF', '#3000FF', '#8A2BFF', '#FF00C8', '#FFFFFF'];
   var KIND = { 0: 'Motherboard', 1: 'Memory', 2: 'Graphics card', 3: 'Cooler', 4: 'LED strip', 5: 'Keyboard', 6: 'Mouse', 7: 'Mouse mat', 8: 'Headset', 9: 'Headset stand', 10: 'Gamepad', 11: 'Light', 12: 'Speaker', 13: 'Virtual', 14: 'Drive', 15: 'Case' };
 
@@ -146,7 +149,9 @@ window.RgbTab = function (h) {
   // a small picture of a look
   function paint(l) {
     if (!R.on) return 'background:var(--tr)';
-    var bg = { off: '#000', rainbow: 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f)', cycle: 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)', fade: 'linear-gradient(90deg,' + l.c1 + ',' + l.c2 + ')', breathe: 'radial-gradient(' + l.c1 + ',#000)' };
+    var bg = { off: '#000', rainbow: 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f)', cycle: 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)', fire: 'linear-gradient(0deg,#ff9000,#ff2000,#300)', aurora: 'linear-gradient(120deg,#0f6,#0af,#80f)', ocean: 'linear-gradient(180deg,#00dcc8,#0014a0)', breathe: 'radial-gradient(' + l.c1 + ',#000)' };
+    bg.heartbeat = bg.twinkle = bg.breathe; bg.comet = bg.scanner = 'linear-gradient(90deg,#000,' + l.c1 + ')';
+    if (TWO.test(l.fx)) return 'background:linear-gradient(90deg,' + l.c1 + ',' + l.c2 + ')';
     return 'background:' + (bg[l.fx] || l.c1);
   }
 
@@ -158,7 +163,7 @@ window.RgbTab = function (h) {
       var r = rows[i];
       r.b.setAttribute('aria-pressed', String(!R.sync && d.key === sel));
       r.dot.style.cssText = paint(d.look);
-      r.sub.textContent = (KIND[d.kind] || 'Device') + ' · ' + d.leds + ' LEDs';
+      r.sub.textContent = (KIND[d.kind] || 'Device') + ' · ' + d.leds + ' LEDs' + (d.own ? '' : ' · through OpenRGB');
       d.zones.forEach(function (z, k) { if (document.activeElement !== r.nums[k]) r.nums[k].value = z.leds; });
     });
   }
@@ -230,18 +235,19 @@ window.RgbTab = function (h) {
   function draw(force) {
     if (!R.sync && !dev() && R.devs.length) sel = R.devs[0].key;
     var l = look();
-    if (l.fx !== 'fade') slot = 'c1';
-    var colored = /^(static|breathe|fade)$/.test(l.fx), c = l[slot] || l.c1;
+    if (!TWO.test(l.fx)) slot = 'c1';
+    var colored = !NONE.test(l.fx), c = l[slot] || l.c1;
     on('rgbOn', R.on);
     $('rgbInfo').textContent = !R.devs.length ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
+    hide('rgbFree', !(R.connected && R.devs.length && R.devs.every(function (d) { return d.own; })));
     hide('rgbErr', R.connected || !R.err || R.devs.length);
     hide('rgbAura', R.aura !== 'running'); hide('rgbAuraOff', R.aura !== 'stopped');
     bri.set(R.brightness); if (!bri.busy()) $('rgbBriV').textContent = R.brightness + '%';
     press('rgbSync', R.sync ? 'all' : 'dev');
     $('rgbFor').textContent = R.sync ? 'All devices' : (sel || 'Device');
     press('rgbFx', l.fx); press('rgbSlot', slot); press('rgbSw', c.toUpperCase());
-    hide('rgbColor', !colored); hide('rgbSlot', l.fx !== 'fade');
-    hide('rgbSpeedBox', l.fx === 'static' || l.fx === 'off');
+    hide('rgbColor', !colored); hide('rgbSlot', !TWO.test(l.fx));
+    hide('rgbSpeedBox', /^(static|gradient|off)$/.test(l.fx));
     // the sliders keep their own values while these still make this colour (a weak colour has no exact hue)
     if (force || c.toUpperCase() !== toHex(hue.get(), sat.get())) {
       var v = fromHex(c);

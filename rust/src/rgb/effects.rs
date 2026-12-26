@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 
 use super::Rgb;
 
-pub const EFFECTS: [&str; 6] = ["static", "breathe", "fade", "cycle", "rainbow", "off"];
+pub const EFFECTS: [&str; 17] = [
+    "static", "gradient", "breathe", "heartbeat", "fade", "wave", "wipe", "chase", "comet", "scanner", "twinkle", "fire", "aurora", "ocean", "cycle", "rainbow", "off",
+];
 
 /// What a device shows.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -15,7 +17,7 @@ pub struct Look {
     pub fx: String,
     /// "#RRGGBB"
     pub c1: String,
-    /// the second colour ("fade")
+    /// the second colour ("gradient", "fade", "wave", "wipe", "chase")
     pub c2: String,
     /// 1..100
     pub speed: i32,
@@ -29,7 +31,7 @@ impl Default for Look {
 
 impl Look {
     pub fn animated(&self) -> bool {
-        !matches!(self.fx.as_str(), "static" | "off")
+        !matches!(self.fx.as_str(), "static" | "gradient" | "off")
     }
 }
 
@@ -53,14 +55,77 @@ pub fn frame(look: &Look, leds: usize, phase: f64, brightness: i32) -> Vec<Rgb> 
     // 0 → 1 → 0 over a round
     let wave = 0.5 - 0.5 * (phase * std::f64::consts::TAU).cos();
     let whole = |c: Rgb, k: f64| vec![scale(c, k * level); leds];
+    let (c1, c2) = (color(&look.c1), color(&look.c2));
+    // each LED by its number and its place, 0..1, along the device
+    let each = |f: &dyn Fn(usize, f64) -> Rgb| (0..leds).map(|i| scale(f(i, (i as f64 + 0.5) / leds as f64), level)).collect();
+    // how far into the round, 0..1
+    let round = phase.rem_euclid(1.0);
     match look.fx.as_str() {
         "off" => vec![[0; 3]; leds],
         "breathe" => whole(color(&look.c1), wave),
         "fade" => whole(mix(color(&look.c1), color(&look.c2), wave), 1.0),
         "cycle" => whole(hue(phase), 1.0),
+        "gradient" => each(&|i, _| mix(c1, c2, i as f64 / (leds.max(2) - 1) as f64)),
+        "heartbeat" => {
+            let beat = |at: f64| (-((round - at) / 0.06).powi(2)).exp();
+            whole(c1, (beat(0.2) + 0.6 * beat(0.45)).min(1.0))
+        }
+        "wave" => each(&|_, x| mix(c1, c2, 0.5 - 0.5 * ((x - phase) * std::f64::consts::TAU).cos())),
+        // the first colour runs over the second one, then the other way round
+        "wipe" => each(&|i, _| {
+            let k = ((round * 2.0).fract() * leds as f64 - i as f64).clamp(0.0, 1.0);
+            if round < 0.5 { mix(c2, c1, k) } else { mix(c1, c2, k) }
+        }),
+        // dots four LEDs apart
+        "chase" => each(&|i, _| {
+            let d = (i as f64 / 4.0 - phase * 4.0).rem_euclid(1.0);
+            mix(c2, c1, (1.0 - d.min(1.0 - d) * 4.0).max(0.0))
+        }),
+        "comet" => each(&|_, x| {
+            let behind = (phase - x).rem_euclid(1.0);
+            scale(c1, (1.0 - behind / 0.5).max(0.0).powi(2))
+        }),
+        "scanner" => each(&|_, x| {
+            let far = (x - (1.0 - (round * 2.0 - 1.0).abs())).abs();
+            scale(c1, (1.0 - far / (1.5 / leds as f64).max(0.15)).max(0.0))
+        }),
+        // every LED lights up now and then on its own
+        "twinkle" => each(&|i, _| {
+            let t = phase * 2.0 + random(i as i64, 0);
+            let lit = random(i as i64, t.floor() as i64 + 1) < 0.45;
+            scale(c1, if lit { (t.fract() * std::f64::consts::PI).sin().powi(2) } else { 0.0 })
+        }),
+        "fire" => each(&|i, _| {
+            let heat = 0.35 + 0.65 * (0.6 * noise(phase * 12.0, i as i64) + 0.4 * noise(phase * 5.0, -1));
+            scale([255, (heat * heat * 150.0) as u8, (heat.powi(4) * 25.0) as u8], heat)
+        }),
+        "aurora" => each(&|_, x| {
+            let h = 0.33 + 0.45 * noise(x * 2.0 + phase, 1);
+            scale(hue(h), 0.25 + 0.75 * noise(x * 3.0 - phase * 1.5, 2))
+        }),
+        "ocean" => each(&|_, x| {
+            let k = noise(x * 3.0 + phase * 2.0, 3);
+            scale(mix([0, 20, 160], [0, 220, 200], k), 0.4 + 0.6 * noise(x * 4.0 - phase * 2.0, 4))
+        }),
         "rainbow" => (0..leds).map(|i| scale(hue(phase + i as f64 / leds as f64), level)).collect(),
         _ => whole(color(&look.c1), 1.0),
     }
+}
+
+/// A number 0..1, always the same one for these two.
+fn random(a: i64, b: i64) -> f64 {
+    let mut h = (a as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (b as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+    h = (h ^ (h >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((h ^ (h >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Random numbers 0..1 at whole `x`, smooth between them; another curve for each `seed`.
+fn noise(x: f64, seed: i64) -> f64 {
+    let (at, k) = (x.floor(), x - x.floor());
+    let k = k * k * (3.0 - 2.0 * k);
+    let (a, b) = (random(seed, at as i64), random(seed, at as i64 + 1));
+    a + (b - a) * k
 }
 
 fn scale(c: Rgb, k: f64) -> Rgb {
@@ -106,6 +171,12 @@ mod tests {
         assert_eq!(frame(&look("breathe"), 1, 0.5, 100), [[255, 128, 0]]);
         assert_eq!(frame(&look("fade"), 1, 0.0, 100), [[255, 128, 0]]);
         assert_eq!(frame(&look("fade"), 1, 0.5, 100), [[0, 0, 255]]);
+        assert_eq!(frame(&look("gradient"), 3, 0.7, 100), [[255, 128, 0], [128, 64, 128], [0, 0, 255]]);
+        assert_eq!(frame(&look("gradient"), 1, 0.0, 100), [[255, 128, 0]]);
+        // half of the way over the LEDs, then all of it
+        assert_eq!(frame(&look("wipe"), 2, 0.25, 100), [[255, 128, 0], [0, 0, 255]]);
+        assert_eq!(frame(&look("wipe"), 2, 0.5, 100), [[255, 128, 0]; 2]);
+        assert_eq!(frame(&look("chase"), 4, 0.0, 100)[..2], [[255, 128, 0], [0, 0, 255]]);
         let r = frame(&look("rainbow"), 3, 0.0, 100);
         assert_eq!(r, [[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
     }
@@ -118,6 +189,27 @@ mod tests {
                 assert!(frame(&look(fx), n, 0.3, 0).iter().all(|c| *c == [0; 3]), "{fx}: dark at 0%");
             }
         }
+    }
+
+    /// What moves is seen on a light with a single LED too, without jumps from one picture to the next.
+    #[test]
+    fn moving_effects_move() {
+        for fx in EFFECTS.into_iter().filter(|f| look(f).animated()) {
+            for n in [1, 6, 48] {
+                let all: Vec<_> = (0..800).map(|i| frame(&look(fx), n, i as f64 / 200.0, 100)).collect();
+                assert!(all.iter().any(|f| *f != all[0]), "{fx} stands still on {n}");
+                let lit = all.iter().flatten().flatten().any(|v| *v > 100);
+                assert!(lit, "{fx} is too dark on {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn random_numbers() {
+        let all: Vec<f64> = (0..1000).map(|i| random(i % 10, i / 10)).collect();
+        assert!(all.iter().all(|v| (0.0..1.0).contains(v)));
+        assert!((all.iter().sum::<f64>() / 1000.0 - 0.5).abs() < 0.05);
+        assert!((noise(3.0, 1) - noise(2.9999, 1)).abs() < 0.01);
     }
 
     #[test]
