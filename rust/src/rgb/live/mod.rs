@@ -478,4 +478,38 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         assert!(TcpStream::connect_timeout(&at, Duration::from_millis(500)).is_err());
     }
+
+    /// The real port and a real request, with tools/feed_client.py as the game. Needs Python, and no other
+    /// WeyrdRGB listening there.
+    #[test]
+    #[ignore]
+    fn a_stand_in_game_is_heard() {
+        let mut s = Servers { stop: Arc::default(), at: Vec::new(), chroma: false, feeds: false, sense: None, dead: false, check: Instant::now(), native: None };
+        s.listen(ours(feeds::PORT), feeds_http).expect("the port is taken");
+        for (game, least) in [("cs2", 5), ("dota2", 3)] {
+            let client = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/feed_client.py");
+            let mut c = std::process::Command::new("python").args(["-X", "utf8", client, game, "0.6"]).spawn().unwrap();
+            let key = format!("feed:{game}");
+            let mut seen: Vec<[u8; 3]> = Vec::new();
+            let ok = loop {
+                if let Some(end) = c.try_wait().unwrap() {
+                    break end.success();
+                }
+                let picture = desk().feeds.picture(&key, Instant::now());
+                if let Some(l) = picture {
+                    let first = l.strip[0].map(|v| (v * 255.0) as u8);
+                    if seen.last() != Some(&first) {
+                        seen.push(first);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            println!("{game}: {seen:?}");
+            assert!(ok && seen.len() >= least, "{game}");
+            // the last step is the menu: the usual look again
+            assert!(desk().feeds.picture(&key, Instant::now()).is_none());
+        }
+        s.stop.store(true, Ordering::Release);
+        let _ = TcpStream::connect_timeout(&ours(feeds::PORT), SOON);
+    }
 }
