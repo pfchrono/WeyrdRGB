@@ -22,7 +22,7 @@ EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 # picture: height of a view and the views, as srv.py takes them
 SHEETS = {
     "main": (800, ["shot=rgb", "shot=mix", "shot=sound"]),
-    "lights": (1240, ["shot=rgb"]),
+    "lights": (1680, ["shot=rgb"]),
     "sound": (1240, ["shot=mix", "shot=sound"]),
     "microphone": (1240, ["shot=micTab", "shot=micTab,st=denoise", "shot=micTab,st=comp"]),
     "settings": (1000, ["shot=settings", "shot=settings,sub=gen", "shot=settings,sub=look"]),

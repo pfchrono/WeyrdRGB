@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (2026-12-26)
+
+### New
+
+- A list of games for the lights, with ready-made colors
+
 ## 0.12.0 (2026-12-26)
 
 ### New
