@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The next version: read from the commits since the last one, written into Cargo.toml, Cargo.lock and
 CHANGELOG.md, and committed as "release: vX.Y.Z". Nothing is pushed.
-  python tools/release.py            the number follows the commits: feat -> minor, fix/perf -> patch,
-                                     a "!" (breaking) -> major (minor while the version is 0.x)
+  python tools/release.py            a small step, for features and fixes alike: 0.4.0 -> 0.4.1
+  python tools/release.py --big      a big feature: 0.4.1 -> 0.5.0
   python tools/release.py 1.0.0      this number
   python tools/release.py --dry-run  only shows what would happen
   python tools/release.py --tag      tags the last release commit; pushing that tag publishes it"""
@@ -29,26 +29,23 @@ def write(path, text):
 
 
 def parse(subject):
-    """(type, breaking, text) of a "type(scope)!: text" subject; None for another one."""
-    m = re.match(r'(\w+)(?:\([^)]*\))?(!)?: (.+)', subject)
-    return m and (m[1], bool(m[2]), m[3])
+    """(type, text) of a "type(scope): text" subject; None for another one."""
+    m = re.match(r'(\w+)(?:\([^)]*\))?!?: (.+)', subject)
+    return m and (m[1], m[2])
 
 
-def next_version(cur, commits):
+def next_version(cur, commits, big=False):
+    """None when the commits change nothing for users."""
     major, minor, patch = map(int, cur.split('.'))
-    if any(c[1] for c in commits):
-        return f'{major + 1}.0.0' if major else f'0.{minor + 1}.0'
-    if any(c[0] == 'feat' for c in commits):
-        return f'{major}.{minor + 1}.0'
-    if any(c[0] in ('fix', 'perf') for c in commits):
-        return f'{major}.{minor}.{patch + 1}'
-    return None
+    if not any(c[0] in ('feat', 'fix', 'perf') for c in commits):
+        return None
+    return f'{major}.{minor + 1}.0' if big else f'{major}.{minor}.{patch + 1}'
 
 
 def notes(commits):
     out = []
     for kind, title in TITLES:
-        lines = [f'- {c[2][0].upper()}{c[2][1:]}' for c in commits if c[0] == kind]
+        lines = [f'- {c[1][0].upper()}{c[1][1:]}' for c in commits if c[0] == kind]
         if lines:
             out.append(f'### {title}\n\n' + '\n'.join(lines))
     return '\n\n'.join(out) or 'Small changes.'
@@ -87,7 +84,7 @@ def main():
     subjects = git('log', '--reverse', '--format=%s', f'{last_release() or FORK}..HEAD').splitlines()
     commits = [c for c in map(parse, subjects) if c]
     cur = re.search(r'^version = "([^"]+)"', read(TOML), re.M)[1]
-    new = given or next_version(cur, commits)
+    new = given or next_version(cur, commits, '--big' in args)
     if not new:
         sys.exit(f'nothing new for users since {cur}')
     text = notes(commits)
