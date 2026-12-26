@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 (2026-12-26)
+
+### Fixed
+
+- The charge of the base station was cut off in the Mix tab
+
 ## 0.8.0 (2026-12-26)
 
 ### New
