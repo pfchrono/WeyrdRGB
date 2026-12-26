@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 (2026-12-25)
+
+### Fixed
+
+- The installer script compiles, uninstall clears autostart
+
 ## 0.2.1 (2026-12-25)
 
 ### Fixed
