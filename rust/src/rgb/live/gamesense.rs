@@ -110,6 +110,10 @@ impl Game {
         let mut rest = [0; 3];
         let mut any = false;
         let mut all: Vec<(&str, &Event, &Value)> = self.events.iter().filter_map(|(n, e)| Some((n.as_str(), e, self.handlers.get(n)?))).flat_map(|(n, e, h)| h.iter().map(move |h| (n, e, h))).collect();
+        // a game that was running before us does not say again what its events look like, but a whole
+        // picture speaks for itself
+        let picture = json!({ "mode": "partial-bitmap" });
+        all.extend(self.events.iter().filter(|(n, e)| !self.handlers.contains_key(*n) && e.frame["bitmap"].is_array()).map(|(n, e)| (n.as_str(), e, &picture)));
         let whole = |h: &Value| matches!(h["mode"].as_str(), Some("bitmap" | "partial-bitmap"));
         // events that a whole picture leaves out; the list sent with it counts for more than the one bound
         let mut spared: Vec<&str> = Vec::new();
@@ -269,6 +273,12 @@ mod tests {
     use crate::rgb::screen::COLUMNS;
 
     impl Sense {
+        /// For real_game: how many events a game has bound and sent, and the ways they are shown.
+        pub fn known(&self) -> Vec<(&str, String)> {
+            let ways = |g: &Game| g.handlers.values().flatten().map(|h| format!("{} {}", h["device-type"], h["mode"])).collect::<std::collections::BTreeSet<_>>();
+            self.games.iter().map(|(k, g)| (k.as_str(), format!("{} bound, sent {:?}, {:?}", g.handlers.len(), g.events.keys().take(20).collect::<Vec<_>>(), ways(g)))).collect()
+        }
+
         fn now(&mut self, now: Instant) -> Option<Live> {
             self.there(now).iter().find_map(|x| self.picture(&x.1, now))
         }
@@ -345,6 +355,15 @@ mod tests {
         send(&mut s, "LOGO", 1, t);
         let l = s.now(t).unwrap().strip;
         assert_eq!((l[2], l[15], l[COLUMNS - 1]), ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_game_that_was_there_before_us() {
+        let (mut s, t) = (Sense::NEW, Instant::now());
+        send(&mut s, "LIFE", 3, t);
+        assert!(s.now(t).is_none());
+        say(&mut s, "/game_event", json!({ "game": "G", "event": "ALL", "data": { "frame": { "bitmap": vec![[0, 0, 255]; 132] } } }), t);
+        assert!(s.now(t).unwrap().strip.iter().all(|c| *c == [0.0, 0.0, 1.0]));
     }
 
     #[test]
