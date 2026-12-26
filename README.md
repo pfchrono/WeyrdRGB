@@ -13,7 +13,9 @@ needed for the equalizer or the microphone.
 - Lights that follow the sound of the PC: Pulse, Meter, Spectrum and Party. They hear what plays on the default output, never a microphone, and nothing is recorded.
 - Lights that copy the colors of the main screen, left to right.
 - Lights go dark while Windows has the screens off.
-- A light profile can be bound to a game: its look shows while the game runs, and your own comes back when it ends.
+- Lights for games: about a hundred known games come with ready-made colors, any other game from Steam, Epic, Xbox and
+  other shops can get a mood such as Space or Horror, and each game can have a look or a saved profile of your choice.
+  It shows while the game runs, and your own look comes back when it ends.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.

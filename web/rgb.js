@@ -1,7 +1,7 @@
 // The RGB tab: looks for every light found on this PC (/api/rgb, state.rgb).
 window.RgbTab = function (h) {
   var $ = h.$, api = h.api, esc = h.esc, Slider = h.Slider, throttle = h.throttle;
-  var R = null, sel = '', slot = 'c1', sigDevs = '', sigProfs = '', rows = [], restarting = false;
+  var R = null, sel = '', slot = 'c1', sigDevs = '', sigProfs = '', sigGames = '', rows = [], restarting = false;
   // The app's last state, and what the user changed since (kept on top of it for a second: states sent
   // before the change arrive after it): looks by device ('' - all) and the rest. queue - not sent yet.
   var last = null, looks = {}, rest = {}, mineT = 0, queue = {}, queueT = 0;
@@ -227,44 +227,79 @@ window.RgbTab = function (h) {
   new MutationObserver(senSoon).observe($('rgb'), { attributes: true, attributeFilter: ['class'] });
   senSoon();
 
-  // choosing the game a profile is on for: from the programs that have a window now
-  var gameFor = '';
-  function pickGame(name) {
-    gameFor = name;
-    hide('rgbGames', !name);
-    if (!name) return;
-    $('rgbGamesT').textContent = 'Which game turns on “' + name + '”?';
-    $('rgbGamesL').textContent = 'Looking…';
-    api('/api/rgb/apps').then(function (r) { return r.json(); }).then(function (list) {
-      if (gameFor !== name) return;
-      var p = R.profiles.filter(function (x) { return x.name === name; })[0] || {};
-      if (p.app && !list.some(function (a) { return a.exe === p.app; })) list.unshift({ exe: p.app, name: p.label });
-      $('rgbGamesL').innerHTML = list.map(function (a) { return '<button class="chip" data-v="' + esc(a.exe) + '" title="' + esc(a.exe) + '">' + esc(a.name) + '</button>'; }).join('') +
-        '<button class="chip" data-v="">No game</button><button class="chip acc" id="rgbGamesR">Refresh</button>';
-      press('rgbGamesL', p.app || '');
-      $('rgbGamesL').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { send({ profile: 'bind', name: name, app: b.dataset.v }); pickGame(''); }; });
-      $('rgbGamesR').removeAttribute('aria-pressed');
-      $('rgbGamesR').onclick = function () { pickGame(name); };
-    }, function () { if (gameFor === name) $('rgbGamesL').textContent = 'The list could not be read. Close this and try again.'; });
+  // ---------- games ----------
+  // what /api/rgb/apps offers: programs with a window now, games with ready-made colors, moods
+  var offer = { running: [], known: [], moods: [] }, addOpen = false, triedAt = 0;
+  function readGames(then) {
+    api('/api/rgb/apps').then(function (r) { return r.json(); }).then(function (o) { offer = o; sigGames = ''; if (R) drawGames(); if (then) then(true); }, function () { if (then) then(false); });
+  }
+  function isKnown(app) { return offer.known.some(function (k) { return k.exe === app; }); }
+  function gameList() { return R.games.list || []; }
+  function setGame(app, look) { send({ game: { app: app, look: look } }); }
+
+  function options(app, look) {
+    var o = function (v, t) { return '<option value="' + esc(v) + '"' + (v === look ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+    // the names of the looks may not be here yet
+    return (/^s:|^auto$/.test(look) && !offer.moods.length ? o(look, '…') : '') + o('', 'Keep my look') + (app && isKnown(app) ? o('auto', 'Its own colors') : '') +
+      '<optgroup label="Moods">' + offer.moods.map(function (m) { return o('s:' + m[0], m[1]); }).join('') + '</optgroup>' +
+      (R.profiles.length ? '<optgroup label="My profiles">' + R.profiles.map(function (n) { return o('p:' + n, n); }).join('') + '</optgroup>' : '');
+  }
+
+  // the look a game starts with in the list
+  function addGame(app) { openAdd(false); setGame(app, isKnown(app) ? 'auto' : 's:shooter'); $('rgbGameAdd').focus(); }
+  function drawAdd(ok) {
+    $('rgbGameRun').innerHTML = (ok ? offer.running.filter(function (a) { return !gameList().some(function (g) { return g.app === a.exe; }); }).map(function (a) {
+      return '<button class="chip" data-v="' + esc(a.exe) + '" title="' + esc(a.exe) + '">' + esc(a.name) + '</button>';
+    }).join('') : '<span>The list could not be read.</span>') + '<button class="chip acc" id="rgbGameRe">Refresh</button>';
+    $('rgbGameRun').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { addGame(b.dataset.v); }; });
+    $('rgbGameRe').onclick = function () { openAdd(true); };
+    $('rgbGameKnown').innerHTML = '<option value="">Or choose a known game…</option>' + offer.known.filter(function (k) { return !gameList().some(function (g) { return g.app === k.exe; }); }).map(function (k) { return '<option value="' + esc(k.exe) + '">' + esc(k.name) + '</option>'; }).join('');
+  }
+  function openAdd(v) {
+    addOpen = v;
+    hide('rgbGameBox', !v); $('rgbGameAdd').setAttribute('aria-expanded', String(v));
+    if (!v) return;
+    $('rgbGameRun').textContent = 'Looking…';
+    readGames(function (ok) { if (addOpen) drawAdd(ok); });
+  }
+  $('rgbGameAdd').onclick = function () { openAdd(!addOpen); };
+  $('rgbGameKnownAdd').onclick = function () { var v = $('rgbGameKnown').value; if (v) addGame(v); };
+  $('swRgbKnown').onclick = function () { send({ known: !R.games.known }); };
+  $('rgbOther').onchange = function () { send({ other: this.value }); };
+
+  function drawGames() {
+    hide('rgbPlaying', !R.playing);
+    if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';
+    if (!offer.moods.length && Date.now() - triedAt > 5000) { triedAt = Date.now(); readGames(); }
+    var sig = JSON.stringify([R.games, R.profiles]);
+    if (sig === sigGames) return;
+    sigGames = sig;
+    on('swRgbKnown', R.games.known);
+    if (offer.known.length) $('rgbKnownSub').textContent = offer.known.length + ' known games get colors that suit them';
+    $('rgbOther').innerHTML = options('', R.games.other || '');
+    var box = $('rgbGameList'), act = document.activeElement, was = box.contains(act) ? act.dataset.app : '';
+    box.innerHTML = gameList().map(function (g) {
+      var n = esc(g.name), a = ' data-app="' + esc(g.app) + '"';
+      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm" title="' + esc(g.app) + '">' + n + '</div></div><select class="sel"' + a + ' aria-label="Look for ' + n + '">' + options(g.app, g.look) + '</select>' +
+        '<button class="chip"' + a + ' aria-label="Remove ' + n + '" title="Remove">×</button></div>';
+    }).join('');
+    box.querySelectorAll('select').forEach(function (s) { s.onchange = function () { setGame(s.dataset.app, s.value); }; if (s.dataset.app === was) s.focus(); });
+    box.querySelectorAll('button').forEach(function (b) { b.onclick = function () { send({ game: { app: b.dataset.app, remove: true } }); $('rgbGameAdd').focus(); }; });
   }
 
   function drawProfiles() {
-    hide('rgbPlaying', !R.playing);
-    if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose one here. Save keeps your own look, not this one.';
     var sig = JSON.stringify(R.profiles);
     if (sig === sigProfs) return;
     sigProfs = sig;
     var box = $('rgbProfs'), focused = box.contains(document.activeElement);
     box.innerHTML = R.profiles.map(function (p, i) {
-      var n = esc(p.name), b = function (op, text, label) { return '<button class="chip" data-i="' + i + '" data-op="' + op + '" aria-label="' + label + ' ' + n + '">' + text + '</button>'; };
-      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm">' + n + '</div>' + (p.app ? '<div class="sub rgbnm">On while ' + esc(p.label) + ' runs</div>' : '') + '</div>' +
-        b('load', 'Use', 'Use') + b('game', p.app ? 'Game ✓' : 'Game', 'Choose the game for') + '<button class="chip" data-i="' + i + '" data-op="delete" aria-label="Delete ' + n + '" title="Delete">×</button></div>';
+      var n = esc(p);
+      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm">' + n + '</div></div><button class="chip" data-i="' + i + '" data-op="load" aria-label="Use ' + n + '">Use</button>' +
+        '<button class="chip" data-i="' + i + '" data-op="delete" aria-label="Delete ' + n + '" title="Delete">×</button></div>';
     }).join('');
     box.classList.toggle('hide', !R.profiles.length);
-    if (gameFor && !R.profiles.some(function (p) { return p.name === gameFor; })) pickGame('');
     box.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
-      var name = R.profiles[b.dataset.i].name;
-      if (b.dataset.op === 'game') { pickGame(gameFor === name ? '' : name); return; }
+      var name = R.profiles[b.dataset.i];
       // the profile's values come from the app: nothing changed here stays on top
       flush(); clearTimeout(mineT); looks = {}; rest = {}; slot = 'c1';
       send({ profile: b.dataset.op, name: name });
@@ -303,7 +338,7 @@ window.RgbTab = function (h) {
     sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100, 100) + ')';
     val.track.style.background = 'linear-gradient(90deg,#000,' + toHex(hue.get(), sat.get(), 100) + ')';
     if (document.activeElement !== $('rgbHex')) $('rgbHex').value = c.toUpperCase();
-    drawDevs(); drawProfiles(); drawService(); drawMemory();
+    drawDevs(); drawProfiles(); drawGames(); drawService(); drawMemory();
   }
 
   return function (s) {

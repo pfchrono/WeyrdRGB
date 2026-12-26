@@ -55,10 +55,17 @@
   </div>
   <div class="card">
     <div class="ttl">Light profiles</div>
-    <div class="note hide" id="rgbPlaying" role="status"></div>
     <div id="rgbProfs" style="margin-bottom:8px"></div>
-    <div class="note hide" id="rgbGames" style="margin-bottom:8px"><div id="rgbGamesT"></div><div class="chips" id="rgbGamesL" style="margin-top:8px"></div><div class="sub" style="margin-top:8px">Not here? Start the game, then press Refresh.</div></div>
     <div style="display:flex;gap:6px"><input class="tin" id="rgbProfName" maxlength="40" placeholder="Name this look"><button class="chip acc" id="rgbProfSave">Save</button></div>
+  </div>
+  <div class="card">
+    <div class="ttl">Games</div>
+    <div class="note hide" id="rgbPlaying" role="status"></div>
+    <div class="row"><div class="grow"><div>Ready-made game colors</div><div class="sub" id="rgbKnownSub">Known games get colors that suit them</div></div><button class="sw" id="swRgbKnown" role="switch" aria-label="Ready-made game colors"><i></i></button></div>
+    <div class="row rgbprof"><div class="grow"><div>Any other game</div><div class="sub">From Steam, Epic, Xbox and other shops</div></div><select class="sel" id="rgbOther" aria-label="Look for any other game"></select></div>
+    <div id="rgbGameList"></div>
+    <div class="chips" style="margin-top:8px"><button class="chip acc" id="rgbGameAdd" aria-expanded="false" aria-controls="rgbGameBox">Add a game</button></div>
+    <div class="note hide" id="rgbGameBox"><div>Running now</div><div class="chips" id="rgbGameRun" style="margin:8px 0"></div><div style="display:flex;gap:6px"><select class="sel wide" id="rgbGameKnown" aria-label="Known games"></select><button class="chip acc" id="rgbGameKnownAdd">Add</button></div><div class="sub" style="margin-top:8px">Not here? Start the game, then press Refresh.</div></div>
   </div>
   <div class="card">
     <div class="row"><div class="grow"><div>Audio features</div><div class="sub" id="audioSub"></div></div><button class="sw" id="swAudio" role="switch" aria-label="Audio features"><i></i></button></div>

@@ -5,6 +5,7 @@ mod display;
 mod effects;
 pub mod game;
 mod helper;
+mod known;
 mod lights;
 mod openrgb;
 pub mod service;
@@ -106,13 +107,15 @@ pub struct RgbCfg {
     pub zones: BTreeMap<String, u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<RgbProfile>,
+    /// looks that come with games (game.rs)
+    pub games: game::Games,
     /// dark while Windows has the screens off
     pub sleep: bool,
 }
 
 impl Default for RgbCfg {
     fn default() -> Self {
-        RgbCfg { on: false, sync: true, all: Look::default(), dev: BTreeMap::new(), brightness: 100, zones: BTreeMap::new(), profiles: Vec::new(), sleep: true }
+        RgbCfg { on: false, sync: true, all: Look::default(), dev: BTreeMap::new(), brightness: 100, zones: BTreeMap::new(), profiles: Vec::new(), games: game::Games::default(), sleep: true }
     }
 }
 
@@ -124,7 +127,7 @@ pub struct RgbProfile {
     pub all: Look,
     pub dev: BTreeMap<String, Look>,
     pub brightness: i32,
-    /// the game (exe, lower case) it covers the look for while that runs (game.rs)
+    /// the game it was for up to 0.12.0 (moved to `games` by game.rs)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub app: String,
 }
@@ -161,8 +164,8 @@ pub fn sanitize(c: &mut RgbCfg) {
         fix(&mut p.all);
         p.dev.values_mut().for_each(fix);
         p.brightness = p.brightness.clamp(0, 100);
-        p.app = game::clean(&p.app);
     }
+    game::tidy(c);
 }
 
 /// A change from the window (/api/rgb); every value is checked before it is stored.
@@ -180,10 +183,14 @@ pub struct Patch {
     c2: Option<String>,
     speed: Option<i32>,
     zone: Option<ZonePatch>,
-    /// "save" | "load" | "delete" the profile `name`, or "bind" it to the game `app` ("" — to none)
+    /// "save" | "load" | "delete" the profile `name`
     profile: String,
     name: String,
-    app: String,
+    game: Option<game::GamePatch>,
+    /// known games get their ready-made looks
+    known: Option<bool>,
+    /// the look for any other game
+    other: Option<String>,
     /// "stop" | "start"
     aura: String,
     /// "install" the driver for memory lights
@@ -239,9 +246,16 @@ pub fn patch(p: Patch) {
     }
     let by_hand = p.changes_look() || p.sync.is_some() || p.brightness.is_some() || p.profile == "load";
     let max = p.zone.as_ref().and_then(|z| zone_max(&z.dev, z.i));
+    let (game, games) = (p.game.as_ref().filter(|g| !g.remove).map(|g| game::key(&g.app)), p.known.is_some() || p.other.is_some());
     config::set_later(|c| apply(&mut c.rgb, p, max));
     if by_hand {
         shared().playing.overrule(); // after the change, or the look from before it flashes up
+    }
+    if let Some(g) = game {
+        shared().playing.chosen(&g);
+    }
+    if games {
+        shared().playing.all_chosen();
     }
     server::notify_subs();
 }
@@ -281,8 +295,7 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
     let name: String = p.name.trim().chars().take(40).collect();
     match p.profile.as_str() {
         "save" if !name.is_empty() => {
-            let app = c.profiles.iter().find(|x| x.name == name).map(|x| x.app.clone()).unwrap_or_default();
-            let n = RgbProfile { name, app, sync: c.sync, all: c.all.clone(), dev: c.dev.clone(), brightness: c.brightness };
+            let n = RgbProfile { name, app: String::new(), sync: c.sync, all: c.all.clone(), dev: c.dev.clone(), brightness: c.brightness };
             match c.profiles.iter().position(|x| x.name == n.name) {
                 Some(i) => c.profiles[i] = n,
                 None if c.profiles.len() < MAX_PROFILES => c.profiles.push(n),
@@ -294,18 +307,20 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
                 (c.on, c.sync, c.all, c.dev, c.brightness) = (true, x.sync, x.all, x.dev, x.brightness);
             }
         }
-        "bind" if c.profiles.iter().any(|x| x.name == name) => {
-            let app = game::clean(&p.app);
-            for x in &mut c.profiles {
-                if x.name == name {
-                    x.app = app.clone();
-                } else if x.app == app {
-                    x.app.clear(); // a game has one look
-                }
-            }
+        "delete" => {
+            c.profiles.retain(|x| x.name != name);
+            game::tidy(c);
         }
-        "delete" => c.profiles.retain(|x| x.name != name),
         _ => {}
+    }
+    if let Some(v) = p.known {
+        c.games.known = v;
+    }
+    if let Some(v) = p.other {
+        game::set_other(c, v);
+    }
+    if let Some(g) = p.game {
+        game::set(c, g);
     }
     if let Some(v) = p.on {
         c.on = v;
@@ -360,18 +375,12 @@ pub struct StateJson {
     service: &'static str,
     /// the light service can be installed from this copy of the app
     installed: bool,
-    profiles: Vec<ProfJson>,
-    /// the profile of the running game, whose look is on now
+    /// their names
+    profiles: Vec<String>,
+    games: game::Games,
+    /// the look that is on now because of a running game
     playing: String,
     devs: Vec<DevJson>,
-}
-
-#[derive(Serialize)]
-struct ProfJson {
-    name: String,
-    /// the game it is bound to, and that game's name
-    app: String,
-    label: String,
 }
 
 #[derive(Serialize)]
@@ -412,8 +421,9 @@ pub fn state(c: &RgbCfg) -> StateJson {
         memory: s.memory,
         service: s.service,
         installed: service::setup::installed(),
-        profiles: c.profiles.iter().map(|p| ProfJson { name: p.name.clone(), app: p.app.clone(), label: if p.app.is_empty() { String::new() } else { crate::appinfo::display_name(&p.app) } }).collect(),
-        playing: s.playing.exe().filter(|_| c.on).and_then(|e| c.profiles.iter().find(|p| p.app == e)).map(|p| p.name.clone()).unwrap_or_default(),
+        profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
+        games: c.games.clone(),
+        playing: game::playing(c, s.playing.game()),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
@@ -634,7 +644,7 @@ fn run() {
     let mut seen = u64::MAX;
     let mut c = RgbCfg::default();
     // the look of a running game covers the chosen one
-    let mut playing: Option<String> = None;
+    let mut playing: Option<game::Game> = None;
     let mut look_at = Instant::now();
     let mut dark = false;
     let mut last = Instant::now();
@@ -656,22 +666,22 @@ fn run() {
         }
         if now >= look_at {
             look_at = now + Duration::from_secs(1);
-            let profiles = config::with(|c| c.rgb.profiles.clone());
-            shared().playing.look(&profiles);
+            let c = config::with(|c| c.rgb.clone());
+            shared().playing.look(&c);
         }
-        let game = shared().playing.exe().map(str::to_string);
+        let game = shared().playing.game().cloned();
         let g = config::generation();
         let mut rescan = false;
         let off = display::off();
         if g != seen || game != playing || off != dark {
             dark = off;
             if game != playing {
-                logf!("rgb: {}", game.as_deref().map_or("the look from before the game".into(), |e| format!("the look for {e}")));
+                logf!("rgb: {}", game.as_ref().map_or("the look from before the game".into(), |g| format!("the look for {}", g.exe)));
                 playing = game;
                 server::notify_subs();
             }
             seen = g;
-            let mut n = config::with(|c| game::covered(&c.rgb, playing.as_deref()));
+            let mut n = config::with(|c| game::covered(&c.rgb, playing.as_ref()));
             if dark && n.sleep {
                 (n.sync, n.all.fx) = (true, "off".into());
             }
@@ -914,19 +924,15 @@ mod tests {
         assert_eq!((c.all.c1.as_str(), c.brightness, c.profiles.len()), ("#FF0000", 100, 1));
         apply(&mut c, op("save", "Night"), None);
         assert_eq!(c.profiles.len(), 1);
-        // bound to a game: one look for each, kept when the look is saved again
-        let bind = |name: &str, app: &str| Patch { app: app.into(), ..op("bind", name) };
+        // a game that has the look of a profile loses it with the profile, and stays in the list
+        let game = || Patch { game: Some(serde_json::from_str(r#"{"app":"Game.exe","look":"p:Night"}"#).unwrap()), ..Default::default() };
         apply(&mut c, op("save", "Raid"), None);
-        apply(&mut c, bind("Night", "Game.exe"), None);
-        apply(&mut c, bind("Raid", "game.exe"), None);
-        apply(&mut c, op("save", "Raid"), None);
-        assert_eq!((c.profiles[0].app.as_str(), c.profiles[1].app.as_str()), ("", "game.exe"));
-        apply(&mut c, bind("nobody", "game.exe"), None);
-        assert_eq!(c.profiles[1].app, "game.exe");
-        apply(&mut c, bind("Raid", ""), None);
-        assert_eq!(c.profiles[1].app, "");
+        apply(&mut c, game(), None);
+        apply(&mut c, Patch { known: Some(true), other: Some("p:Raid".into()), ..Default::default() }, None);
+        apply(&mut c, op("save", "Night"), None);
+        assert_eq!((c.games.known, c.games.other.as_str(), c.games.list.len()), (true, "p:Raid", 1));
         apply(&mut c, op("delete", "Raid"), None);
         apply(&mut c, op("delete", "Night"), None);
-        assert!(c.profiles.is_empty());
+        assert!(c.profiles.is_empty() && c.games.list[0].look.is_empty() && c.games.other.is_empty());
     }
 }

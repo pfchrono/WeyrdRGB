@@ -84,7 +84,7 @@ def status():
 LOOK={'fx':'rainbow','c1':'#8A2BFF','c2':'#00D0FF','speed':50}
 STATE['micMod']={'name':'Microphone (Arctis 7+ Chat)','inst':False,'live':False,'free':True,'sysfx':False,'busy':False,'other':True,'old':False}
 STATE['apoMod']=dict(STATE.get('apoMod') or {}, arcmix=9)
-STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'sleep':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','installed':True,'profiles':[{'name':'Night','app':'','label':''}],'playing':'',
+STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'sleep':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','installed':True,'profiles':['Night'],'games':{'known':True,'other':'s:shooter','list':[]},'playing':'',
     'devs':[{'key':n,'name':n,'kind':k,'leds':10,'look':LOOK,'zones':z} for n,k,z in (('Keyboard',5,[]),('Motherboard',0,[{'i':1,'name':'Header 1','leds':16,'max':500}]))]})
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -104,7 +104,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif p in ('/app.css','/app.js','/rgb.js'):
             self.send_response(200); self.send_header('Content-Type','text/css' if p.endswith('css') else 'text/javascript'); self.end_headers()
             self.wfile.write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','web',p[1:]),'rb').read())
-        elif p=='/api/rgb/apps': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps([{'exe':'chrome.exe','name':'Google Chrome'},{'exe':'destiny2.exe','name':'Destiny 2'}]).encode())
+        elif p=='/api/rgb/apps': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'running':[{'exe':'chrome.exe','name':'Google Chrome'},{'exe':'destiny2.exe','name':'Destiny 2'}],'known':[{'exe':'cs2.exe','name':'Counter-Strike 2'},{'exe':'destiny2.exe','name':'Destiny 2'}],'moods':[['shooter','Shooter'],['neon','Neon city'],['space','Space']]}).encode())
         elif p=='/api/sensors': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'cards':[{'name':'AMD Radeon RX 6800','temp':46.0,'rpm':0}],'board':{'temps':[{'name':'CPU','value':51.6},{'name':'Motherboard','value':33}],'fans':[{'name':'Fan 1','value':0},{'name':'Fan 2','value':1012}],'err':''}}).encode())
         elif p=='/font.ttf': self.send_response(200); self.send_header('Content-Type','font/ttf'); self.end_headers(); self.wfile.write(FONT)
         elif p=='/api/vst/scan': self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps(VSTFOUND).encode())
