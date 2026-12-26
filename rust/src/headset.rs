@@ -27,6 +27,8 @@ pub struct Headset {
     /// other batteries: left, right, case, dock
     pub extra_batt: BTreeMap<String, i32>,
     pub charging: bool,
+    /// on the cable and no longer charging: full
+    pub charged: bool,
     pub have_batt: bool,
     /// true when driven by a device description (devices.json), false for the native Arctis 7+ driver
     pub generic: bool,
@@ -50,6 +52,7 @@ const EMPTY: Headset = Headset {
     mic_muted: -1,
     extra_batt: BTreeMap::new(),
     charging: false,
+    charged: false,
     have_batt: false,
     generic: false,
     generic_soft_chatmix: false,

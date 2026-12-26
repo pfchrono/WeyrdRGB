@@ -1182,6 +1182,23 @@ mod tests {
     }
 
     /// Arctis 9: each channel 0..19.
+    /// The Nova Pro Wireless tells about the cable in the answer that is asked for every few seconds.
+    #[test]
+    fn nova_pro_wireless_charging() {
+        let all = all();
+        let d = all.values().find(|d| d.device.name.ends_with("Arctis Nova Pro Wireless")).unwrap();
+        let e = d.sync_read.iter().find(|e| e.strukt == "wireless_settings").unwrap();
+        for (byte, label) in [(1, "DISCONNECTED"), (2, "CHARGING"), (4, "CHARGED"), (8, "DISCHARGING")] {
+            let mut resp = vec![0u8; 64];
+            (resp[0], resp[1], resp[6], resp[14], resp[15]) = (6, 0xb0, 6, 8, byte);
+            let ems = d.map_read(e, &d.deserialize("wireless_settings", &resp).unwrap());
+            let b = ems.iter().find(|m| m.signal == "battery_changed").unwrap();
+            assert_eq!(b.fields["headset_batt_level"].num().round(), 75.0);
+            let c = ems.iter().find(|m| m.fields.contains_key("headset_batt_status")).unwrap();
+            assert_eq!(c.fields["headset_batt_status"], FVal::Str(label.into()));
+        }
+    }
+
     #[test]
     fn arctis_9_quirks() {
         let all = all();

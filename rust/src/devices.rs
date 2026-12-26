@@ -1,7 +1,10 @@
 //! Headsets: the native Arctis 7+ driver and headsets described in web/devices.json (devs/), what
 //! the window shows about the headset, commands from the window, and battery notifications.
 
-use std::{cell::RefCell, time::Instant};
+use std::{
+    cell::RefCell,
+    time::{Duration, Instant},
+};
 
 use serde::Serialize;
 
@@ -223,7 +226,63 @@ struct Batt {
     hours: f64,
     low_sent: bool,
     full_sent: bool,
-    was_charge: bool,
+    was_cable: bool,
+    /// off the cable since
+    off_at: Option<Instant>,
+}
+
+/// A headset off the cable for less than this was only just found or switched on: whether it charges
+/// comes a moment after the rest, nothing begins.
+const SETTLE: Duration = Duration::from_secs(5);
+
+/// The battery hints that are switched on, and the level that counts as low.
+struct Hints {
+    low: Option<i32>,
+    charging: bool,
+    charged: bool,
+}
+
+impl Batt {
+    /// Takes in the level and the cable; what to tell: "low", "charging" or "charged".
+    fn step(&mut self, lvl: i32, charging: bool, charged: bool, now: Instant, on: &Hints) -> Option<&'static str> {
+        let mut note = None;
+        if charging || charged {
+            (self.drop_at, self.hours, self.low_sent) = (None, 0.0, false);
+            if !self.was_cable {
+                self.was_cable = true;
+                self.full_sent = lvl >= 100; // full already: nothing begins and nothing ends
+                let off = self.off_at.take().is_some_and(|t| now.duration_since(t) > SETTLE);
+                if off && charging && lvl < 100 && on.charging {
+                    note = Some("charging");
+                }
+            } else if lvl >= 100 && !self.full_sent {
+                self.full_sent = true;
+                note = Some("charged").filter(|_| on.charged);
+            }
+        } else {
+            self.was_cable = false;
+            self.off_at.get_or_insert(now);
+            if self.last > 0 && lvl < self.last && self.drop_at.is_none() {
+                (self.drop_at, self.drop_pct) = (Some(now), lvl);
+            } else if let Some(at) = self.drop_at.filter(|_| lvl < self.drop_pct) {
+                let h = now.duration_since(at).as_secs_f64() / 3600.0;
+                if h > 0.05 {
+                    let rate = (self.drop_pct - lvl) as f64 / h; // % per hour
+                    self.hours = (lvl as f64 / rate * 2.0).round() / 2.0;
+                }
+            }
+            match on.low {
+                Some(thr) if lvl <= thr && !self.low_sent => {
+                    self.low_sent = true;
+                    note = Some("low");
+                }
+                Some(thr) if lvl > thr => self.low_sent = false,
+                _ => {}
+            }
+        }
+        self.last = lvl;
+        note
+    }
 }
 
 thread_local! {
@@ -239,42 +298,18 @@ pub fn batt_hours() -> f64 {
 }
 
 /// (UI thread) Notifications and the runtime estimate of the active headset.
-pub fn on_battery(lvl: i32, charging: bool) {
-    let (full_notify, low_level, low_battery) = config::with(|c| (c.full_notify, c.low_level, c.low_battery));
+pub fn on_battery(lvl: i32, charging: bool, charged: bool) {
+    let hints = config::with(|c| Hints {
+        low: c.low_battery.then_some(if c.low_level <= 0 { 20 } else { c.low_level }),
+        charging: c.charge_notify,
+        charged: c.full_notify,
+    });
     let slot = (headset::active().unwrap_or(headset::SLOT_NATIVE) as usize).min(1);
-    let now = Instant::now();
-    // what to tell: "low" or "charged"
-    let mut note: Option<&str> = None;
-    BATT.with(|b| {
+    let note = BATT.with(|b| {
         let b = &mut b.borrow_mut()[slot];
-        if charging {
-            (b.drop_at, b.hours, b.low_sent) = (None, 0.0, false);
-            if lvl >= 100 && !b.full_sent && full_notify && b.was_charge {
-                b.full_sent = true;
-                note = Some("charged");
-            }
-            b.was_charge = true;
-        } else {
-            (b.full_sent, b.was_charge) = (false, false);
-            if b.last > 0 && lvl < b.last && b.drop_at.is_none() {
-                (b.drop_at, b.drop_pct) = (Some(now), lvl);
-            } else if let Some(at) = b.drop_at.filter(|_| lvl < b.drop_pct) {
-                let h = now.duration_since(at).as_secs_f64() / 3600.0;
-                if h > 0.05 {
-                    let rate = (b.drop_pct - lvl) as f64 / h; // % per hour
-                    b.hours = (lvl as f64 / rate * 2.0).round() / 2.0;
-                }
-            }
-            let thr = if low_level <= 0 { 20 } else { low_level };
-            if lvl <= thr && !b.low_sent && low_battery {
-                b.low_sent = true;
-                note = Some("low");
-            } else if lvl > thr {
-                b.low_sent = false;
-            }
-        }
-        b.last = lvl;
+        let note = b.step(lvl, charging, charged, Instant::now(), &hints);
         *HOURS.lock().unwrap() = b.hours;
+        note
     });
     if let Some(n) = note {
         logf!("battery notification: {n}, {lvl}%");
@@ -282,6 +317,49 @@ pub fn on_battery(lvl: i32, charging: bool) {
         // in a game, and it stays in the action center)
         let name = headset::lock().dev_name.clone();
         let nova = name.to_lowercase().contains("nova");
-        crate::osd::show_battery(&name, lvl, nova);
+        crate::osd::show_battery(if n == "charging" { "Charging" } else { &name }, lvl, nova);
+    }
+}
+
+#[cfg(test)]
+mod batt_tests {
+    use super::*;
+
+    const ON: Hints = Hints { low: Some(20), charging: true, charged: true };
+
+    /// Steps of (seconds, level, charging, charged) and what each tells.
+    fn run(steps: &[(u64, i32, bool, bool)]) -> Vec<Option<&'static str>> {
+        let (mut b, t) = (Batt::default(), Instant::now());
+        steps.iter().map(|&(s, lvl, on, full)| b.step(lvl, on, full, t + Duration::from_secs(s), &ON)).collect()
+    }
+
+    #[test]
+    fn put_on_the_cable() {
+        // told once, though it stops and tops up on the way; then once that it is full
+        let r = run(&[(0, 50, false, false), (60, 50, true, false), (70, 62, true, false), (80, 87, false, true), (90, 87, true, false), (100, 100, true, false), (110, 100, false, true)]);
+        assert_eq!(r, [None, Some("charging"), None, None, None, Some("charged"), None]);
+        // off and on again
+        let r = run(&[(0, 50, false, false), (60, 50, true, false), (90, 62, false, false), (120, 62, true, false)]);
+        assert_eq!(r, [None, Some("charging"), None, Some("charging")]);
+    }
+
+    #[test]
+    fn on_the_cable_already() {
+        // at the start, and with the status a moment after the level
+        assert_eq!(run(&[(0, 50, true, false), (10, 62, true, false)]), [None, None]);
+        assert_eq!(run(&[(0, 50, false, false), (1, 50, true, false)]), [None, None]);
+        // switched off and on while it charges: an old "no" comes first
+        assert_eq!(run(&[(0, 50, true, false), (600, 75, false, false), (601, 75, true, false)]), [None, None, None]);
+    }
+
+    #[test]
+    fn full_already() {
+        assert_eq!(run(&[(0, 100, false, true), (300, 100, false, true)]), [None, None]);
+        assert_eq!(run(&[(0, 100, false, false), (60, 100, true, false), (70, 100, false, true)]), [None, None, None]);
+    }
+
+    #[test]
+    fn low_once() {
+        assert_eq!(run(&[(0, 25, false, false), (60, 12, false, false), (120, 12, false, false)]), [None, Some("low"), None]);
     }
 }

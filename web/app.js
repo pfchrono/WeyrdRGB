@@ -238,7 +238,7 @@
   document.querySelectorAll('.ttl[data-ic]').forEach(function (t) { t.insertAdjacentHTML('afterbegin', icon(t.dataset.ic, 13)); });
   // every setting row: an icon tile that says what it is about
   var ROWIC = { swAuto: 'power', langSel: 'globe', swWinCtl: 'monitor', swTaskbar: 'pin', swOsd: 'msg', osdCorner: 'corner', swSounds: 'bell', swMicHk: 'keyboard',
-    swPtt: 'mic', swLow: 'battery', swFull: 'batfull', swSwitch: 'refresh', swCables: 'cable', swOnLost: 'refresh', swSwitchMic: 'mic', outOrder: 'list', swMfx: 'wand', swDenoise: 'sparkles', swComp: 'sliders',
+    swPtt: 'mic', swLow: 'battery', swFull: 'batfull', swCharge: 'battery', swSwitch: 'refresh', swCables: 'cable', swOnLost: 'refresh', swSwitchMic: 'mic', outOrder: 'list', swMfx: 'wand', swDenoise: 'sparkles', swComp: 'sliders',
     swMonLive: 'headphones', swRt: 'route', swOled: 'moon', swMfxSleep: 'moon', swMfxOwn: 'mic',swMeters: 'activity', swDuckMedia: 'duck', wheelSeg: 'mouse', swChatHs: 'msg' };
   Object.keys(ROWIC).forEach(function (id) {
     var el = $(id), row = el && el.closest('.row');
@@ -600,13 +600,17 @@
   $('outVol').addEventListener('pointermove', function () { if (outSl.busy()) $('outPct').textContent = outSl.get(); });
   $('outMute').onclick = function () { if (S) api('/api/outvol', { mute: !(S.out || {}).mute }); };
   // ---------- пристрій виводу Windows (картка гарнітури на головному екрані) ----------
+  // the headset is on its cable, and the word for it
+  function onCable(s) { return !!(s.connected && s.powered && s.haveBattery && (s.charging || s.charged)); }
+  function chgWord(s) { return s.charged || s.battery >= 100 ? 'Charged' : 'Charging'; }
   function renderOut(s) {
     var o = s.out || {};
     $('devName').textContent = o.short || o.name || tx('Пристрій виводу Windows');
     $('outDev').title = o.name || tx('Пристрій виводу Windows');
     var conn = { '24g': tx('2,4 ГГц'), bt: 'Bluetooth', wire: tx('провід'), virtual: tx('віртуальний'), off: tx('вимкнена') }[o.conn] || '';
     $('connLbl').textContent = conn;
-    $('connLbl').classList.toggle('hide', !conn);
+    // gives its place to "Charging"
+    $('connLbl').classList.toggle('hide', !conn || !!o.headset && onCable(s));
     // the battery of the device Windows plays to: the headset's own, or what Windows knows of Bluetooth headphones
     $('bchip').classList.toggle('hide', !(o.headset ? s.connected && s.powered && s.haveBattery : o.batt >= 0));
     // the picture of the card: headphones for a headset or Bluetooth / 2.4 GHz, a speaker otherwise
@@ -2204,6 +2208,7 @@
   // ---------- налаштування ----------
   $('swLow').onclick = function () { patch({ lowBattery: !S.cfg.lowBattery }); };
   $('swAuto').onclick = function () { patch({ autostart: !S.cfg.autostart }); };
+  $('swCharge').onclick = function () { patch({ chargeNotify: !S.cfg.chargeNotify }); };
   $('swFull').onclick = function () { patch({ fullNotify: !S.cfg.fullNotify }); };
   $('swOled').onclick = function () { patch({ customOled: !S.cfg.customOled }); };
   $('swMeters').onclick = function () { patch({ homeMeters: S.cfg.homeMeters === false }); };
@@ -2550,13 +2555,13 @@
     $('wheelSeg').querySelector('[data-v=battery]').textContent = tx(c.trayBattery ? 'Іконка' : 'Заряд');
     $('wheelHint').textContent = { battery: tx(c.trayBattery ? 'Прокрутка над іконкою ненадовго показує іконку замість заряду.' : 'Прокрутка над іконкою ненадовго показує заряд.'), balance: tx('Прокрутка над іконкою змінює баланс гра / чат, як повзунок у вікні.'), off: '' }[wm];
     pressed('modeSeg', c.mode === 'light' || c.mode === 'auto' ? c.mode : 'dark'); pressed('sideSeg', c.sidetone); $('offDropT').textContent = offLabel(c.autoOff); pressed('gainSeg', c.micGain); setSw('swLed', c.muteLed !== 0);
-    setSw('swLow', c.lowBattery); setSw('swAuto', c.autostart); setSw('swFull', c.fullNotify); setSw('swPortable', !!s.portable);
+    setSw('swLow', c.lowBattery); setSw('swAuto', c.autostart); setSw('swFull', c.fullNotify); setSw('swCharge', c.chargeNotify); setSw('swPortable', !!s.portable);
     // hardware ChatMix: chat apps play to the headset's "Chat" device (audio::route_app)
     var hsChat = s.hwChatmix && s.out && s.out.chat;
     $('chatHsRow').classList.toggle('hide', !hsChat);
     if (hsChat) { setSw('swChatHs', c.chatToHs !== false); $('chatHsSub').textContent = tx('програми «Чату» грають у «%s»: коліщатко ChatMix на гарнітурі міксує їх із грою').replace('%s', function () { return s.out.chat; }); }
     pressed('lowSeg', c.lowLevel || 20); $('lowSeg').classList.toggle('hide', !c.lowBattery);
-    $('battEst').textContent = s.battHours > 0 && !s.charging ? tx('Прогноз роботи від батареї:') + ' ≈ ' + s.battHours + ' ' + tx('год') : tx('Прогноз роботи з’явиться, коли заряд почне знижуватися.');
+    $('battEst').textContent = s.battHours > 0 && !onCable(s) ? tx('Прогноз роботи від батареї:') + ' ≈ ' + s.battHours + ' ' + tx('год') : tx('Прогноз роботи з’явиться, коли заряд почне знижуватися.');
     setSw('swSwitch', c.autoSwitch); setSw('swSwitchMic', c.switchMic); $('switchMicRow').classList.toggle('hide', !c.autoSwitch);
     $('switchOpts').classList.toggle('hide', !c.autoSwitch); setSw('swCables', c.cables !== false); pressed('outOnNew', c.outOnNew || 'order'); setSw('swOnLost', c.outOnLost !== false);
     setSw('swTaskbar', c.taskbar);
@@ -2576,13 +2581,16 @@
     $('rvDev').textContent = tx(c.autoSwitch ? 'Увімк.' : 'Вимк.');
     var th = THEMES.filter(function (t) { return t.k === c.theme; })[0];
     $('rvLook').textContent = th ? tx(th.n) : '';
-    $('rvHs').textContent = s.connected && s.haveBattery ? s.battery + '%' : '';
+    $('rvHs').textContent = s.connected && s.haveBattery ? s.battery + '%' + (onCable(s) ? ' · ' + chgWord(s) : '') : '';
     var dev = s.device || {};
     renderOut(s);
     setTtl('devTitle', dev.name || tx('Гарнітура'));
     renderHW(dev);
     var xb = s.batteries || {}, names = { left: tx('Л'), right: tx('П'), 'case': tx('Кейс'), dock: tx('База') };
     $('xbatt').textContent = Object.keys(xb).map(function (k) { return (names[k] || k) + ' ' + xb[k] + '%'; }).join(' · ');
+    // no room for it beside "Charging": in the tooltip then
+    var xhid = !!(s.out || {}).headset && onCable(s);
+    $('xbatt').classList.toggle('hide', xhid); $('bchip').title = xhid ? $('xbatt').textContent : '';
     $('hwMute').classList.toggle('hide', s.micMuted !== true);
     // categories that really play through a cable: the microphone's cable is not routed
     var rc0 = c.route || {}, mfc = c.micFx || {}, rcfg = {};
@@ -2655,8 +2663,8 @@
     $('bchg').setAttribute('x', (0.5 + bw).toFixed(2)); $('bchg').setAttribute('width', chg ? (15.4 - bw).toFixed(2) : 0);
     $('bchg').style.fill = bcol; $('bchg').classList.toggle('on', chg);
     $('bpct').textContent = bt ? bo.batt + '%' : s.connected && s.haveBattery ? s.battery + '%' : '—';
-    // the hours left after the charge (charging: the battery itself breathes instead)
-    var hrs = !bt && s.connected && s.haveBattery ? (s.charging ? '' : (s.battHours > 0 ? '≈' + (s.battHours >= 10 ? Math.round(s.battHours) : s.battHours) + ' ' + tx('год') : '')) : '';
+    // the hours left after the charge, or that it charges
+    var hrs = !bt && s.connected && s.haveBattery ? (s.charging || s.charged ? (bo.headset && onCable(s) ? chgWord(s) : '') : (s.battHours > 0 ? '≈' + (s.battHours >= 10 ? Math.round(s.battHours) : s.battHours) + ' ' + tx('год') : '')) : '';
     $('heroSub').textContent = hrs; $('heroSub').classList.toggle('hide', !hrs);
     if (dragging || posT) posPend = s.pos; else { pos = s.pos; drawPos(pos, !first); }
     var m = s.mic || {};

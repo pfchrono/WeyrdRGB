@@ -72,6 +72,8 @@ pub struct CfgJson {
     pub low_level: i32,
     #[serde(rename = "fullNotify")]
     pub full_notify: bool,
+    #[serde(rename = "chargeNotify")]
+    pub charge_notify: bool,
     pub osd: bool,
     #[serde(rename = "osdCorner")]
     pub osd_corner: String,
@@ -137,6 +139,7 @@ pub struct StateJson {
     pub have_batt: bool,
     pub battery: i32,
     pub charging: bool,
+    pub charged: bool,
     pub pos: i32,
     pub cfg: CfgJson,
     pub apps: Vec<AppJson>,
@@ -273,6 +276,7 @@ pub fn build() -> StateJson {
         have_batt: hs.have_batt,
         battery: hs.batt_pct,
         charging: hs.charging,
+        charged: hs.charged,
         pos: p,
         cfg: CfgJson {
             theme: c.theme.clone(),
@@ -300,6 +304,7 @@ pub fn build() -> StateJson {
             switch_mic: c.switch_mic,
             low_level: c.low_level,
             full_notify: c.full_notify,
+            charge_notify: c.charge_notify,
             osd: c.osd,
             osd_corner: c.osd_corner.clone(),
             mic_hotkey: c.mic_hotkey,

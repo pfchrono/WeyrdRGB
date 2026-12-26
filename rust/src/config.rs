@@ -155,6 +155,9 @@ pub struct Config {
     pub low_level: i32,
     #[serde(rename = "fullNotify")]
     pub full_notify: bool,
+    /// a hint when the headset begins to charge
+    #[serde(rename = "chargeNotify")]
+    pub charge_notify: bool,
     pub osd: bool,
     /// the corner of the screen for the on-screen hint: "tl" | "tr" | "bl" | "br"
     #[serde(rename = "osdCorner")]
@@ -508,6 +511,7 @@ impl Default for Config {
             prev_out: String::new(),
             low_level: 20,
             full_notify: true,
+            charge_notify: true,
             osd: true,
             osd_corner: "br".into(),
             mic_hotkey: true,

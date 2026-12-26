@@ -338,10 +338,10 @@ static DIAL_POS: AtomicI32 = AtomicI32::new(i32::MIN);
 
 /// Headset state changed (HID threads post WM_HID).
 fn on_hid() {
-    let (conn, powered, fresh, game, chat, have, lvl, chg) = {
+    let (conn, powered, fresh, game, chat, have, lvl, chg, full) = {
         let mut h = headset::lock();
         let fresh = std::mem::take(&mut h.mix_new);
-        (h.connected, h.powered, fresh, h.game, h.chat, h.have_batt, h.batt_pct, h.charging)
+        (h.connected, h.powered, fresh, h.game, h.chat, h.have_batt, h.batt_pct, h.charging, h.charged)
     };
     devices::on_state(conn, powered);
     if !conn {
@@ -379,7 +379,7 @@ fn on_hid() {
     }
     server::notify_subs();
     if have && powered {
-        devices::on_battery(lvl, chg);
+        devices::on_battery(lvl, chg, full);
     }
     tray::update(true);
 }

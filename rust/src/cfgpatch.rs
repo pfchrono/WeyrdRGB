@@ -49,6 +49,8 @@ pub struct CfgPatch {
     low_level: Option<i32>,
     #[serde(rename = "fullNotify")]
     full_notify: Option<bool>,
+    #[serde(rename = "chargeNotify")]
+    charge_notify: Option<bool>,
     osd: Option<bool>,
     #[serde(rename = "osdCorner")]
     osd_corner: Option<String>,
@@ -155,6 +157,7 @@ pub fn apply(p: CfgPatch) {
         set_b(&mut c.auto_switch, p.auto_switch);
         set_b(&mut c.switch_mic, p.switch_mic);
         set_b(&mut c.full_notify, p.full_notify);
+        set_b(&mut c.charge_notify, p.charge_notify);
         set_b(&mut c.osd, p.osd);
         set_b(&mut c.mic_hotkey, p.mic_hotkey);
         set_b(&mut c.ptt, p.ptt);

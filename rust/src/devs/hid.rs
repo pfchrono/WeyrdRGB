@@ -944,6 +944,29 @@ fn btoi(b: bool) -> i32 {
     b as i32
 }
 
+/// Whether a value tells about charging. The Nova Pro Wireless says it in "headset_batt_status".
+fn is_charge(signal: &str, field: &str) -> bool {
+    signal.contains("charging") || field.contains("charging") || field == "headset_batt_status"
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Charge {
+    Off,
+    On,
+    /// on the cable, but no longer charging
+    Full,
+}
+
+impl Charge {
+    fn of(label: &str) -> Charge {
+        match label.to_uppercase().as_str() {
+            "CHARGED" | "PLUGGED_IN_NOT_CHARGING" => Charge::Full,
+            s if s.contains("CHARGING") && !s.contains("NOT_CHARGING") && !s.contains("DISCHARGING") => Charge::On,
+            _ => Charge::Off,
+        }
+    }
+}
+
 fn label_state(v: &FVal) -> Option<bool> {
     let FVal::Str(s) = v else { return None };
     let s = s.to_uppercase();
@@ -1114,8 +1137,8 @@ impl Session {
             }
         }
         let mut h = headset::lock_slot(headset::SLOT_GENERIC);
-        let before = (h.game, h.chat, h.batt_pct, h.have_batt, h.powered, h.charging, h.mic_muted, h.extra_batt.clone());
-        let (mut game, mut chat) = (-1, -1);
+        let before = (h.game, h.chat, h.batt_pct, h.have_batt, h.powered, h.charging, h.charged, h.mic_muted, h.extra_batt.clone());
+        let (mut game, mut chat, mut charge) = (-1, -1, None);
         for (k, v) in &e.fields {
             let role = e.roles.get(k).map(|s| s.as_str()).unwrap_or("");
             let num = if let FVal::Num(n) = v { Some(*n) } else { None };
@@ -1140,12 +1163,14 @@ impl Session {
                         btoi(s == "ON" || s == "MUTED" || s == "TRUE")
                     }
                 };
-            } else if e.signal.contains("charging") || k.contains("charging") {
+            } else if is_charge(&e.signal, k) {
                 if let FVal::Str(s) = v {
-                    let s = s.to_uppercase();
-                    h.charging = s.contains("CHARGING") && !s.contains("NOT_CHARGING") && !s.contains("DISCHARGING");
+                    charge = Some(Charge::of(s));
                 }
             }
+        }
+        if let Some(c) = charge {
+            (h.charging, h.charged) = (c == Charge::On, c == Charge::Full);
         }
         if game >= 0 || chat >= 0 {
             let g = if game < 0 { h.game } else { game };
@@ -1154,7 +1179,7 @@ impl Session {
                 (h.game, h.chat, h.mix_new) = (g, c, true);
             }
         }
-        changed |= before != (h.game, h.chat, h.batt_pct, h.have_batt, h.powered, h.charging, h.mic_muted, h.extra_batt.clone());
+        changed |= before != (h.game, h.chat, h.batt_pct, h.have_batt, h.powered, h.charging, h.charged, h.mic_muted, h.extra_batt.clone());
         let came_on = h.powered && !before.4;
         drop(h);
         if came_on {
@@ -1539,4 +1564,49 @@ pub fn shutdown() {
         let _ = tx.send(());
     });
     let _ = rx.recv_timeout(Duration::from_secs(2));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn charging_labels() {
+        assert!(is_charge("headset_batt_status_changed", "headset_batt_status") && is_charge("battery_changed", "charging_status"));
+        assert!(!is_charge("battery_changed", "headset_batt_level"));
+        for (label, want) in [
+            ("CHARGING", Charge::On),
+            ("PLUGGED_IN_CHARGING", Charge::On),
+            ("CHARGED", Charge::Full),
+            ("PLUGGED_IN_NOT_CHARGING", Charge::Full),
+            ("NOT_CHARGING", Charge::Off),
+            ("DISCHARGING", Charge::Off),
+            ("DISCONNECTED", Charge::Off),
+            ("UNKNOWN_OR_HEADSET_NOT_CONNECTED", Charge::Off),
+        ] {
+            assert_eq!(Charge::of(label), want, "{label}");
+        }
+    }
+    /// What a connected Nova Pro Wireless says about its battery now (the request the app sends every few
+    /// seconds, nothing is changed): cargo test nova_pro_battery -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn nova_pro_battery() {
+        let mut ask = vec![0u8; 64];
+        (ask[0], ask[1]) = (0x06, 0xb0);
+        for hi in find(|v, p| v == 0x1038 && [0x12e0, 0x12e5, 0x225d].contains(&p)) {
+            let Some(port) = Port::open(&hi) else { continue };
+            if port.write(&ask).is_err() {
+                continue;
+            }
+            for _ in 0..20 {
+                let Some(r) = port.read(200) else { break };
+                if r.len() > 15 && r[0] == 0x06 && r[1] == 0xb0 {
+                    println!("level {} dock {} radio {} battery status {}", r[6], r[7], r[14], r[15]);
+                    return;
+                }
+            }
+        }
+        println!("no answer");
+    }
 }

@@ -1,6 +1,6 @@
 //! On-screen hint (OSD): briefly shows the game / chat balance when ChatMix turns (headset dial,
 //! hotkeys, mouse wheel over the icon), the microphone state on the hotkey, the output device and the
-//! headset battery (low, charged). A layered window
+//! headset battery (low, charging, charged). A layered window
 //! above everything, without focus and transparent for the mouse. Exclusive full-screen games do
 //! not show such windows — only borderless windowed ones.
 
@@ -241,7 +241,7 @@ pub fn show(icon: Option<char>, text: &str) {
     frame();
 }
 
-/// The headset battery (low, charged), laid out like the balance: the name, the level and a bar of it
+/// The headset battery (low, charging, charged), laid out like the balance: the name, the level and a bar of it
 /// in the colours of the headset LED. Shown whatever the hint setting: its own switches ask for it.
 pub fn show_battery(name: &str, level: i32, nova: bool) {
     OSD.with(|o| {
@@ -625,6 +625,7 @@ mod tests {
             (Mode::Battery, None, "Arctis 7+", 0.0, 0),
             (Mode::Battery, None, "Arctis 7+", 0.0, 25),
             (Mode::Battery, None, "Arctis Nova Pro Wireless", 0.0, 100),
+            (Mode::Battery, None, "Charging", 0.0, 62),
         ] {
             OSD.with(|o| {
                 let mut o = o.borrow_mut();
