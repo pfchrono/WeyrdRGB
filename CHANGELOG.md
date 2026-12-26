@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 (2026-12-26)
+
+### New
+
+- Lights of Razer and SteelSeries devices, ported from OpenRGB
+
 ## 0.10.0 (2026-12-26)
 
 ### New
