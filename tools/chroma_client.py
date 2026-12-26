@@ -1,7 +1,9 @@
 """Plays a game that uses Razer's own library: red, then a picture, then a wave. WeyrdRGB has to run with
 "Let games set the lights" on; its log then says that "python" opened Razer's library and sets the lights.
 
-    python tools/chroma_client.py [seconds for each step, 4 without it]
+    python tools/chroma_client.py [seconds for each step, 4 without it] [new]
+
+With "new" it opens the library as newer games do (InitSDK).
 """
 import ctypes
 import sys
@@ -21,7 +23,17 @@ def show(name: str, kind: int, param: object) -> None:
     time.sleep(step)
 
 
-print('Init:', lib.Init(), flush=True)
+
+class About(ctypes.Structure):
+    _fields_ = [('title', ctypes.c_wchar * 256), ('about', ctypes.c_wchar * 1024), ('author', ctypes.c_wchar * 256),
+                ('contact', ctypes.c_wchar * 256), ('devices', ctypes.c_uint32), ('category', ctypes.c_uint32)]
+
+
+if 'new' in sys.argv[2:]:
+    about = About('WeyrdRGB test', 'A stand-in for a game', 'WeyrdRGB', 'none', 0x3F, 2)
+    print('InitSDK:', lib.InitSDK(ctypes.byref(about)), flush=True)
+else:
+    print('Init:', lib.Init(), flush=True)
 time.sleep(2)  # the library asks for leave to send
 try:
     show('red', STATIC, ctypes.c_uint32(RED))

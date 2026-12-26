@@ -33,6 +33,8 @@ own library, are ported to our code from `crates/neuron-host/src/adapters/chroma
 Copyright (c) 2026 Woflo Labs; changed and shortened in 2026. The files in `rust/src/rgb/live/data` (a table and records of a
 game, for tests) are from there too, unchanged. GPL-3.0-or-later, with an additional permission by its authors that is not
 used here; the same text as [LICENSE](LICENSE). No file of Razer's is included.
+That newer games call on a pipe, and the registry value the library waits for, we learned from
+[OpenSynapse](https://github.com/A1mAssist/OpenSynapse); no code of it is used.
 
 ## PawnIO.Modules — LGPL-2.1-or-later
 

@@ -142,9 +142,9 @@ impl Shown {
 pub type Client = (u32, u64);
 
 /// The programs that opened the library and did not close it, the newest first. They sign a ring: number,
-/// 1 for opened, time.
-pub fn clients(book: &[u8]) -> Vec<Client> {
-    let mut last: Vec<(u64, u32, bool)> = Vec::new();
+/// 1 for opened, time. `calls` — those that said by the pipe that they opened it.
+pub fn clients(book: &[u8], calls: &[Client]) -> Vec<Client> {
+    let mut last: Vec<(u64, u32, bool)> = calls.iter().map(|c| (c.1, c.0, true)).collect();
     for s in book.get(FIRST..).unwrap_or_default().chunks_exact(16) {
         let (Some(pid), Some(open), Some(lo), Some(hi)) = (number(s, 0), number(s, 4), number(s, 8), number(s, 12)) else { continue };
         last.push((u64::from(hi) << 32 | u64::from(lo), pid, open == 1));
@@ -267,10 +267,12 @@ pub mod tests {
 
     #[test]
     fn who_signed() {
-        assert_eq!(clients(&include_bytes!("data/session-table.bin")[..168]), [(0x1310, 0x0cb7_b3f6)]);
+        assert_eq!(clients(&include_bytes!("data/session-table.bin")[..168], &[]), [(0x1310, 0x0cb7_b3f6)]);
         // 7 closed the library, 5 opened it again
-        assert_eq!(clients(&sign(&[(7, 1, 10), (5, 1, 20), (7, 0, 30), (5, 0, 40), (5, 1, 50), (6, 1, 45)])), [(5, 50), (6, 45)]);
-        assert!(clients(&[]).is_empty() && clients(&[0; 168]).is_empty());
+        assert_eq!(clients(&sign(&[(7, 1, 10), (5, 1, 20), (7, 0, 30), (5, 0, 40), (5, 1, 50), (6, 1, 45)]), &[]), [(5, 50), (6, 45)]);
+        // 8 called and closed the library later, 9 called after it
+        assert_eq!(clients(&sign(&[(8, 0, 30), (9, 0, 30)]), &[(8, 20), (9, 40)]), [(9, 40)]);
+        assert!(clients(&[], &[]).is_empty() && clients(&[0; 168], &[]).is_empty());
     }
 
     #[test]

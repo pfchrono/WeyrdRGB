@@ -10,17 +10,24 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{HANDLE, INVALID_HANDLE_VALUE},
-        System::Memory::{CreateFileMappingW, PAGE_READWRITE},
+        Foundation::{E_ACCESSDENIED, HANDLE, INVALID_HANDLE_VALUE},
+        System::{
+            Memory::{CreateFileMappingW, PAGE_READWRITE},
+            Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
+        },
     },
     core::{HSTRING, Owned},
 };
 
 use super::Access;
+use crate::util;
 
 /// Whoever is logged on at this PC: Razer's library asks for every right there is.
 pub const WHO: &str = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;IU)";
 pub const PREFIX: &str = r"Global\";
+
+/// Whoever made it is the Chroma service of this PC.
+pub const LEADER: &str = "B1570C3F-8B14-45B0-BCEB-C57ED1F5C589";
 
 /// Names and exact sizes, from neuron (THIRD_PARTY.md): the library trusts them.
 pub const PAGES: [(&str, usize); 14] = [
@@ -60,6 +67,22 @@ impl Room {
     }
 }
 
+/// Razer's library sends nothing unless this says 1; Razer's own installer sets it. "Let games set the lights"
+/// is the user's word for it. What stands there for single programs stays as it is, and all of it while
+/// Razer's own service runs.
+fn allow() -> bool {
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name(PREFIX, LEADER)) } {
+        Ok(h) => {
+            drop(unsafe { Owned::new(h) });
+            return true;
+        }
+        Err(e) if e.code() == E_ACCESSDENIED => return true,
+        Err(_) => {}
+    }
+    let Some(k) = util::reg_create_hklm64(r"SOFTWARE\WOW6432Node\Razer Chroma SDK\Apps") else { return false };
+    k.dword("Enable") == Some(1) || k.set_dword("Enable", 1)
+}
+
 static ROOM: Mutex<Option<(Room, Instant)>> = Mutex::new(None);
 
 /// The app wants the memory for a while longer, or no more. Empty — all well.
@@ -70,6 +93,9 @@ pub fn want(on: bool) -> String {
     } else if let Some((_, t)) = r.as_mut() {
         *t = Instant::now();
     } else {
+        if !allow() {
+            return "could not allow Razer's library to send".into();
+        }
         match Room::new(PREFIX) {
             Ok(x) => *r = Some((x, Instant::now())),
             Err(e) => return io::Error::from(e).to_string(),

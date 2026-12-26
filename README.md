@@ -19,7 +19,7 @@ needed for the equalizer or the microphone.
 - Lights set by the game itself: games that send effects to SteelSeries GG or to Razer Chroma can send them to WeyrdRGB
   instead, without either program. Nothing is put into the game. Games that use Razer's own library, such as Warframe, also
   need the light service and Razer's signed `RzChromaSDK64.dll` in `System32`; WeyrdRGB does not come with that file. This
-  part is new and has not been tried with a real game yet.
+  part works with Razer's library itself, but has not been tried with a real game yet.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.

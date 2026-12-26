@@ -5,6 +5,9 @@
 //! What has to be there and in which order is from neuron, as in native.rs.
 
 use std::{
+    fs::File,
+    io::{ErrorKind, Read},
+    os::windows::io::{AsRawHandle, FromRawHandle},
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicU8, Ordering, fence},
@@ -14,10 +17,13 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, E_ACCESSDENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, STILL_ACTIVE},
+        Foundation::{CloseHandle, E_ACCESSDENIED, ERROR_ALREADY_EXISTS, ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, STILL_ACTIVE},
+        Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND},
         System::{
             Memory::{FILE_MAP_ALL_ACCESS, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, UnmapViewOfFile},
+            Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_NOWAIT, PIPE_REJECT_REMOTE_CLIENTS},
             RemoteDesktop::ProcessIdToSessionId,
+            SystemInformation::GetTickCount64,
             Threading::{CreateEventW, CreateMutexW, EVENT_MODIFY_STATE, GetExitCodeProcess, OpenEventW, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, SetEvent},
         },
     },
@@ -38,8 +44,6 @@ use crate::{
     server, util,
 };
 
-/// Whoever made it is the Chroma service of this PC.
-const LEADER: &str = "B1570C3F-8B14-45B0-BCEB-C57ED1F5C589";
 const MARKS: [&str; 4] = ["3DD569A2-BC96-425D-ABEF-A5EF21F4B681", "08B4F43A-DA51-4120-B388-CE0F8CE6F61A", "153ABAD2-474D-4DDF-A39A-A4DE0E66D1C0", "A114B7A2-5A4C-4DCD-9507-0E3FED86AC35"];
 /// One more for each user, with the name behind it.
 const USER_MARK: &str = "63D31EEC-008F-43C9-A58E-ED6949B25A6C";
@@ -58,6 +62,16 @@ const NEWS: [&str; 6] = [
 const LOOK_AGAIN: &str = "B8B918C0-9790-47F2-AC7A-F36B8414140C";
 const ONLINE: &str = "A84AF9C8-EFE0-430D-871C-10DA760C2CCD";
 const OFFLINE: &str = "0F9297E6-E80C-47E4-9A8B-1237E50484B7";
+
+/// The pipe on which games that open the library the newer way (InitSDK) say who they are; they do not sign the
+/// book. As in OpenSynapse, tried out with Razer's library 4.0.1.
+const CALLS: &str = "88756D22-EF7D-4755-8F3C-FAE2CFE2B34A";
+/// What they send: 1, the number of the program, and what it calls itself.
+const CALL: usize = 3600;
+/// Games that can call at the same moment.
+const LINES: usize = 2;
+/// Nobody holds a line for longer.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 /// Where the library signs in,
 const BOOK: &str = "D41D8537-2D95-4AD2-8A77-51DC00946366";
@@ -162,6 +176,65 @@ impl Program {
     }
 }
 
+/// One end of the pipe. It never waits: `hear` is asked again and again.
+struct Line {
+    pipe: File,
+    got: Vec<u8>,
+    since: Option<Instant>,
+}
+
+impl Line {
+    fn open(name: &HSTRING, first: bool) -> windows::core::Result<Line> {
+        let who = Access::new(room::WHO)?;
+        let mode = if first { PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_INBOUND };
+        // SAFETY: the handle is ours alone, and the file closes it
+        unsafe {
+            let h = CreateNamedPipeW(name, mode, PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS, LINES as u32, 0, 2 * CALL as u32, 0, Some(who.get()));
+            if h.is_invalid() { Err(windows::core::Error::from_thread()) } else { Ok(Line { pipe: File::from_raw_handle(h.0), got: Vec::new(), since: None }) }
+        }
+    }
+
+    /// The number of a program that has called.
+    fn hear(&mut self, now: Instant) -> Option<u32> {
+        let h = HANDLE(self.pipe.as_raw_handle());
+        if self.since.is_none() {
+            let e = unsafe { ConnectNamedPipe(h, None) }.err()?.code();
+            // "no data": it wrote and left already
+            if e != ERROR_PIPE_CONNECTED.to_hresult() && e != ERROR_NO_DATA.to_hresult() {
+                return None;
+            }
+            self.since = Some(now);
+        }
+        let mut b = [0; CALL];
+        let over = loop {
+            match self.pipe.read(&mut b[self.got.len()..]) {
+                Ok(0) => break true,
+                Ok(n) => self.got.extend_from_slice(&b[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                // nothing more yet
+                Err(e) => break e.raw_os_error() != Some(ERROR_NO_DATA.0 as i32),
+            }
+        };
+        if !over && self.since.is_some_and(|t| now - t < PATIENCE) {
+            return None;
+        }
+        // and listens again at once
+        unsafe {
+            let _ = DisconnectNamedPipe(h);
+            let _ = ConnectNamedPipe(h, None);
+        }
+        self.since = None;
+        let got = std::mem::take(&mut self.got);
+        (got.len() == CALL).then(|| u32::from_le_bytes([got[4], got[5], got[6], got[7]])).filter(|pid| *pid != 0)
+    }
+}
+
+/// The pipe's name; tests have one of their own.
+fn line_name(prefix: &str) -> HSTRING {
+    let own = if prefix == room::PREFIX { String::new() } else { prefix.replace('\\', "-") };
+    format!(r"\\.\pipe\{own}{CALLS}").into()
+}
+
 pub enum Refused {
     /// Razer's own service runs, or another program in its place
     Taken,
@@ -183,6 +256,9 @@ struct Desk {
     session: Page,
     /// by LAYOUTS, with the number of the last record seen
     rings: [(Page, u32); 6],
+    lines: Vec<Line>,
+    /// who called and is not gone
+    calls: Vec<Client>,
     programs: Vec<Program>,
     /// who may send now
     guest: Option<Client>,
@@ -201,7 +277,7 @@ impl Desk {
         let text = |e: windows::core::Error| Refused::Failed(e.to_string());
         let who = Access::new(room::WHO).map_err(text)?;
         let mark = |name: &HSTRING| unsafe { CreateMutexW(Some(who.get()), false, name).map(|h| Owned::new(h)) };
-        let first = unsafe { CreateMutexW(Some(who.get()), false, &room::name(prefix, LEADER)) };
+        let first = unsafe { CreateMutexW(Some(who.get()), false, &room::name(prefix, room::LEADER)) };
         let there = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         let mut marks = match first {
             Ok(h) => vec![unsafe { Owned::new(h) }],
@@ -223,7 +299,12 @@ impl Desk {
         for (id, set) in READY.iter().map(|id| (id, true)).chain(NEWS.iter().map(|id| (id, false))) {
             marks.push(unsafe { CreateEventW(Some(who.get()), true, set, &room::name(prefix, id)).map(|h| Owned::new(h)) }.map_err(text)?);
         }
-        Ok(Desk { prefix, _marks: marks, book, leave, session, rings, programs: Vec::new(), guest: None, online: false })
+        let pipe = line_name(prefix);
+        let lines = (0..LINES).map(|i| Line::open(&pipe, i == 0)).collect::<Result<_, _>>().unwrap_or_else(|e| {
+            logf!("rgb: games that open Razer's library the newer way are not heard: {e}");
+            Vec::new()
+        });
+        Ok(Desk { prefix, _marks: marks, book, leave, session, rings, lines, calls: Vec::new(), programs: Vec::new(), guest: None, online: false })
     }
 
     /// Whether the library is there to hear it.
@@ -238,7 +319,11 @@ impl Desk {
 
     /// The program that came last and still runs.
     fn newest_guest(&mut self) -> Option<Client> {
-        let mut book = clients(&self.book.copy(0, self.book.size));
+        let now = Instant::now();
+        for pid in self.lines.iter_mut().filter_map(|l| l.hear(now)) {
+            self.calls.push((pid, unsafe { GetTickCount64() }));
+        }
+        let mut book = clients(&self.book.copy(0, self.book.size), &self.calls);
         book.retain(|c| c.0 != std::process::id());
         self.programs.retain(|p| book.contains(&p.who));
         for c in &book {
@@ -246,7 +331,10 @@ impl Desk {
                 self.programs.push(Program::new(*c));
             }
         }
-        book.into_iter().find(|c| self.programs.iter_mut().any(|p| p.who == *c && p.runs()))
+        let programs = &mut self.programs;
+        let mut runs = |c: &Client| programs.iter_mut().any(|p| p.who == *c && p.runs());
+        self.calls.retain(&mut runs);
+        book.into_iter().find(runs)
     }
 
     /// Gives one program leave to send; again while its library is not ready to hear it. What the others left in the rings is not shown.
@@ -477,9 +565,30 @@ mod tests {
         assert!(matches!(d.news().as_slice(), [(0, Shown::Still(g))] if g[2][3] == [222, 153, 0]));
         assert!(d.news().is_empty());
 
+        // closed, and opened again the newer way; one that says nothing is in nobody's way
+        let call = || std::fs::OpenOptions::new().write(true).open(line_name(P).to_string()).unwrap();
+        theirs.fill(0, &sign(&[(game.id(), 0, 75)]));
+        assert!(d.newest_guest().is_none());
+        let _silent = call();
+        assert!(d.newest_guest().is_none());
+        let mut said = vec![0; CALL];
+        said[4..8].copy_from_slice(&game.id().to_le_bytes());
+        std::io::Write::write_all(&mut call(), &said).unwrap();
+        let who = d.newest_guest().expect("heard");
+        assert!(who.0 == game.id() && who.1 > 75 && d.newest_guest() == Some(who));
+        theirs.fill(0, &sign(&[(game.id(), 0, who.1 + 1)]));
+        assert!(d.newest_guest().is_none() && d.calls.is_empty());
+        // half of it is none; the line is free again after that
+        for part in [&said[..CALL / 2], &said[..]] {
+            assert!(d.newest_guest().is_none());
+            std::io::Write::write_all(&mut call(), part).unwrap();
+        }
+        theirs.fill(0, &sign(&[]));
+        assert_eq!(d.newest_guest().map(|c| c.0), Some(game.id()));
+
         drop(game.stdin.take());
         game.wait().unwrap();
-        assert!(d.newest_guest().is_none());
+        assert!(d.newest_guest().is_none() && d.calls.is_empty());
         d.dismiss();
         assert!(rung(2) && leave.get(0) == 0);
         drop(d);
