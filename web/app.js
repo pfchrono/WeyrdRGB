@@ -603,14 +603,25 @@
   // the headset is on its cable, and the word for it
   function onCable(s) { return !!(s.connected && s.powered && s.haveBattery && (s.charging || s.charged)); }
   function chgWord(s) { return s.charged || s.battery >= 100 ? 'Charged' : 'Charging'; }
+  // the line under the device's name: what has no room for all of its text is left out, the least useful first;
+  // the tooltip has everything
+  var OUTLINE = ['connLbl', 'xbatt', 'heroSub'];
+  function fitOut() {
+    var line = $('connLbl').parentNode, parts = [].filter.call(line.children, function (x) { return !x.classList.contains('hide') && x.textContent; });
+    OUTLINE.forEach(function (id) { $(id).classList.remove('nofit'); });
+    // an estimate of the hours is worth less than the charge of the base, "Charging" is worth more
+    var order = S && onCable(S) ? OUTLINE : ['connLbl', 'heroSub', 'xbatt'];
+    for (var i = 0; i < order.length && line.scrollWidth > line.clientWidth; i++) $(order[i]).classList.add('nofit');
+    $('outDev').title = $('outDev').dataset.name + (parts.length ? '\n' + parts.map(function (x) { return x.textContent; }).join(' · ') : '');
+  }
+  if (window.ResizeObserver) new ResizeObserver(fitOut).observe($('outDev').parentNode);
   function renderOut(s) {
     var o = s.out || {};
     $('devName').textContent = o.short || o.name || tx('Пристрій виводу Windows');
-    $('outDev').title = o.name || tx('Пристрій виводу Windows');
+    $('outDev').dataset.name = o.name || tx('Пристрій виводу Windows');
     var conn = { '24g': tx('2,4 ГГц'), bt: 'Bluetooth', wire: tx('провід'), virtual: tx('віртуальний'), off: tx('вимкнена') }[o.conn] || '';
     $('connLbl').textContent = conn;
-    // gives its place to "Charging"
-    $('connLbl').classList.toggle('hide', !conn || !!o.headset && onCable(s));
+    $('connLbl').classList.toggle('hide', !conn);
     // the battery of the device Windows plays to: the headset's own, or what Windows knows of Bluetooth headphones
     $('bchip').classList.toggle('hide', !(o.headset ? s.connected && s.powered && s.haveBattery : o.batt >= 0));
     // the picture of the card: headphones for a headset or Bluetooth / 2.4 GHz, a speaker otherwise
@@ -2588,9 +2599,6 @@
     renderHW(dev);
     var xb = s.batteries || {}, names = { left: tx('Л'), right: tx('П'), 'case': tx('Кейс'), dock: tx('База') };
     $('xbatt').textContent = Object.keys(xb).map(function (k) { return (names[k] || k) + ' ' + xb[k] + '%'; }).join(' · ');
-    // no room for it beside "Charging": in the tooltip then
-    var xhid = !!(s.out || {}).headset && onCable(s);
-    $('xbatt').classList.toggle('hide', xhid); $('bchip').title = xhid ? $('xbatt').textContent : '';
     $('hwMute').classList.toggle('hide', s.micMuted !== true);
     // categories that really play through a cable: the microphone's cable is not routed
     var rc0 = c.route || {}, mfc = c.micFx || {}, rcfg = {};
@@ -2666,6 +2674,7 @@
     // the hours left after the charge, or that it charges
     var hrs = !bt && s.connected && s.haveBattery ? (s.charging || s.charged ? (bo.headset && onCable(s) ? chgWord(s) : '') : (s.battHours > 0 ? '≈' + (s.battHours >= 10 ? Math.round(s.battHours) : s.battHours) + ' ' + tx('год') : '')) : '';
     $('heroSub').textContent = hrs; $('heroSub').classList.toggle('hide', !hrs);
+    fitOut();
     if (dragging || posT) posPend = s.pos; else { pos = s.pos; drawPos(pos, !first); }
     var m = s.mic || {};
     $('micCard').style.opacity = m.ok ? 1 : .55;
