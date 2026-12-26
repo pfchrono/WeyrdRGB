@@ -189,6 +189,9 @@ impl Client {
     /// Writes n frames that fill produces (f32, the device channels).
     pub fn render_frames(&self, n: u32, tmp: &mut Vec<f32>, fill: impl FnOnce(&mut [f32], usize)) -> windows::core::Result<()> {
         let Some(rc) = &self.rc else { return Ok(()) };
+        if n == 0 {
+            return Ok(()); // GetBuffer gives no memory for nothing
+        }
         let data = unsafe { rc.GetBuffer(n) }?;
         let buf = scratch(tmp, n as usize * self.fmt.channels);
         fill(buf, n as usize);
