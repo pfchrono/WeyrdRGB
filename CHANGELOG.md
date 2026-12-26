@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.2 (2026-12-26)
+
+### New
+
+- Razer's own installer brings its library, and its services can be paused
+
 ## 0.16.1 (2026-12-26)
 
 ### Fixed
