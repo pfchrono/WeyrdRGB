@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 (2026-12-26)
+
+### New
+
+- Get Razer's library for games with a button
+
 ## 0.15.1 (2026-12-26)
 
 ### Fixed
