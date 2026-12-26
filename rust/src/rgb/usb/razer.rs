@@ -4,15 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use windows::{
-    Win32::{
-        Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0},
-        System::Threading::{OpenMutexW, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject},
-    },
-    core::w,
-};
-
-use super::{Driver, HidIface, LAPTOP, KEYBOARD, KEYPAD, Link, Model, Rgb, Zone, fixed, model, put, razer_models::SPECS};
+use super::{Driver, HidIface, LAPTOP, KEYBOARD, KEYPAD, Link, Model, Rgb, Zone, fixed, model, put, razer_models::SPECS, turn::Turn};
 
 /// How a device takes its colours.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,7 +76,7 @@ fn open(w: Link, h: &HidIface) -> Result<Box<dyn Driver>, String> {
 
 impl Razer {
     fn send(&mut self, class: u8, command: u8, size: u8, args: &[u8]) -> Result<(), String> {
-        let _turn = Turn::take();
+        let _turn = Turn::razer();
         self.sent = Some(Instant::now());
         self.w.feature(&report(self.id(), self.spec.transaction, class, command, size, args))
     }
@@ -212,31 +204,6 @@ impl Driver for Razer {
     fn release(&mut self) -> Result<(), String> {
         self.sent = None;
         Ok(())
-    }
-}
-
-/// The turn-taking of programs that talk to Razer devices: Razer's own and OpenRGB hold this mutex.
-struct Turn(HANDLE);
-
-impl Turn {
-    /// None — nobody made the mutex, or it stays taken: then we go ahead without it.
-    fn take() -> Option<Turn> {
-        let m = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!(r"Global\RazerLinkReadWriteGuardMutex")) }.ok()?;
-        let got = unsafe { WaitForSingleObject(m, 100) };
-        if got == WAIT_OBJECT_0 || got == WAIT_ABANDONED {
-            return Some(Turn(m));
-        }
-        let _ = unsafe { CloseHandle(m) };
-        None
-    }
-}
-
-impl Drop for Turn {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = ReleaseMutex(self.0);
-            let _ = CloseHandle(self.0);
-        }
     }
 }
 

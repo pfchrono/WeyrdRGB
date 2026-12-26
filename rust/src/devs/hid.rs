@@ -166,6 +166,12 @@ impl Port {
         if unsafe { HidD_SetFeature(self.h.0, b.as_ptr() as *const c_void, b.len() as u32) } { Ok(()) } else { Err("HidD_SetFeature failed".into()) }
     }
 
+    /// The feature report number 0 as the device has it now.
+    pub fn get_feature(&self) -> Option<Vec<u8>> {
+        let mut b = vec![0u8; self.feat_len];
+        (!b.is_empty() && unsafe { HidD_GetFeature(self.h.0, b.as_mut_ptr() as *mut c_void, b.len() as u32) }).then_some(b)
+    }
+
     /// None — nothing came within `ms`.
     pub fn read(&self, ms: u32) -> Option<Vec<u8>> {
         transfer(self.h.0, vec![0u8; self.in_len], ms, |b, ov| unsafe { ReadFile(self.h.0, Some(b), None, Some(ov)) }).ok()

@@ -2,10 +2,14 @@
 //! MODELS; a new protocol is a file with a `Driver`.
 
 mod aura;
+mod corsair;
+mod corsair_models;
+mod logitech;
 mod razer;
 mod razer_models;
 mod sony;
 mod steelseries;
+mod turn;
 
 use std::{
     collections::HashMap,
@@ -24,6 +28,10 @@ trait Wire {
     fn feature(&self, report: &[u8]) -> Result<(), String>;
     /// None — nothing came within `ms`.
     fn read(&self, ms: u32) -> Option<Vec<u8>>;
+    /// The device's feature report number 0.
+    fn get_feature(&self) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 impl Wire for Port {
@@ -35,6 +43,9 @@ impl Wire for Port {
     }
     fn read(&self, ms: u32) -> Option<Vec<u8>> {
         Port::read(self, ms)
+    }
+    fn get_feature(&self) -> Option<Vec<u8>> {
+        Port::get_feature(self)
     }
 }
 
@@ -66,7 +77,7 @@ struct Model {
     pid: u16,
     /// interface number, None — any
     mi: Option<i32>,
-    /// usage page and usage, None — any
+    /// usage page and usage, None — any; usage ANY — any on that page
     usage: Option<(u16, u16)>,
     /// the shortest output and feature reports, with the number in front, that will do
     out: u16,
@@ -78,10 +89,14 @@ struct Model {
     open: fn(Link, &HidIface) -> Result<Box<dyn Driver>, String>,
 }
 
+const ANY: u16 = 0xffff;
+
 const BOARD: u32 = 0;
+const LEDSTRIP: u32 = 4;
 const KEYBOARD: u32 = 5;
 const MOUSE: u32 = 6;
 const MOUSEMAT: u32 = 7;
+const HEADSET: u32 = 8;
 const GAMEPAD: u32 = 10;
 const KEYPAD: u32 = 18;
 const LAPTOP: u32 = 19;
@@ -101,12 +116,12 @@ const MODELS: &[Model] = &[
 ];
 
 fn models() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model))
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS)
 }
 
 fn model_of(h: &HidIface) -> Option<&'static Model> {
     models().find(|m| {
-        (m.vid, m.pid) == (h.vid, h.pid) && m.mi.is_none_or(|i| i == h.mi) && m.usage.is_none_or(|u| u == (h.usage_page, h.usage)) && h.out_len >= m.out && h.feat_len >= m.feat
+        (m.vid, m.pid) == (h.vid, h.pid) && m.mi.is_none_or(|i| i == h.mi) && m.usage.is_none_or(|(p, u)| p == h.usage_page && (u == ANY || u == h.usage)) && h.out_len >= m.out && h.feat_len >= m.feat
     })
 }
 
@@ -262,6 +277,7 @@ mod tests {
         pub sent: Vec<Vec<u8>>,
         pub replies: Vec<(Vec<u8>, Vec<u8>)>,
         pub waiting: VecDeque<Vec<u8>>,
+        pub feature: Option<Vec<u8>>,
     }
 
     #[derive(Clone, Default)]
@@ -282,6 +298,9 @@ mod tests {
         }
         fn read(&self, _: u32) -> Option<Vec<u8>> {
             self.0.borrow_mut().waiting.pop_front()
+        }
+        fn get_feature(&self) -> Option<Vec<u8>> {
+            self.0.borrow_mut().feature.take()
         }
     }
 
@@ -322,6 +341,12 @@ mod tests {
         // the mouse part of the same interface takes no reports
         assert_eq!(name(&HidIface { out_len: 0, ..h(0x1038, 0x1702, 0, 1, 2) }), None);
         assert_eq!(name(&h(0x1038, 0x1702, 0, 0xffc0, 1)), Some("SteelSeries Rival 100"));
+        // any usage, but only on its page and with long enough reports
+        assert_eq!(name(&h(0x1b1c, 0x1b17, 1, 0xffc2, 4)), Some("Corsair K65 RGB"));
+        assert_eq!(name(&h(0x1b1c, 0x1b17, 1, 1, 4)), None);
+        assert_eq!(name(&HidIface { out_len: 7, ..h(0x1b1c, 0x1b17, 1, 0xffc2, 3) }), None);
+        assert_eq!(name(&h(0x046d, 0xc08b, 1, 0xff00, 2)), Some("Logitech G502 HERO Gaming Mouse"));
+        assert_eq!(name(&h(0x046d, 0xc08b, 1, 0xff00, 1)), None);
     }
 
     #[test]

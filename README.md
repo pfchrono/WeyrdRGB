@@ -84,6 +84,12 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 | SteelSeries keyboards: Apex 3, 5, 7, 9, Pro, M750, 350 and their TKL and Mini versions | Apex 3 |
 | SteelSeries mice and mats: Aerox 3, 5, 9, Rival (not the 5 and 650), Sensei TEN and 310, QCK Prism | no |
 | Razer keyboards, keypads, laptops, mice, mats, headsets, speakers and accessories, 198 models | Nommo Chroma |
+| Corsair strip controllers: Lighting Node Core and Pro, Commander Pro (lights only), LS100, LT100, 1000D, SPEC OMEGA | no |
+| Corsair keyboards, mice, mats and the ST100 stand from K55, K65, K70, K95, K100, M55, M65, Harpoon, Ironclaw, Scimitar and their relatives, on a cable, 75 models | no |
+| Corsair Void Pro headsets | no |
+| Logitech G mice on a cable: G203, G303, G403, G502, G703, G900, G903, G Pro | no |
+| Logitech keyboards on a cable: G213, G813, G815, G915, G915 TKL | no |
+| Logitech headsets G633, G635, G733, G933, G935, and the X56 HOTAS | no |
 | ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
 | Seagate FireCuda HDD, external (light service) | taken over by our driver, colours not confirmed |
 | Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | Vengeance RGB Pro taken over by our driver, colours not confirmed |
@@ -92,9 +98,9 @@ Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `12
 
 What has not been checked follows OpenRGB's code to the byte as far as we can tell, but nobody has seen it work here yet. Reports are welcome.
 
-Not driven by us, though OpenRGB does: Razer's Hanbo cooler, its addressable RGB controller and devices behind another device's receiver; SteelSeries' Arctis headsets and Rival 5 (what shows a color may also store it in the device, too often for its memory), the Siberia 350 and the Rival 650. The light of the Aerox 5 and 9 that reacts to clicks is left as it is.
+Not driven by us, though OpenRGB does: Razer's Hanbo cooler, its addressable RGB controller and devices behind another device's receiver; SteelSeries' Arctis headsets and Rival 5 (what shows a color may also store it in the device, too often for its memory), the Siberia 350 and the Rival 650. The light of the Aerox 5 and 9 that reacts to clicks is left as it is. From Corsair: devices behind a Slipstream receiver, and the coolers and hubs (Hydro, Commander Core, iCUE Link) whose software mode takes over fans and pumps too. From Logitech: devices behind a Lightspeed receiver or on the Powerplay mat, the G522 headset, the keyboards G410, G512, G513, G810, G910 and G Pro, which take colors on a second interface, and the G600 mouse, which stores every color.
 
-To add a device of a protocol we know, add a line to the `SPECS` of its maker or to `MODELS` in `rust/src/rgb/usb/mod.rs`. The Razer list is written by `tools/razer_models.py` from OpenRGB's sources. A new protocol is a file beside them with a `Driver`.
+To add a device of a protocol we know, add a line to the `SPECS` of its maker or to `MODELS` in `rust/src/rgb/usb/mod.rs`. The lists of Razer and Corsair are written by `tools/razer_models.py` and `tools/corsair_models.py` from OpenRGB's sources. A new protocol is a file beside them with a `Driver`.
 
 Windows lets only administrators reach memory and drive lights, and WeyrdRGB does not run as one. The RGB page offers to install the *light service* for them: a copy of the program in Program Files that runs as `WeyrdRGBLights`. It takes only colours from the app, touches only the devices named above, and can be removed on the same page; uninstalling WeyrdRGB removes it too.
 

@@ -176,6 +176,14 @@ const PLACES: [[u8; 22]; 6] = [
 ];
 /// Keys of European and Japanese keyboards, and the media key.
 const PLACES_MORE: [(u8, u8); 8] = [(45, 13), (78, 1), (89, 12), (90, 11), (91, 13), (92, 10), (93, 3), (111, 17)];
+
+/// The column of a key given by its USB code.
+pub fn column(usage: u8) -> Option<u8> {
+    let k = KEYS.iter().position(|u| *u == usage)? as u8;
+    let place = PLACES.iter().find_map(|r| r.iter().position(|p| *p == k)).map(|c| c as u8);
+    place.or_else(|| PLACES_MORE.iter().find(|(m, _)| *m == k).map(|(_, c)| *c))
+}
+
 /// The M750 takes six rows of 22 cells, the lowest first; those without a key get a colour of their own.
 const M750_CELLS: usize = 132;
 const M750_KEYS: &[u8; M750_CELLS] = b"###.#....####..###.#.#\
@@ -279,11 +287,7 @@ impl Driver for Steel {
     fn columns(&self) -> Vec<u8> {
         match self.family {
             ApexM750 => (0..6).flat_map(|_| 0..22).collect(),
-            Apex(_) => {
-                let place = |k: u8| PLACES.iter().find_map(|r| r.iter().position(|p| *p == k)).map(|c| c as u8);
-                let more = |k: u8| PLACES_MORE.iter().find(|(m, _)| *m == k).map(|(_, c)| *c);
-                (0..KEYS.len() as u8).map(|k| place(k).or_else(|| more(k)).unwrap_or(0)).collect()
-            }
+            Apex(_) => KEYS.iter().map(|k| column(*k).unwrap_or(0)).collect(),
             _ => Vec::new(),
         }
     }
