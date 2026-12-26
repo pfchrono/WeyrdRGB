@@ -16,6 +16,9 @@ needed for the equalizer or the microphone.
 - Lights for games: about a hundred known games come with ready-made colors, any other game from Steam, Epic, Xbox and
   other shops can get a mood such as Space or Horror, and each game can have a look or a saved profile of your choice.
   It shows while the game runs, and your own look comes back when it ends.
+- Lights set by the game itself: games that send effects to SteelSeries GG or to Razer Chroma's web interface can send them
+  to WeyrdRGB instead, without either program. Nothing is put into the game. Games that need Razer's own library do not
+  work this way yet.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.

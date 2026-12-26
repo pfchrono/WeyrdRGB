@@ -7,6 +7,7 @@ pub mod game;
 mod helper;
 mod known;
 mod lights;
+mod live;
 mod openrgb;
 pub mod service;
 mod screen;
@@ -189,6 +190,8 @@ pub struct Patch {
     game: Option<game::GamePatch>,
     /// known games get their ready-made looks
     known: Option<bool>,
+    /// games may set the lights themselves
+    live: Option<bool>,
     /// the look for any other game
     other: Option<String>,
     /// "stop" | "start"
@@ -246,16 +249,18 @@ pub fn patch(p: Patch) {
     }
     let by_hand = p.changes_look() || p.sync.is_some() || p.brightness.is_some() || p.profile == "load";
     let max = p.zone.as_ref().and_then(|z| zone_max(&z.dev, z.i));
-    let (game, games) = (p.game.as_ref().filter(|g| !g.remove).map(|g| game::key(&g.app)), p.known.is_some() || p.other.is_some());
+    let (game, games) = (p.game.as_ref().filter(|g| !g.remove).map(|g| game::key(&g.app)), p.known.is_some() || p.other.is_some() || p.live.is_some());
     config::set_later(|c| apply(&mut c.rgb, p, max));
     if by_hand {
         shared().playing.overrule(); // after the change, or the look from before it flashes up
+        live::overrule();
     }
     if let Some(g) = game {
         shared().playing.chosen(&g);
     }
     if games {
         shared().playing.all_chosen();
+        live::chosen();
     }
     server::notify_subs();
 }
@@ -316,6 +321,9 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
     if let Some(v) = p.known {
         c.games.known = v;
     }
+    if let Some(v) = p.live {
+        c.games.live = v;
+    }
     if let Some(v) = p.other {
         game::set_other(c, v);
     }
@@ -342,9 +350,11 @@ struct Shared {
     service: &'static str,
     devs: Vec<(String, Device)>,
     playing: game::Playing,
+    /// the game that sets the lights now
+    live: Option<String>,
 }
 
-static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new(), playing: game::Playing::NONE });
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", memory: "", service: "", devs: Vec::new(), playing: game::Playing::NONE, live: None });
 /// take the devices over again
 static RESTART: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -380,6 +390,10 @@ pub struct StateJson {
     games: game::Games,
     /// the look that is on now because of a running game
     playing: String,
+    /// the game that sets the lights itself now
+    live: String,
+    /// another program listens for Chroma games
+    chroma_taken: bool,
     devs: Vec<DevJson>,
 }
 
@@ -424,6 +438,8 @@ pub fn state(c: &RgbCfg) -> StateJson {
         profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
         games: c.games.clone(),
         playing: game::playing(c, s.playing.game()),
+        live: s.live.clone().unwrap_or_default(),
+        chroma_taken: live::chroma_taken(),
         devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
@@ -543,7 +559,7 @@ impl Session {
     }
 
     /// Draws what is due at `now`.
-    fn draw(&mut self, c: &RgbCfg, now: Instant) -> Result<(), String> {
+    fn draw(&mut self, c: &RgbCfg, now: Instant, live: &screen::Screen) -> Result<(), String> {
         if !c.on {
             if std::mem::take(&mut self.controlled) {
                 for (_, d) in &self.devs {
@@ -559,7 +575,7 @@ impl Session {
             self.tracks.clear();
             self.controlled = true;
         }
-        let around = Around { sound: sound::now(), screen: screen::now() };
+        let around = Around { sound: sound::now(), screen: screen::now(), live: *live };
         for (k, d) in &self.devs {
             let look = c.look(k);
             let t = self.tracks.entry(k.clone()).or_insert_with(|| Track { shown: Vec::new(), sent: now, at: now, phase: 0.0 });
@@ -647,6 +663,9 @@ fn run() {
     let mut playing: Option<game::Game> = None;
     let mut look_at = Instant::now();
     let mut dark = false;
+    // a game that sets the lights itself covers them all
+    let mut sender: Option<String> = None;
+    let mut strip = screen::Screen::default();
     let mut last = Instant::now();
     let mut woke = None;
     while !STOP.load(Ordering::Acquire) {
@@ -670,11 +689,21 @@ fn run() {
             shared().playing.look(&c);
         }
         let game = shared().playing.game().cloned();
+        live::want(config::with(|c| c.rgb.on && c.rgb.games.live));
+        let live = live::now(now);
+        strip = live.as_ref().map_or(strip, |l| l.strip);
+        let live = live.map(|l| l.name);
         let g = config::generation();
         let mut rescan = false;
         let off = display::off();
-        if g != seen || game != playing || off != dark {
+        if g != seen || game != playing || off != dark || live != sender {
             dark = off;
+            if live != sender {
+                logf!("rgb: {}", live.as_ref().map_or("no game sets the lights any more".into(), |n| format!("“{n}” sets the lights")));
+                shared().live = live.clone();
+                sender = live;
+                server::notify_subs();
+            }
             if game != playing {
                 logf!("rgb: {}", game.as_ref().map_or("the look from before the game".into(), |g| format!("the look for {}", g.exe)));
                 playing = game;
@@ -682,6 +711,9 @@ fn run() {
             }
             seen = g;
             let mut n = config::with(|c| game::covered(&c.rgb, playing.as_ref()));
+            if sender.is_some() {
+                (n.sync, n.all.fx, n.brightness) = (true, "live".into(), config::with(|c| c.rgb.brightness));
+            }
             if dark && n.sleep {
                 (n.sync, n.all.fx) = (true, "off".into());
             }
@@ -699,7 +731,7 @@ fn run() {
             }
         }
         if let Some(s) = session.as_mut() {
-            if let Err(e) = pass(s, &c, rescan) {
+            if let Err(e) = pass(s, &c, rescan, &strip) {
                 set_link(false, &e, Vec::new());
                 session = None;
             }
@@ -711,9 +743,10 @@ fn run() {
         let moving = chosen(Look::animated);
         std::thread::sleep(Duration::from_millis(if moving { 20 } else { 60 }));
     }
+    live::want(false);
 }
 
-fn pass(s: &mut Session, c: &RgbCfg, rescan: bool) -> Result<(), String> {
+fn pass(s: &mut Session, c: &RgbCfg, rescan: bool, live: &screen::Screen) -> Result<(), String> {
     let changed = match s.b.poll() {
         Poll::Closed => return Err("the connection was closed".into()),
         Poll::Changed => true,
@@ -726,7 +759,7 @@ fn pass(s: &mut Session, c: &RgbCfg, rescan: bool) -> Result<(), String> {
     if RESTART.swap(false, Ordering::AcqRel) {
         s.controlled = false;
     }
-    s.draw(c, Instant::now())
+    s.draw(c, Instant::now(), live)
 }
 
 #[cfg(test)]
@@ -789,10 +822,22 @@ mod tests {
     }
 
     #[test]
+    fn a_game_s_own_lights_cover_the_look() {
+        let l = setup();
+        let mut c = RgbCfg { on: true, brightness: 50, ..Default::default() };
+        c.all.fx = "live".into();
+        Session::open(Box::new(Fake(l.clone())), &c).unwrap().draw(&c, Instant::now(), &[[1.0, 0.0, 0.0]; screen::COLUMNS]).unwrap();
+        assert!(l.borrow().writes.iter().all(|w| w.1 == [[128, 0, 0]; 2]) && l.borrow().writes.len() == 3);
+        // it cannot be chosen, only covered with
+        sanitize(&mut c);
+        assert_eq!(c.all.fx, "static");
+    }
+
+    #[test]
     fn off_leaves_the_lights_alone() {
         let l = setup();
         let c = RgbCfg::default();
-        Session::open(Box::new(Fake(l.clone())), &c).unwrap().draw(&c, Instant::now()).unwrap();
+        Session::open(Box::new(Fake(l.clone())), &c).unwrap().draw(&c, Instant::now(), &Default::default()).unwrap();
         assert!(l.borrow().taken.is_empty() && l.borrow().writes.is_empty());
     }
 
@@ -802,11 +847,11 @@ mod tests {
         let mut c = RgbCfg::default();
         apply(&mut c, red(), None);
         let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
-        s.draw(&c, Instant::now()).unwrap();
+        s.draw(&c, Instant::now(), &Default::default()).unwrap();
         assert!(l.borrow().released.is_empty());
         c.on = false;
-        s.draw(&c, Instant::now()).unwrap();
-        s.draw(&c, Instant::now()).unwrap();
+        s.draw(&c, Instant::now(), &Default::default()).unwrap();
+        s.draw(&c, Instant::now(), &Default::default()).unwrap();
         assert_eq!(l.borrow().released, [0, 1, 2]);
     }
 
@@ -830,13 +875,13 @@ mod tests {
         let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
         let t = Instant::now();
         for i in 0..5 {
-            s.draw(&c, t + Duration::from_millis(200 * i)).unwrap();
+            s.draw(&c, t + Duration::from_millis(200 * i), &Default::default()).unwrap();
         }
         assert_eq!(l.borrow().taken, [0, 1, 2]);
         assert_eq!(l.borrow().writes.len(), 3);
         assert_eq!(l.borrow().writes[0].1, [[255, 0, 0]; 2]);
         s.controlled = false; // taken over again (Aura stopped): everything is written anew
-        s.draw(&c, t + Duration::from_secs(2)).unwrap();
+        s.draw(&c, t + Duration::from_secs(2), &Default::default()).unwrap();
         assert_eq!(l.borrow().writes.len(), 6);
     }
 
@@ -878,8 +923,8 @@ mod tests {
         apply(&mut c, red(), None);
         let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
         let t = Instant::now();
-        s.draw(&c, t).unwrap();
-        s.draw(&c, t + RESEND).unwrap();
+        s.draw(&c, t, &Default::default()).unwrap();
+        s.draw(&c, t + RESEND, &Default::default()).unwrap();
         assert_eq!(l.borrow().writes.len(), 6);
     }
 

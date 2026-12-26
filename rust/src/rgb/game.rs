@@ -20,6 +20,8 @@ use crate::{appinfo, util};
 pub struct Games {
     /// known games get their ready-made looks
     pub known: bool,
+    /// games may set the lights themselves (live/mod.rs)
+    pub live: bool,
     /// the look for any other game
     #[serde(skip_serializing_if = "String::is_empty")]
     pub other: String,
@@ -253,6 +255,8 @@ pub fn clean(app: &str) -> String {
 pub struct App {
     exe: String,
     name: String,
+    /// it is known or lies where shops install games
+    game: bool,
 }
 
 #[derive(Serialize)]
@@ -267,9 +271,14 @@ pub struct Choice {
 pub fn choice() -> Choice {
     Choice {
         running: running(),
-        known: known::KNOWN.iter().map(|k| App { exe: k.exes[0].into(), name: k.name.into() }).collect(),
+        known: known::KNOWN.iter().map(|k| App { exe: k.exes[0].into(), name: k.name.into(), game: true }).collect(),
         moods: known::MOODS.iter().map(|m| (m.0, m.1)).collect(),
     }
+}
+
+/// Games first.
+fn sort(a: &mut [App]) {
+    a.sort_by_key(|a| (!a.game, a.name.to_lowercase()));
 }
 
 /// Programs with a window now, to choose the game from.
@@ -286,10 +295,10 @@ fn running() -> Vec<App> {
         }
         let exe = key(&appinfo::app_of(&path));
         if !exe.is_empty() && !out.iter().any(|a| a.exe == exe) {
-            out.push(App { name: known::of(&exe).map_or_else(|| appinfo::display_name(&exe), |k| k.name.into()), exe });
+            out.push(App { name: known::of(&exe).map_or_else(|| appinfo::display_name(&exe), |k| k.name.into()), game: known::of(&exe).is_some() || in_shop(&path), exe });
         }
     }
-    out.sort_by_key(|a| a.name.to_lowercase());
+    sort(&mut out);
     out
 }
 
@@ -402,7 +411,7 @@ mod tests {
         c.games.list = vec![GameLook { app: "a.exe".into(), name: "A".into(), look: "p:gone".into() }, GameLook { app: "<b>.exe".into(), ..Default::default() }];
         tidy(&mut c);
         let a = GameLook { app: "a.exe".into(), name: "A".into(), look: String::new() };
-        assert_eq!(c.games, Games { known: false, other: String::new(), list: vec![a, GameLook { app: "destiny2.exe".into(), name: "Destiny 2".into(), look: "p:Raid".into() }] });
+        assert_eq!(c.games, Games { known: false, live: false, other: String::new(), list: vec![a, GameLook { app: "destiny2.exe".into(), name: "Destiny 2".into(), look: "p:Raid".into() }] });
         assert_eq!(c.profiles[0].app, "");
         let was = c.clone();
         tidy(&mut c);
@@ -430,6 +439,13 @@ mod tests {
         ] {
             assert_eq!(in_shop(p), game, "{p}");
         }
+    }
+
+    #[test]
+    fn games_come_first() {
+        let mut a: Vec<App> = [("Dropbox", false), ("terraria", true), ("Spotify", false), ("Balatro", true)].map(|(n, game)| App { exe: String::new(), name: n.into(), game }).into();
+        sort(&mut a);
+        assert_eq!(a.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Balatro", "terraria", "Dropbox", "Spotify"]);
     }
 
     #[test]

@@ -84,7 +84,7 @@ def status():
 LOOK={'fx':'rainbow','c1':'#8A2BFF','c2':'#00D0FF','speed':50}
 STATE['micMod']={'name':'Microphone (Arctis 7+ Chat)','inst':False,'live':False,'free':True,'sysfx':False,'busy':False,'other':True,'old':False}
 STATE['apoMod']=dict(STATE.get('apoMod') or {}, arcmix=9)
-STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'sleep':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','installed':True,'profiles':['Night'],'games':{'known':True,'other':'s:shooter','list':[]},'playing':'',
+STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'sleep':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','memory':'missing','service':'missing','installed':True,'profiles':['Night'],'games':{'known':True,'live':False,'other':'s:shooter','list':[]},'playing':'','live':'','chroma_taken':False,
     'devs':[{'key':n,'name':n,'kind':k,'leds':10,'look':LOOK,'zones':z} for n,k,z in (('Keyboard',5,[]),('Motherboard',0,[{'i':1,'name':'Header 1','leds':16,'max':500}]))]})
 
 class H(http.server.BaseHTTPRequestHandler):

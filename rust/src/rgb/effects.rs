@@ -20,6 +20,8 @@ pub const EFFECTS: [&str; 22] = [
 pub struct Around {
     pub sound: Sound,
     pub screen: Screen,
+    /// what a game shows (live/mod.rs)
+    pub live: Screen,
 }
 
 /// What a device shows.
@@ -140,10 +142,12 @@ pub fn frame(look: &Look, leds: usize, phase: f64, brightness: i32, around: &Aro
             let v = heard.bands[i] as f64 * (1.0 - k) + heard.bands[(i + 1).min(BANDS - 1)] as f64 * k;
             scale(hue(x * 0.85), 0.04 + 0.96 * v * v)
         }),
-        "screen" => each(&|_, x| {
+        // "live" is no effect to choose: it covers the chosen one
+        fx @ ("screen" | "live") => each(&|_, x| {
+            let from = if fx == "live" { &around.live } else { &around.screen };
             let at = (x * COLUMNS as f64 - 0.5).clamp(0.0, (COLUMNS - 1) as f64);
             let (i, k) = (at as usize, at.fract() as f32);
-            let (a, b) = (around.screen[i], around.screen[(i + 1).min(COLUMNS - 1)]);
+            let (a, b) = (from[i], from[(i + 1).min(COLUMNS - 1)]);
             std::array::from_fn(|c| ((a[c] * (1.0 - k) + b[c] * k) * 255.0).round() as u8)
         }),
         // another colour with every beat, far from the last one

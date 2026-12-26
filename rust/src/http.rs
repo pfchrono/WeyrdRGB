@@ -4,7 +4,10 @@
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -48,7 +51,15 @@ pub type Handler = dyn Fn(&Request, &mut TcpStream) -> Reply + Send + Sync;
 
 /// Serves forever on the listener (call from a thread of its own).
 pub fn serve(ln: TcpListener, h: Arc<Handler>) {
+    serve_until(ln, h, &AtomicBool::new(false));
+}
+
+/// The same until `stop` is set and one more connection comes in.
+pub fn serve_until(ln: TcpListener, h: Arc<Handler>, stop: &AtomicBool) {
     for s in ln.incoming() {
+        if stop.load(Ordering::Acquire) {
+            return;
+        }
         let Ok(s) = s else { continue };
         let h = h.clone();
         let _ = std::thread::Builder::new().name("http".into()).spawn(move || conn(s, h));
@@ -110,12 +121,21 @@ fn read_request(r: &mut BufReader<TcpStream>) -> Option<Request> {
             return None;
         }
     }
-    let len: usize = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse().ok()).unwrap_or(0);
-    if len > 4 << 20 {
-        return None;
+    let named = |n: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.as_str());
+    if named("expect").is_some_and(|v| v.eq_ignore_ascii_case("100-continue")) {
+        r.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n").ok()?;
     }
-    let mut body = vec![0u8; len];
-    r.read_exact(&mut body).ok()?;
+    let body = if named("transfer-encoding").is_some_and(|v| v.eq_ignore_ascii_case("chunked")) {
+        read_chunks(r)?
+    } else {
+        let len: usize = named("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        if len > MAX_BODY {
+            return None;
+        }
+        let mut body = vec![0u8; len];
+        r.read_exact(&mut body).ok()?;
+        body
+    };
     let (path, qs) = target.split_once('?').unwrap_or((&target, ""));
     let query = qs
         .split('&')
@@ -126,6 +146,40 @@ fn read_request(r: &mut BufReader<TcpStream>) -> Option<Request> {
         })
         .collect();
     Some(Request { method, path: decode(path), query, headers, body })
+}
+
+const MAX_BODY: usize = 4 << 20;
+
+/// A body in pieces, each after its length in hex, up to one of length 0.
+fn read_chunks(r: &mut impl BufRead) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    loop {
+        let mut l = String::new();
+        if r.by_ref().take(1024).read_line(&mut l).ok()? == 0 {
+            return None;
+        }
+        let n = usize::from_str_radix(l.split(';').next()?.trim(), 16).ok()?;
+        if n == 0 {
+            // what may follow the last piece, up to an empty line
+            for _ in 0..100 {
+                let mut l = String::new();
+                if r.by_ref().take(1024).read_line(&mut l).ok()? == 0 {
+                    return None;
+                }
+                if l.trim_end().is_empty() {
+                    return Some(body);
+                }
+            }
+            return None;
+        }
+        let at = body.len();
+        if n > MAX_BODY - at {
+            return None;
+        }
+        body.resize(at + n, 0);
+        r.read_exact(&mut body[at..]).ok()?;
+        r.read_exact(&mut [0; 2]).ok()?;
+    }
 }
 
 /// Percent-decoding (and '+' as a space) of a query part.

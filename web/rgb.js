@@ -265,11 +265,15 @@ window.RgbTab = function (h) {
   $('rgbGameAdd').onclick = function () { openAdd(!addOpen); };
   $('rgbGameKnownAdd').onclick = function () { var v = $('rgbGameKnown').value; if (v) addGame(v); };
   $('swRgbKnown').onclick = function () { send({ known: !R.games.known }); };
+  $('swRgbLive').onclick = function () { send({ live: !R.games.live }); };
   $('rgbOther').onchange = function () { send({ other: this.value }); };
 
   function drawGames() {
-    hide('rgbPlaying', !R.playing);
-    if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';
+    on('swRgbLive', R.games.live);
+    $('rgbLiveSub').textContent = R.games.live && R.chroma_taken ? 'SteelSeries games only: another program holds the Razer Chroma port' : 'Those that send effects to SteelSeries GG or to Razer Chroma over the web interface';
+    hide('rgbPlaying', !R.playing && !R.live);
+    if (R.live) $('rgbPlaying').textContent = '“' + R.live + '” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.';
+    else if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';
     if (!offer.moods.length && Date.now() - triedAt > 5000) { triedAt = Date.now(); readGames(); }
     var sig = JSON.stringify([R.games, R.profiles]);
     if (sig === sigGames) return;
