@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-25)
+
+### New
+
+- Own drivers for Seagate FireCuda drives and Corsair DDR4 memory, through a small light service
+
 ## 0.2.2 (2026-12-25)
 
 ### Fixed
