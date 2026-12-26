@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 (2026-12-26)
+
+### New
+
+- Counter-Strike 2 and Dota 2 tell the lights how you are doing
+
 ## 0.16.3 (2026-12-26)
 
 ### Fixed
