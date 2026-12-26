@@ -19,14 +19,14 @@ needed for the equalizer or the microphone.
 **Sound** (off until you switch it on; details in [docs/AUDIO.md](docs/AUDIO.md))
 - Equalizer for everything you hear, on any output device, inside Windows' own audio engine.
 - 60 presets in groups: 19 games and game types, movies and video, music, chat and voices; save your own, or load a
-  correction for your headphones (AutoEQ).
+  correction for your headphones (AutoEQ, needs Equalizer APO).
 - Game / chat balance for any apps, volume per app, game ducking while someone talks, volume levelling.
 - Output devices by priority: sound follows the headset when it connects and leaves.
 - Separate equalizers for game, chat and media (experimental; these need virtual cables).
 
 **Microphone**
 - Noise suppression (RNNoise), compressor, noise gate and limit inside Windows: every app that records the microphone
-  gets the processed voice, without a virtual cable. **New in 0.5.0 and not yet tried on many microphones.**
+  gets the processed voice, without a virtual cable. **New in 0.5.0, not yet tried on a real microphone.**
 - NVIDIA noise and echo removal (RTX cards) and VST plugins, through a virtual cable.
 - Mute hotkey, push-to-talk, "hear yourself".
 
