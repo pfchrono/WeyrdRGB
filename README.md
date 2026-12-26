@@ -9,7 +9,8 @@ needed for the equalizer or the microphone.
 ## What it does
 
 **Lights**
-- One look for everything, or one per device: 17 effects from static and gradient to comet, twinkle, fire, aurora and rainbow; two colors where they fit, brightness and speed.
+- One look for everything, or one per device: 21 effects from static and gradient to comet, twinkle, fire, aurora and rainbow; two colors where they fit, brightness and speed.
+- Lights that follow the sound of the PC: Pulse, Meter, Spectrum and Party. They hear what plays on the default output, never a microphone, and nothing is recorded.
 - Own drivers for the devices below; everything else through OpenRGB, if you run it.
 - Drive and memory lights through a small light service, so the app itself never runs as administrator.
 - Notices ASUS Aura repainting your lights and can pause it.

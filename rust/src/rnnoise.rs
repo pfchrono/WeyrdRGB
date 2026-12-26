@@ -855,6 +855,12 @@ pub(crate) struct Work {
     fout: [Cpx; WINDOW],
 }
 
+impl Work {
+    pub(crate) fn new() -> Self {
+        Work { fin: [Cpx::default(); WINDOW], fout: [Cpx::default(); WINDOW] }
+    }
+}
+
 pub(crate) fn apply_window(x: &mut [f32]) {
     let hw = &COMMON.half_window;
     for i in 0..FRAME {
@@ -957,7 +963,7 @@ impl State {
             vad_state: [0.0; 24],
             noise_state: [0.0; 48],
             denoise_state: [0.0; 96],
-            work: Work { fin: [Cpx::default(); WINDOW], fout: [Cpx::default(); WINDOW] },
+            work: Work::new(),
             x: [Cpx::default(); FREQ],
             p: [Cpx::default(); FREQ],
             win: [0.0; WINDOW],

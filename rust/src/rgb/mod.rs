@@ -6,6 +6,7 @@ mod helper;
 mod lights;
 mod openrgb;
 pub mod service;
+mod sound;
 mod usb;
 
 use std::{
@@ -486,6 +487,7 @@ impl Session {
             self.tracks.clear();
             self.controlled = true;
         }
+        let heard = sound::now();
         for (k, d) in &self.devs {
             let look = c.look(k);
             let t = self.tracks.entry(k.clone()).or_insert_with(|| Track { shown: Vec::new(), sent: now, at: now, phase: 0.0 });
@@ -495,7 +497,7 @@ impl Session {
             }
             t.at = now;
             t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)) % ROUNDS } else { 0.0 };
-            let f = frame(look, d.leds, t.phase, c.brightness);
+            let f = frame(look, d.leds, t.phase, c.brightness, &heard);
             if f != t.shown || now.duration_since(t.sent) >= RESEND {
                 self.b.write(d.id, &f)?;
                 (t.shown, t.sent) = (f, now);
@@ -591,6 +593,7 @@ fn run() {
                 session = None;
             }
         }
+        sound::want(session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| c.look(k).hears())));
         // nothing moves: a few looks a second at the settings are enough
         let moving = session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| c.look(k).animated()));
         std::thread::sleep(Duration::from_millis(if moving { 20 } else { 60 }));
