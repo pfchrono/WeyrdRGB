@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 (2026-12-26)
+
+### New
+
+- Light profiles that switch with the running game
+- Lights that copy the screen, and dark lights while the screens are off
+- A hint when the headset begins to charge, and charging shown for the Nova Pro Wireless
+- A brightness bar for each light color
+
+### Fixed
+
+- Writing no samples to an output
+
 ## 0.7.0 (2026-12-26)
 
 ### New
