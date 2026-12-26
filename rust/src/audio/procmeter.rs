@@ -173,7 +173,7 @@ struct ActParams {
 }
 
 /// IAudioClient that captures the sound of process pid (with its child processes).
-fn activate(pid: u32) -> Result<IAudioClient, HRESULT> {
+pub(crate) fn activate(pid: u32) -> Result<IAudioClient, HRESULT> {
     let mut p = Box::new(ActParams { kind: 1, pid, mode: 0, _pad: 0, vt: 65, _r: [0; 3], blob_size: 12, _p: 0, blob: std::ptr::null() });
     p.blob = &p.kind as *const u32 as *const u8;
     let (tx, rx) = mpsc::channel();

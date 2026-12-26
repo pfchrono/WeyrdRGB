@@ -9,7 +9,7 @@ mod listen;
 pub mod echo;
 mod output;
 pub mod outprio;
-mod procmeter;
+pub(crate) mod procmeter;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
