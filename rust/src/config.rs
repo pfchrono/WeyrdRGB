@@ -73,7 +73,7 @@ pub struct Config {
     pub custom_s: String,
     /// "round" | "sharp"
     pub corners: String,
-    /// volume levelling through the Arcmix module on every output device: "" — off, "quiet", "balanced",
+    /// volume levelling through the WeyrdRGB module on every output device: "" — off, "quiet", "balanced",
     /// "loud" (the loudness target)
     pub loudness: String,
     #[serde(deserialize_with = "null_default")]
@@ -118,7 +118,7 @@ pub struct Config {
     pub auto_eq: BTreeMap<String, AutoEq>,
     #[serde(rename = "routedApps", deserialize_with = "null_default", skip_serializing_if = "Vec::is_empty")]
     pub routed_apps: Vec<String>,
-    /// EQ Windows everywhere: the Arcmix module goes on every output device by itself (apomod::auto_install;
+    /// EQ Windows everywhere: the WeyrdRGB module goes on every output device by itself (apomod::auto_install;
     /// chosen in the introduction)
     #[serde(rename = "apoAuto")]
     pub apo_auto: bool,
@@ -213,6 +213,10 @@ pub struct Config {
     /// "Features": false — the feature is off (neither shown nor working).
     #[serde(deserialize_with = "null_default", skip_serializing_if = "BTreeMap::is_empty")]
     pub features: BTreeMap<String, bool>,
+
+    /// the audio half of the app: mixer, equalizer, microphone, headset (main::audio_on)
+    pub audio: bool,
+    pub rgb: crate::rgb::RgbCfg,
 
     /// Fields this version does not know (written by another version) — kept untouched.
     #[serde(flatten)]
@@ -480,7 +484,7 @@ impl Default for Config {
             soft_eq: BTreeMap::new(),
             auto_eq: BTreeMap::new(),
             routed_apps: Vec::new(),
-            apo_auto: true,
+            apo_auto: false,
             apo_asked: Vec::new(),
             app_outs: BTreeMap::new(),
             auto_switch: false,
@@ -518,6 +522,8 @@ impl Default for Config {
             app_vols: BTreeMap::new(),
             mic_levels: BTreeMap::new(),
             features: BTreeMap::new(),
+            audio: false,
+            rgb: Default::default(),
             extra: BTreeMap::new(),
         }
     }
@@ -782,6 +788,7 @@ pub fn load() -> Config {
 
 /// Settings from older versions.
 pub fn migrate(c: &mut Config) {
+    crate::rgb::sanitize(&mut c.rgb);
     // 1.1.2 showed the cables switch as on whatever it was, and every click switched them off
     if !c.cables_checked {
         c.cables = true;
@@ -891,7 +898,7 @@ pub fn save() {
     write(&get());
 }
 
-/// The settings next to Arcmix.exe (on) or in %APPDATA% (off), moved there with the other data files; no
+/// The settings next to WeyrdRGB.exe (on) or in %APPDATA% (off), moved there with the other data files; no
 /// save comes in between (a config.json left next to the exe would make the next start portable).
 pub fn set_portable(on: bool) -> Result<(), String> {
     let _g = SAVE_MU.lock().unwrap();

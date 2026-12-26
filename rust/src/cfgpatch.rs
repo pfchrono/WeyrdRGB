@@ -72,6 +72,7 @@ pub struct CfgPatch {
     duck_level: Option<i32>,
     #[serde(rename = "duckMedia")]
     duck_media: Option<bool>,
+    audio: Option<bool>,
     onboarded: Option<bool>,
     #[serde(rename = "apoAuto")]
     apo_auto: Option<bool>,
@@ -174,6 +175,7 @@ pub fn apply(p: CfgPatch) {
             c.ptt_key = v;
         }
         set_b(&mut c.duck_media, p.duck_media);
+        set_b(&mut c.audio, p.audio);
         set_b(&mut c.onboarded, p.onboarded);
         set_b(&mut c.apo_auto, p.apo_auto);
         set_b(&mut c.keep_open, p.keep_open);

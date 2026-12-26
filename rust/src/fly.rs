@@ -177,7 +177,7 @@ fn register_class() -> bool {
             hInstance: inst.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hbrBackground: CreateSolidBrush(windows::Win32::Foundation::COLORREF(r as u32 | (g as u32) << 8 | (b as u32) << 16)),
-            lpszClassName: w!("ArcmixFly"),
+            lpszClassName: w!("WeyrdRGBFly"),
             ..Default::default()
         };
         if RegisterClassExW(&wc) == 0 {
@@ -233,7 +233,7 @@ fn create() -> bool {
     let style = WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_CLIPCHILDREN | WS_MINIMIZEBOX;
     let hwnd = unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
-        CreateWindowExW(ex_style(), w!("ArcmixFly"), &HSTRING::from(APP_NAME), WINDOW_STYLE(style.0), x, y, w, h, None, None, Some(inst.into()), None)
+        CreateWindowExW(ex_style(), w!("WeyrdRGBFly"), &HSTRING::from(APP_NAME), WINDOW_STYLE(style.0), x, y, w, h, None, None, Some(inst.into()), None)
     };
     let Ok(hwnd) = hwnd else {
         logf!("CreateWindowEx(fly) failed");
@@ -738,7 +738,7 @@ pub fn reset(hidden: bool) {
 /// The Edge profile of a version that used msedge --app.
 pub fn cleanup_old() {
     let _ = std::fs::remove_dir_all(util::data_dir().join("edge"));
-    // the window cache left in the other settings folder by "settings next to Arcmix.exe": removed once that
+    // the window cache left in the other settings folder by "settings next to WeyrdRGB.exe": removed once that
     // folder holds no settings (no copy uses it) and the folder is WebView2's own (EBWebView inside)
     let other = if util::portable() { Some(util::appdata_base().join(crate::APP_DIR_NAME)) } else { util::exe_dir() };
     if let Some(other) = other.filter(|d| *d != util::data_dir() && !d.join("config.json").exists()) {

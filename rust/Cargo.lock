@@ -3,17 +3,6 @@
 version = 4
 
 [[package]]
-name = "arcmix"
-version = "1.5.3"
-dependencies = [
- "serde",
- "serde_json",
- "webview2-com",
- "windows",
- "windows-core",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -164,6 +153,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b3a07132775117d6065853d9d1178157b8c90e228de47129d6bce2c7edebedfb"
 dependencies = [
  "thiserror",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
+name = "weyrdrgb"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "webview2-com",
  "windows",
  "windows-core",
 ]

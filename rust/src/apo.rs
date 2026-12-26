@@ -1,10 +1,10 @@
 //! Equalizer APO (installed by the user): the equalizer of everything for any output device, without
-//! cables and without delay — it runs inside the Windows audio engine. Arcmix keeps its curves in
-//! `arcmix.txt` in Equalizer APO's config folder, included from `config.txt`; the one-time setup
+//! cables and without delay — it runs inside the Windows audio engine. WeyrdRGB keeps its curves in
+//! `weyrdrgb.txt` in Equalizer APO's config folder, included from `config.txt`; the one-time setup
 //! (adding the include, giving the user write access to that one file) runs elevated
-//! (`arcmix.exe --apo-setup <user>`). Which devices Equalizer APO works on is chosen in its own
+//! (`weyrdrgb.exe --apo-setup <user>`). Which devices Equalizer APO works on is chosen in its own
 //! Device Selector, opened from the window (also elevated): the driver's effect chain is not touched
-//! by Arcmix itself.
+//! by WeyrdRGB itself.
 //!
 //! AutoEQ (jaakkopasanen/AutoEq, MIT): a correction curve per headphone model, downloaded on
 //! request — the index once (~850 KB), then the GraphicEQ file of the chosen model.
@@ -33,8 +33,8 @@ use windows::{
 
 use crate::{config::Config, logf, util};
 
-const FILE: &str = "arcmix.txt";
-const INCLUDE: &str = "Include: arcmix.txt";
+const FILE: &str = "weyrdrgb.txt";
+const INCLUDE: &str = "Include: weyrdrgb.txt";
 /// The project page (listed in server::OPEN_URLS).
 pub const DOWNLOAD_PAGE: &str = "https://sourceforge.net/projects/equalizerapo/";
 const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
@@ -134,7 +134,7 @@ pub(crate) fn sysfx_off(id: &str) -> bool {
     ["FxProperties", "Properties"].iter().any(|sub| util::reg_open_hklm64(&format!(r"{MMDEV}{g}\{sub}")).and_then(|k| k.dword(SYSFX_OFF)).is_some_and(|v| v == 1))
 }
 
-/// The name of a connected headset whose own equalizer Arcmix drives (lowercase), if any.
+/// The name of a connected headset whose own equalizer WeyrdRGB drives (lowercase), if any.
 fn hw_headset() -> Option<String> {
     let d = crate::devices::state();
     (d.native && d.eq.is_some() && !d.name.is_empty()).then(|| d.name.to_lowercase())
@@ -150,7 +150,7 @@ pub fn skips(c: &Config, name: &str) -> bool {
     !c.apo_hs && is_hw_headset(name)
 }
 
-/// The curves of Arcmix are applied by Equalizer APO on this output device.
+/// The curves of WeyrdRGB are applied by Equalizer APO on this output device.
 pub fn applies_on(c: &Config, id: &str, name: &str) -> bool {
     active_on(id) && !skips(c, name)
 }
@@ -285,8 +285,8 @@ fn samples_on() -> bool {
     config_dir().and_then(|d| read_config(&d)).is_some_and(|t| samples_only(&t))
 }
 
-/// (the elevated copy: `arcmix.exe --apo-setup <user>`) Adds the include to config.txt and gives the
-/// user write access to arcmix.txt. Returns the exit code.
+/// (the elevated copy: `weyrdrgb.exe --apo-setup <user>`) Adds the include to config.txt and gives the
+/// user write access to weyrdrgb.txt. Returns the exit code.
 pub fn elevated_setup(user: &str) -> i32 {
     let Some(dir) = config_dir() else { return 2 };
     let cfg = dir.join("config.txt");
@@ -298,7 +298,7 @@ pub fn elevated_setup(user: &str) -> i32 {
     };
     let (text, enc) = decode_config(&bytes);
     let has_include = text.lines().any(|l| l.trim().eq_ignore_ascii_case(INCLUDE));
-    let add = format!("\r\n# Arcmix: the equalizer set in Arcmix\r\n{INCLUDE}\r\n");
+    let add = format!("\r\n# WeyrdRGB: the equalizer set in WeyrdRGB\r\n{INCLUDE}\r\n");
     if enc == Enc::Other {
         // not UTF-8 / UTF-16: the include is appended as ASCII bytes and the rest stays byte for byte;
         // zero bytes mean another wide encoding, where ASCII would not fit
@@ -329,7 +329,7 @@ pub fn elevated_setup(user: &str) -> i32 {
         }
     }
     let file = dir.join(FILE);
-    if !file.exists() && std::fs::write(&file, "# Arcmix\r\n").is_err() {
+    if !file.exists() && std::fs::write(&file, "# WeyrdRGB\r\n").is_err() {
         return 4;
     }
     let ok = std::process::Command::new("icacls")
@@ -360,10 +360,10 @@ const FREQS: [f64; 10] = [32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.
 
 static LAST: Mutex<String> = Mutex::new(String::new());
 
-/// The text of arcmix.txt: for each device Equalizer APO works on (id, left out), the "everything" curve and
+/// The text of weyrdrgb.txt: for each device Equalizer APO works on (id, left out), the "everything" curve and
 /// its AutoEQ correction. Preamps keep the peaks below 0 dBFS.
 fn render(c: &Config, devs: &[(String, bool)]) -> String {
-    let mut s = String::from("# Written by Arcmix: changes here are replaced. Your own settings belong in config.txt.\r\n");
+    let mut s = String::from("# Written by WeyrdRGB: changes here are replaced. Your own settings belong in config.txt.\r\n");
     let user = c.soft_eq.get("all").filter(|s| s.bands.len() == 10 && s.preset != "flat" && s.bands.iter().any(|b| *b != 0.0));
     let user_peak = user.map_or(0.0, |se| se.bands.iter().cloned().fold(0.0f64, f64::max));
     for (id, skip) in devs {
@@ -393,7 +393,7 @@ fn render(c: &Config, devs: &[(String, bool)]) -> String {
     s
 }
 
-/// Brings arcmix.txt in line with the settings (written only when it changes). The device list comes
+/// Brings weyrdrgb.txt in line with the settings (written only when it changes). The device list comes
 /// from the audio thread: done on a thread of its own, never blocking the caller.
 pub fn sync(c: &Config) {
     if config_dir().is_none() {
@@ -534,18 +534,18 @@ mod tests {
 
     #[test]
     fn samples_are_found() {
-        assert!(samples_only("Preamp: -6 dB\nInclude: example.txt\nGraphicEQ: 25 0; 40 0; 63 0\n# Arcmix\nInclude: arcmix.txt"));
+        assert!(samples_only("Preamp: -6 dB\nInclude: example.txt\nGraphicEQ: 25 0; 40 0; 63 0\n# WeyrdRGB\nInclude: weyrdrgb.txt"));
         assert!(!samples_only("Preamp: -6 dB\nInclude: example.txt\nGraphicEQ: 25 3; 40 0"), "the user's own curve");
-        assert!(!samples_only("# Preamp: -6 dB\nInclude: arcmix.txt"), "commented already");
+        assert!(!samples_only("# Preamp: -6 dB\nInclude: weyrdrgb.txt"), "commented already");
     }
 
     #[test]
     fn config_encodings() {
-        let w: Vec<u8> = [0xFF, 0xFE].into_iter().chain("Include: arcmix.txt\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
-        assert_eq!(decode_config(&w), ("Include: arcmix.txt\r\n".to_string(), Enc::Utf16));
+        let w: Vec<u8> = [0xFF, 0xFE].into_iter().chain("Include: weyrdrgb.txt\r\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+        assert_eq!(decode_config(&w), ("Include: weyrdrgb.txt\r\n".to_string(), Enc::Utf16));
         assert_eq!(decode_config(b"\xEF\xBB\xBFPreamp: -6 dB").1, Enc::Utf8Bom);
         assert_eq!(decode_config(b"Preamp: -6 dB").1, Enc::Utf8);
-        let (t, e) = decode_config(b"# \xCF\xF0\xE8\xE2\xB3\xF2\r\nInclude: arcmix.txt");
+        let (t, e) = decode_config(b"# \xCF\xF0\xE8\xE2\xB3\xF2\r\nInclude: weyrdrgb.txt");
         assert_eq!(e, Enc::Other);
         assert!(t.lines().any(|l| l.trim().eq_ignore_ascii_case(INCLUDE)));
     }

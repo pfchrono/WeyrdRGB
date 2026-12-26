@@ -1,26 +1,22 @@
-//! Start with Windows (HKCU Run) and the move from the old app name (ArctisChatMix).
+//! Start with Windows (HKCU Run), and whether the original Arcmix runs.
 
 use std::{
-    fs,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
 };
 
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, LPARAM, WPARAM},
+        Foundation::{CloseHandle, ERROR_ACCESS_DENIED},
         System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
-        UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE},
     },
-    core::HSTRING,
+    core::w,
 };
 
-use crate::{APP_DIR_NAME, APP_NAME, APP_VER, appinfo, logf, util};
+use crate::{APP_NAME, APP_VER, appinfo, logf, util};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = "Arcmix";
-const LEGACY_NAME: &str = "ArctisChatMix";
+const RUN_VALUE: &str = "WeyrdRGB";
 
 static CACHE: AtomicBool = AtomicBool::new(false);
 
@@ -87,66 +83,17 @@ pub fn sync_path() {
     }
 }
 
-// ---------- the old name ----------
-
-/// If the previous version runs, ask it to close (it puts app volumes back and removes its icon)
-/// and wait up to 5 s.
-pub fn close_legacy_app() -> bool {
-    let name = HSTRING::from(format!(r"Local\{LEGACY_NAME}Singleton"));
-    let running = || unsafe {
-        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &name) {
+/// Arcmix, which this app comes from, runs right now: both would set the same app volumes and talk to
+/// the same headset.
+pub fn arcmix_running() -> bool {
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!(r"Local\ArcmixSingleton")) {
             Ok(h) => {
                 let _ = CloseHandle(h);
                 true
             }
-            Err(_) => false,
-        }
-    };
-    if !running() {
-        return false;
-    }
-    unsafe {
-        if let Ok(w) = FindWindowW(&HSTRING::from(format!("{LEGACY_NAME}Wnd")), None) {
-            let _ = PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0));
+            // run as administrator, it does not let us open its mutex, but it is there
+            Err(e) => e.code() == ERROR_ACCESS_DENIED.to_hresult(),
         }
     }
-    for _ in 0..50 {
-        if !running() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    true
-}
-
-/// The settings folder under the old name → under the new one (if there is none yet).
-pub fn migrate_legacy_data() -> String {
-    let base = util::appdata_base();
-    let (old, new) = (base.join(LEGACY_NAME), base.join(APP_DIR_NAME));
-    if new.exists() || !old.exists() {
-        return String::new();
-    }
-    if fs::rename(&old, &new).is_ok() {
-        return format!("; settings moved from {}", old.display());
-    }
-    // the folder could not be moved (files busy) — copy the settings
-    if let Ok(b) = fs::read(old.join("config.json")) {
-        if fs::create_dir_all(&new).is_ok() && fs::write(new.join("config.json"), b).is_ok() {
-            return format!("; settings copied from {}", old.display());
-        }
-    }
-    String::new()
-}
-
-/// Autostart under the old name → under the new one, to this exe.
-pub fn migrate_legacy_autostart() {
-    let had = util::reg_open(RUN_KEY).map(|k| k.has(LEGACY_NAME)).unwrap_or(false);
-    if !had {
-        return;
-    }
-    if let Some(k) = util::reg_create(RUN_KEY) {
-        k.delete(LEGACY_NAME);
-    }
-    set(true);
-    logf!("autostart moved to the new name");
 }

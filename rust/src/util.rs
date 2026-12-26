@@ -61,19 +61,19 @@ pub fn copy_wide(dst: &mut [u16], s: &str) {
 
 static DATA_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-/// The folder of settings, log and crash report: %APPDATA%\Arcmix, or the folder of Arcmix.exe when a
+/// The folder of settings, log and crash report: %APPDATA%\WeyrdRGB, or the folder of WeyrdRGB.exe when a
 /// config.json lies next to it (a portable copy). "." outside the app (tests).
 pub fn data_dir() -> PathBuf {
     DATA_DIR.lock().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// The folder of Arcmix.exe.
+/// The folder of WeyrdRGB.exe.
 pub fn exe_dir() -> Option<PathBuf> {
     static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| std::env::current_exe().ok()?.parent().map(Path::to_path_buf)).clone()
 }
 
-/// The settings are kept next to Arcmix.exe.
+/// The settings are kept next to WeyrdRGB.exe.
 pub fn portable() -> bool {
     exe_dir().is_some_and(|d| d == data_dir())
 }
@@ -82,10 +82,10 @@ pub fn portable() -> bool {
 /// window cache start anew in the other folder).
 const DATA_FILES: [&str; 4] = ["config.json", "apppaths.json", "vst.crashes", "vst.running"];
 
-/// Moves the settings next to Arcmix.exe (on) or back to %APPDATA% (off); the app goes on with the new
+/// Moves the settings next to WeyrdRGB.exe (on) or back to %APPDATA% (off); the app goes on with the new
 /// folder. The caller writes the settings out before (into the old folder) and after (into the new one).
 pub fn set_portable(on: bool, dir_name: &str) -> Result<(), String> {
-    let exe = exe_dir().ok_or("no folder of Arcmix.exe")?;
+    let exe = exe_dir().ok_or("no folder of WeyrdRGB.exe")?;
     let app = appdata_base().join(dir_name);
     let (from, to) = if on { (app, exe) } else { (exe, app) };
     if data_dir() == to {
@@ -93,7 +93,7 @@ pub fn set_portable(on: bool, dir_name: &str) -> Result<(), String> {
     }
     fs::create_dir_all(&to).map_err(|e| format!("{}: {e}", to.display()))?;
     // the folder may be read-only (Program Files)
-    let probe = to.join("arcmix-write-test.tmp");
+    let probe = to.join("weyrdrgb-write-test.tmp");
     fs::write(&probe, b"").map_err(|e| format!("{}: {e}", to.display()))?;
     let _ = fs::remove_file(&probe);
     // every file copied first; a failure takes the copies back, the old folder stays as it was
@@ -141,7 +141,7 @@ struct LogFile {
 static LOG: Mutex<Option<LogFile>> = Mutex::new(None);
 
 pub fn init_paths(dir_name: &str) {
-    // a config.json next to Arcmix.exe — a portable copy keeps everything there
+    // a config.json next to WeyrdRGB.exe — a portable copy keeps everything there
     let dir = exe_dir().filter(|d| d.join("config.json").is_file()).unwrap_or_else(|| appdata_base().join(dir_name));
     let _ = fs::create_dir_all(&dir);
     *DATA_DIR.lock().unwrap_or_else(|p| p.into_inner()) = Some(dir.clone());

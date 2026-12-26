@@ -578,7 +578,7 @@ pub struct Engine {
 
 pub(crate) static SELF_PID: LazyLock<u32> = LazyLock::new(std::process::id);
 /// The app's own sound among sessions ("listen to yourself", microphone sounds).
-pub(crate) const SELF_EXE: &str = "arcmix.exe";
+pub(crate) const SELF_EXE: &str = "weyrdrgb.exe";
 
 /// Apps that play the already mixed sound of others (Sonar): their level is the level of all sound, not
 /// their own. (audiodg.exe is skipped in apply before this.)

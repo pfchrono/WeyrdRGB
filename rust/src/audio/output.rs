@@ -166,7 +166,7 @@ impl Engine {
                 }
                 let bus = com::device_bus(&dev, &oi.id);
                 let ln = oi.name.to_lowercase();
-                // the headset Arcmix talks to (its receiver says whether it is on); its receiver is the one
+                // the headset WeyrdRGB talks to (its receiver says whether it is on); its receiver is the one
                 // to talk to when several are connected
                 let cont = super::btbatt::endpoint_container(&oi.id);
                 crate::devs::hid::prefer(cont);

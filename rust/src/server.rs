@@ -40,22 +40,20 @@ macro_rules! web_file {
 web_file!(index_html, "index.html");
 web_file!(app_css, "app.css");
 web_file!(app_js, "app.js");
+web_file!(rgb_js, "rgb.js");
 pub(crate) const FONT_TTF: &[u8] = include_bytes!("../../web/onest.ttf");
 
 /// Links the page may open in the browser.
-pub const OPEN_URLS: [&str; 7] = [
+pub const OPEN_URLS: [&str; 6] = [
     "https://vb-audio.com/Cable/",
     "https://shop.vb-audio.com/en/audio-apps/12-vb-cable-ab.html",
     "https://github.com/Swiftlyx/OpenChatMix",
     "https://github.com/Fenderenko/Arcmix",
-    crate::update::RELEASES_PAGE,
     // NVIDIA's redistributables of the Audio Effects SDK (one per RTX generation)
     "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/",
     crate::apo::DOWNLOAD_PAGE,
 ];
 
-/// The newer release found by the last update check ("Update" installs it).
-static LATEST: Mutex<Option<crate::update::Latest>> = Mutex::new(None);
 static PORT: AtomicU16 = AtomicU16::new(0);
 static TOKEN: Mutex<String> = Mutex::new(String::new());
 static SUBS: Mutex<Vec<SyncSender<()>>> = Mutex::new(Vec::new());
@@ -95,18 +93,21 @@ pub fn start() {
     let handler: Arc<http::Handler> = Arc::new(handle);
     std::thread::Builder::new().name("server".into()).spawn(move || http::serve(ln, handler)).ok();
     logf!("local server on 127.0.0.1:{port}");
+    #[cfg(debug_assertions)] // to open the page in a browser; release builds never write the token
+    logf!("page: {}", url());
 }
 
 fn handle(r: &Request, s: &mut TcpStream) -> Reply {
     let host = format!("127.0.0.1:{}", port());
     // static files the page links without the token (no secrets in them): only this host
-    if matches!(r.path.as_str(), "/font.ttf" | "/app.css" | "/app.js") {
+    if matches!(r.path.as_str(), "/font.ttf" | "/app.css" | "/app.js" | "/rgb.js") {
         if r.header("Host") != Some(host.as_str()) {
             return Reply::Status(403, "Forbidden");
         }
         return match r.path.as_str() {
             "/app.css" => Reply::Body { ctype: "text/css; charset=utf-8", cache: "no-store", body: app_css().into_owned().into_bytes() },
             "/app.js" => Reply::Body { ctype: "text/javascript; charset=utf-8", cache: "no-store", body: app_js().into_owned().into_bytes() },
+            "/rgb.js" => Reply::Body { ctype: "text/javascript; charset=utf-8", cache: "no-store", body: rgb_js().into_owned().into_bytes() },
             _ => Reply::Body { ctype: "font/ttf", cache: "max-age=86400", body: FONT_TTF.to_vec() },
         };
     }
@@ -221,7 +222,34 @@ struct MicFxReq {
     own: Option<bool>,
 }
 
+/// Requests that open the microphone, route apps, install or load audio modules or set hotkeys.
+const AUDIO_ONLY: [&str; 20] = [
+    "/api/meters",
+    "/api/pos",
+    "/api/app",
+    "/api/app/remove",
+    "/api/hkcapture",
+    "/api/outdev",
+    "/api/apo",
+    "/api/autoeq",
+    "/api/outvol",
+    "/api/output",
+    "/api/mic",
+    "/api/eq",
+    "/api/dev",
+    "/api/eqpreset",
+    "/api/route",
+    "/api/micfx",
+    "/api/winducking",
+    "/api/monitor",
+    "/api/vst",
+    "/api/profile",
+];
+
 fn route(r: &Request, s: &mut TcpStream) -> Reply {
+    if !crate::audio_on() && AUDIO_ONLY.contains(&r.path.as_str()) {
+        return Reply::NoContent;
+    }
     match r.path.as_str() {
         "/" => {
             logf!("page requested by {}", r.header("User-Agent").unwrap_or(""));
@@ -251,6 +279,12 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
         "/api/cfg" => {
             if let Some(p) = r.json::<crate::cfgpatch::CfgPatch>() {
                 crate::cfgpatch::apply(p);
+            }
+            Reply::NoContent
+        }
+        "/api/rgb" => {
+            if let Some(p) = r.json::<crate::rgb::Patch>() {
+                crate::rgb::patch(p);
             }
             Reply::NoContent
         }
@@ -602,7 +636,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                 match v.op.as_str() {
                     "export" => util::run_on_ui(settings::export),
                     "import" => util::run_on_ui(settings::import),
-                    // the settings folder: next to Arcmix.exe or in %APPDATA%
+                    // the settings folder: next to WeyrdRGB.exe or in %APPDATA%
                     "portable" | "appdata" => {
                         let r = config::set_portable(v.op == "portable");
                         notify_subs();
@@ -631,34 +665,6 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                 }
             }
             Reply::NoContent
-        }
-        "/api/update" => {
-            // a request to GitHub only on the button press; the answer waits for it (own connection thread)
-            let latest = crate::update::latest();
-            let ver = latest.as_ref().map(|l| l.ver.clone());
-            let newer = ver.as_deref().is_some_and(|v| crate::version::newer(v, crate::APP_VER));
-            let exe = newer && latest.as_ref().is_some_and(|l| l.exe.is_some());
-            logf!("update check: latest {}, newer {newer}, exe {exe}", ver.as_deref().unwrap_or("-"));
-            *LATEST.lock().unwrap() = latest.filter(|_| newer);
-            http::json(&json!({ "latest": ver, "newer": newer, "exe": exe }))
-        }
-        "/api/update/install" => {
-            // the release found by the last check: downloaded, put in place, the app restarts
-            let Some(l) = LATEST.lock().unwrap().clone() else { return http::json(&json!({ "err": "no update found" })) };
-            match crate::update::install(&l) {
-                Ok(()) => {
-                    // after the answer is sent: the new copy waits for this one to quit
-                    std::thread::spawn(|| {
-                        std::thread::sleep(std::time::Duration::from_millis(400));
-                        util::post_ui(crate::WM_QUIT_REQ, 0);
-                    });
-                    http::json(&json!({ "ok": true }))
-                }
-                Err(e) => {
-                    logf!("update failed: {e}");
-                    http::json(&json!({ "err": e }))
-                }
-            }
         }
         "/api/restart" => match crate::update::restart() {
             Ok(()) => {

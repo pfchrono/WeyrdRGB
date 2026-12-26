@@ -1,8 +1,8 @@
 [package]
-name = "arcmix"
-version = "1.5.3"
+name = "weyrdrgb"
+version = "0.1.0"
 edition = "2024"
-description = "Arcmix"
+description = "RGB lighting and headset audio in one tray app"
 license = "GPL-3.0-only"
 publish = false
 
@@ -38,6 +38,7 @@ features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     "Win32_System_Registry",
+    "Win32_System_Services",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_Variant",

@@ -1,4 +1,4 @@
-//! The Arcmix module for the Windows audio engine (an APO, loaded by audiodg.exe): the equalizer of
+//! The WeyrdRGB module for the Windows audio engine (an APO, loaded by audiodg.exe): the equalizer of
 //! everything that plays on an output device — no cables, no delay. Installed by the app (elevated) as
 //! a system effect of chosen devices; the curves come from the app through files (shared.rs).
 //!
@@ -47,7 +47,7 @@ use windows::{
 };
 
 /// The class of the module (registered by the app's installer under this CLSID).
-pub const CLSID_ARCMIX_APO: GUID = GUID::from_u128(0xa7c3e2f1_5b4d_4e8a_9c21_3f6d8b0a1e57);
+pub const CLSID_WEYRDRGB_APO: GUID = GUID::from_u128(0x3c864201_e762_405b_b2e1_1b120fd3cb83);
 /// Channels processed (more are passed unchanged).
 const MAXCH: usize = 8;
 const KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: GUID = GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71);
@@ -57,12 +57,12 @@ const FLAGS: i32 = 0x4 | 0x8;
 
 // ---------- files and errors ----------
 
-/// %ProgramData%\Arcmix: the curves, the liveness and the log.
+/// %ProgramData%\WeyrdRGB: the curves, the liveness and the log.
 fn data_dir() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| "C:\\ProgramData".into())).join(shared::DIR)
 }
 
-/// Errors only, into %ProgramData%\Arcmix\apo.log (the installer opens that folder to the audio
+/// Errors only, into %ProgramData%\WeyrdRGB\apo.log (the installer opens that folder to the audio
 /// engine). Never written from APOProcess; stops growing at 64 KB.
 fn log(msg: std::fmt::Arguments) {
     let path = data_dir().join("apo.log");
@@ -107,7 +107,7 @@ fn shared() -> Option<&'static Shared> {
             WAKE.store(ev.0 as isize, Ordering::Release);
         }
         let sh = unsafe { &*p };
-        if std::thread::Builder::new().name("arcmix-apo-files".into()).spawn(move || files(sh)).is_err() {
+        if std::thread::Builder::new().name("weyrdrgb-apo-files".into()).spawn(move || files(sh)).is_err() {
             logm!("files: no thread");
         }
     });
@@ -307,7 +307,7 @@ impl Inner {
         let text = std::fs::read_to_string(data_dir().join(shared::WRAP)).ok()?;
         let s = shared::wrap_lookup(&text, endpoint)?;
         let clsid = GUID::try_from(s.trim_matches(|c| c == '{' || c == '}')).ok()?;
-        if clsid == CLSID_ARCMIX_APO {
+        if clsid == CLSID_WEYRDRGB_APO {
             return None;
         }
         let made = (|| -> Result<Inner> {
@@ -632,8 +632,8 @@ unsafe extern "system" fn apo_registration(_this: *mut c_void, out: *mut *mut AP
         if p.is_null() {
             return E_OUTOFMEMORY;
         }
-        let mut r = APO_REG_PROPERTIES { clsid: CLSID_ARCMIX_APO, Flags: APO_FLAG(FLAGS), u32MajorVersion: 1, u32MinorVersion: 0, u32MinInputConnections: 1, u32MaxInputConnections: 1, u32MinOutputConnections: 1, u32MaxOutputConnections: 1, u32MaxInstances: u32::MAX, u32NumAPOInterfaces: 1, iidAPOInterfaceList: [IAudioProcessingObject::IID], ..Default::default() };
-        for (d, c) in r.szFriendlyName.iter_mut().zip("Arcmix".encode_utf16()) {
+        let mut r = APO_REG_PROPERTIES { clsid: CLSID_WEYRDRGB_APO, Flags: APO_FLAG(FLAGS), u32MajorVersion: 1, u32MinorVersion: 0, u32MinInputConnections: 1, u32MaxInputConnections: 1, u32MinOutputConnections: 1, u32MaxOutputConnections: 1, u32MaxInstances: u32::MAX, u32NumAPOInterfaces: 1, iidAPOInterfaceList: [IAudioProcessingObject::IID], ..Default::default() };
+        for (d, c) in r.szFriendlyName.iter_mut().zip("WeyrdRGB".encode_utf16()) {
             *d = c;
         }
         for (d, c) in r.szCopyrightInfo.iter_mut().zip("Fenderenko, GPL-3.0".encode_utf16()) {
@@ -891,7 +891,7 @@ pub unsafe extern "system" fn DllGetClassObject(clsid: *const GUID, riid: *const
     }
     unsafe {
         *out = std::ptr::null_mut();
-        if *clsid != CLSID_ARCMIX_APO {
+        if *clsid != CLSID_WEYRDRGB_APO {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
         let f: IClassFactory = Factory.into();

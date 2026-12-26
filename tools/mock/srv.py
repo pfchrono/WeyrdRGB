@@ -1,4 +1,4 @@
-"""Тестовий сервер вікна Arcmix з вигаданими даними — щоб перевіряти інтерфейс без Windows.
+"""Тестовий сервер вікна WeyrdRGB з вигаданими даними — щоб перевіряти інтерфейс без Windows.
 Запуск: python tools/mock/srv.py  →  http://127.0.0.1:8772/  (той самий web/index.html, що й у програмі).
 POST /api/mock_set {…} змінює стан, /api/mock_dev {"f": "<файл з devs.json>"} — інша гарнітура."""
 import http.server, json, sys, time, threading, struct, zlib, os
@@ -79,12 +79,16 @@ def status():
         if 'reacomp' in b: e['err']='32-bit'; e['editor']=False; e['name']=b
         out.append(e)
     STATE['vst']=out
+LOOK={'fx':'rainbow','c1':'#8A2BFF','c2':'#00D0FF','speed':50}
+STATE.update(audioOn=True, arcmix=False, rgb={'on':True,'sync':True,'brightness':80,'all':LOOK,'connected':True,'err':'','aura':'running','profiles':['Night'],
+    'devs':[{'key':n,'name':n,'kind':k,'leds':10,'look':LOOK,'zones':z} for n,k,z in (('Keyboard',5,[]),('Motherboard',0,[{'i':1,'name':'Header 1','leds':16,'max':500}]))]})
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         p=self.path.split('?')[0]
         if p=='/': self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.end_headers(); self.wfile.write(page(self.path.split('?',1)[1] if '?' in self.path else ''))
-        elif p in ('/app.css','/app.js'):
+        elif p in ('/app.css','/app.js','/rgb.js'):
             self.send_response(200); self.send_header('Content-Type','text/css' if p.endswith('css') else 'text/javascript'); self.end_headers()
             self.wfile.write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','web',p[1:]),'rb').read())
         elif p=='/font.ttf': self.send_response(200); self.send_header('Content-Type','font/ttf'); self.end_headers(); self.wfile.write(FONT)
@@ -141,14 +145,6 @@ class H(http.server.BaseHTTPRequestHandler):
         else: self.send_response(404); self.end_headers()
     def do_POST(self):
         n=int(self.headers.get('Content-Length',0)); body=json.loads(self.rfile.read(n) or b'{}'); p=self.path.split('?')[0]
-        if p=='/api/update':
-            # ?newer in the page address: a newer release with its exe, for "Update"
-            newer='newer' in (self.headers.get('Referer') or '')
-            time.sleep(0.8); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers()
-            self.wfile.write(json.dumps({'latest':'9.9.9' if newer else STATE['version'],'newer':newer,'exe':newer}).encode()); return
-        if p=='/api/update/install':
-            time.sleep(1.5); self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers()
-            self.wfile.write(json.dumps({'ok':True}).encode()); return
         if p=='/api/autoeq' and 'q' in body:
             # a few models, as the AutoEQ index lists them
             ms=[{'n':'SteelSeries Arctis 7+','s':'Rtings on HMS II.3','p':'x'},{'n':'SteelSeries Arctis 7P','s':'Rtings on HMS II.3','p':'y'},{'n':'Sony LinkBuds S','s':'DHRME','p':'z'},{'n':'Sony WH-1000XM5','s':'oratory1990','p':'w'}]
@@ -224,10 +220,6 @@ class H(http.server.BaseHTTPRequestHandler):
                 pa=STATE['cfg'].setdefault('profApps',{}); pa.pop(body['name'],None)
                 if body.get('app'): pa[body['name']]=body['app']
             if body['op']=='delete': STATE['cfg']['profiles']=[x for x in pr if x!=body['name']]
-        elif p=='/api/update':
-            if body['op']=='install': STATE['update']['status']='downloading'
-            if body['op']=='skip': STATE['update']={'current':'1.7','status':'latest'}
-            if body['op']=='check': STATE['update']['status']='latest'
         elif p=='/api/report':
             self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'path':'C:\\Users\\Олександр\\Desktop\\ArctisChatMix-report-2026-10-14-201500.zip'}).encode()); return
         elif p=='/api/app' and 'vol' in body:

@@ -101,7 +101,7 @@ pub fn show(entries: Vec<Entry>, on_pick: fn(u32)) {
                     lpfnWndProc: Some(wndproc),
                     hInstance: inst.into(),
                     hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
-                    lpszClassName: w!("ArcmixMenu"),
+                    lpszClassName: w!("WeyrdRGBMenu"),
                     ..Default::default()
                 };
                 RegisterClassExW(&wc);
@@ -109,7 +109,7 @@ pub fn show(entries: Vec<Entry>, on_pick: fn(u32)) {
             }
         });
         let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-        CreateWindowExW(WINDOW_EX_STYLE(ex.0), w!("ArcmixMenu"), None, WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap_or_default()
+        CreateWindowExW(WINDOW_EX_STYLE(ex.0), w!("WeyrdRGBMenu"), None, WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap_or_default()
     };
     if hwnd.is_invalid() {
         return;
@@ -488,19 +488,19 @@ fn update(hwnd: HWND, w: usize, h: usize, px: &[u8], at: Option<POINT>) {
 mod tests {
     use super::*;
 
-    /// The menu as drawn, with the second item hovered: ARCMIX_MENU_SHEET=<file.png> cargo test -- --ignored menu_sheet
+    /// The menu as drawn, with the second item hovered: WEYRDRGB_MENU_SHEET=<file.png> cargo test -- --ignored menu_sheet
     #[test]
     #[ignore]
     fn menu_sheet() {
-        let Ok(path) = std::env::var("ARCMIX_MENU_SHEET") else { return };
-        // ARCMIX_MENU_COLORS: the six theme colours as the page sends them, comma-separated
-        if let Ok(cols) = std::env::var("ARCMIX_MENU_COLORS") {
+        let Ok(path) = std::env::var("WEYRDRGB_MENU_SHEET") else { return };
+        // WEYRDRGB_MENU_COLORS: the six theme colours as the page sends them, comma-separated
+        if let Ok(cols) = std::env::var("WEYRDRGB_MENU_COLORS") {
             let mut c = config::Config::default();
             c.ui_colors = cols.split(',').map(String::from).collect();
             config::replace(c);
         }
         let entries = vec![
-            Entry::Title("Arcmix".into(), "1.0.3".into()),
+            Entry::Title("WeyrdRGB".into(), "1.0.3".into()),
             Entry::Separator,
             Entry::Item { id: 1, icon: '\u{E8A7}', text: "Open window".into(), hint: String::new(), danger: false },
             Entry::Item { id: 2, icon: '\u{E9E9}', text: "Balance: equal".into(), hint: "Ctrl+Shift+↓".into(), danger: false },

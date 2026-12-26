@@ -493,9 +493,11 @@ pub fn show_menu() {
     let c = config::get();
     let mut e = vec![Entry::Title(APP_NAME.into(), APP_VER.into()), Entry::Separator];
     e.push(Entry::Item { id: ID_OPEN, icon: '\u{E8A7}', text: t("Відкрити вікно"), hint: String::new(), danger: false });
-    let hint = hotkeys::label(hotkeys::hotkey_of(&c, "balance"));
-    e.push(Entry::Item { id: ID_RESET, icon: '\u{E9E9}', text: t("Баланс: порівну"), hint, danger: false });
-    if !c.profiles.is_empty() && c.on("profiles") {
+    if crate::audio_on() {
+        let hint = hotkeys::label(hotkeys::hotkey_of(&c, "balance"));
+        e.push(Entry::Item { id: ID_RESET, icon: '\u{E9E9}', text: t("Баланс: порівну"), hint, danger: false });
+    }
+    if crate::audio_on() && !c.profiles.is_empty() && c.on("profiles") {
         e.push(Entry::Caption(t("Профіль")));
         for (i, p) in c.profiles.iter().enumerate() {
             e.push(Entry::Item { id: ID_PROF + i as u32, icon: '\u{E77B}', text: p.name.clone(), hint: String::new(), danger: false });
@@ -561,7 +563,7 @@ fn wheel_mode() -> Wheel {
 
 /// The cursor is over the icon (Windows reports moves over it) — listen to the wheel.
 pub fn on_hover() {
-    if ui(|u| u.hover) {
+    if !crate::audio_on() || ui(|u| u.hover) {
         return;
     }
     let mode = wheel_mode();

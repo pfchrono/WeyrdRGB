@@ -1,8 +1,8 @@
 [package]
-name = "arcmix_apo"
+name = "weyrdrgb_apo"
 version = "0.1.0"
 edition = "2024"
-description = "Arcmix equalizer module for the Windows audio engine"
+description = "WeyrdRGB equalizer module for the Windows audio engine"
 license = "GPL-3.0-only"
 publish = false
 

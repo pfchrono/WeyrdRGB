@@ -149,7 +149,7 @@ pub struct StateJson {
     pub mic_muted: Option<bool>,
     pub batteries: Option<BTreeMap<String, i32>>,
     pub version: &'static str,
-    /// the settings are kept next to Arcmix.exe
+    /// the settings are kept next to WeyrdRGB.exe
     pub portable: bool,
     /// the headset mixes game and chat itself by its dial (separate "Chat" device)
     #[serde(rename = "hwChatmix")]
@@ -177,7 +177,7 @@ pub struct StateJson {
     pub out: audio::OutInfo,
     /// Equalizer APO on the current output
     pub apo: crate::apo::ApoStatus,
-    /// the Arcmix module on the current output
+    /// the WeyrdRGB module on the current output
     #[serde(rename = "apoMod")]
     pub apo_mod: crate::apomod::ModStatus,
     /// output devices by priority
@@ -185,6 +185,11 @@ pub struct StateJson {
     /// Windows look (for the "As in Windows" theme)
     pub win: wintheme::WinThemeInfo,
     pub cable: audio::CableJson,
+    pub rgb: crate::rgb::StateJson,
+    #[serde(rename = "audioOn")]
+    pub audio_on: bool,
+    /// the original Arcmix runs: the audio half cannot be switched on
+    pub arcmix: bool,
 }
 
 pub fn build_apps() -> Vec<AppJson> {
@@ -343,5 +348,8 @@ pub fn build() -> StateJson {
         outs: audio::outs_state(),
         win: wintheme::get(),
         cable: audio::cable_state(),
+        rgb: crate::rgb::state(&c.rgb),
+        audio_on: crate::audio_on(),
+        arcmix: crate::autostart::arcmix_running(),
     }
 }

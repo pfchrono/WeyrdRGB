@@ -21,7 +21,7 @@ svg,canvas{display:block}
 .view.off{opacity:0;pointer-events:none;transform:translateY(8px)}
 .view::-webkit-scrollbar,.pop::-webkit-scrollbar,.vpick::-webkit-scrollbar{width:8px}
 .view::-webkit-scrollbar-thumb,.pop::-webkit-scrollbar-thumb,.vpick::-webkit-scrollbar-thumb{background:var(--tr);border-radius:4px}
-.nav{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:6px 8px 8px;background:var(--s);border-top:1px solid color-mix(in srgb,var(--on) 7%,transparent)}
+.nav{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;padding:6px 8px 8px;background:var(--s);border-top:1px solid color-mix(in srgb,var(--on) 7%,transparent)}
 .nav button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:4px 2px 2px;border-radius:12px;color:var(--ov);transition:color .3s}
 .nav .ni{width:56px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;transition:background .35s,color .35s}
 .nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600}
@@ -29,7 +29,6 @@ svg,canvas{display:block}
 .nav button:hover .ni{background:color-mix(in srgb,var(--on) 7%,transparent)}
 .nav button:hover svg{animation:poke .6s cubic-bezier(.3,.6,.35,1.3)}
 .nav button[aria-current=page]{color:var(--on)}
-.nav button[aria-current=page] .ni{background:var(--gc);color:var(--og)}
 @keyframes poke{0%{transform:none}35%{transform:translateY(-2.5px) scale(1.07)}70%{transform:translateY(.5px)}100%{transform:none}}
 
 .pin{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--ol);flex:none;align-self:flex-start;transition:background .3s,color .3s}
@@ -270,10 +269,6 @@ html.kb .sl:focus-visible .sl-th{box-shadow:0 0 0 3px var(--s1),0 0 0 5px var(--
 .hk .keys svg{color:var(--ov);margin:0 3px 0 2px}
 .about{display:flex;align-items:center;gap:14px}
 .about svg{flex:none;overflow:visible}
-/* the stars of the icon in "About" twinkle slowly (only while that page is shown) */
-#aboutMark .tw{opacity:var(--o);animation:tw 4s ease-in-out infinite}
-@keyframes tw{0%,100%{opacity:var(--o)}50%{opacity:.12}}
-@media (prefers-reduced-motion:reduce){#aboutMark .tw{animation:none}}
 
 /* знайомство */
 .ob{position:fixed;inset:0;z-index:30;background:var(--wbg);display:flex;flex-direction:column;padding:22px 20px 18px;gap:14px}
@@ -686,3 +681,23 @@ html[data-corn=sharp] #bchip rect{rx:1.1px}
 #mix.nolvl .lvlrow:has(.hwm.hide){display:none}
 /* an equalizer group without a cable of its own */
 #eqTarget button.dim{opacity:.45}
+
+/* RGB */
+.noaudio #nav [data-tab=mix],.noaudio #nav [data-tab=sound],.noaudio #nav [data-tab=micTab],.noaudio #profBtn,.noaudio [data-page=dev],.noaudio [data-page=hs],.noaudio [data-page=keys]{display:none!important}
+.rgbh{font-size:16px;font-weight:600}
+#rgbSw{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin-top:12px}
+.rgbsw{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35)}
+.rgbsw[aria-pressed=true]{outline:2px solid var(--on);outline-offset:2px}
+#rgbHex{flex:none;width:92px;text-align:center;font-variant-numeric:tabular-nums}
+.rgbdev{width:100%;text-align:left;border-radius:8px;padding:4px 8px}
+.rgbdev:hover{background:color-mix(in srgb,var(--on) 5%,transparent)}
+.rgbdev[aria-pressed=true]{background:color-mix(in srgb,var(--g) 14%,transparent)}
+.rgbdot{width:22px;height:22px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(128,128,128,.35)}
+.rgbnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rgbzone{padding:0 8px 6px 42px}
+.rgbnum{flex:none;width:68px;text-align:center}
+.rgbprof{padding-right:4px}
+.rgbprof button{min-height:26px}
+.rgbprof button+button{width:24px;border-radius:6px}
+.rgbprof button+button:hover{background:color-mix(in srgb,var(--on) 12%,transparent)}
+#swAudio:disabled{opacity:.4;cursor:default}

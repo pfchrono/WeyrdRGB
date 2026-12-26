@@ -426,7 +426,7 @@ impl Plug {
         register_class()?;
         let inst = unsafe { GetModuleHandleW(None) }.unwrap_or_default();
         let title = HSTRING::from(format!("{} — {APP_NAME}", self.name));
-        let hw = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("ArcmixVst"), &title, WINDOW_STYLE(EDITOR_STYLE), CW_USEDEFAULT, CW_USEDEFAULT, 400, 300, None, None, Some(inst.into()), None) }
+        let hw = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("WeyrdRGBVst"), &title, WINDOW_STYLE(EDITOR_STYLE), CW_USEDEFAULT, CW_USEDEFAULT, 400, 300, None, None, Some(inst.into()), None) }
             .map_err(|_| "CreateWindowEx".to_string())?;
         let hwi = hw.0 as isize;
         self.editor.store(hwi, Ordering::Relaxed);
@@ -513,7 +513,7 @@ fn register_class() -> Result<(), String> {
             hInstance: inst.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hIcon: LoadIconW(Some(inst.into()), PCWSTR(1 as *const u16)).unwrap_or_default(),
-            lpszClassName: w!("ArcmixVst"),
+            lpszClassName: w!("WeyrdRGBVst"),
             ..Default::default()
         };
         if RegisterClassExW(&wc) == 0 {
@@ -1152,7 +1152,7 @@ mod tests {
         assert_eq!(base64_decode("Zm9v!mFy"), None);
     }
 
-    /// Real plugins (paths in ARCMIX_TEST_VST, separated by ';'): load, process, save and restore
+    /// Real plugins (paths in WEYRDRGB_TEST_VST, separated by ';'): load, process, save and restore
     /// the state, unload. Run by hand: cargo test -- --ignored real_plugins
     #[test]
     #[ignore]
@@ -1160,7 +1160,7 @@ mod tests {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         }
-        let paths = std::env::var("ARCMIX_TEST_VST").expect("ARCMIX_TEST_VST");
+        let paths = std::env::var("WEYRDRGB_TEST_VST").expect("WEYRDRGB_TEST_VST");
         for path in paths.split(';').filter(|p| !p.is_empty()) {
             let mut state = Vec::new();
             for (round, rate) in [(0, 48000u32), (1, 44100)] {
@@ -1190,7 +1190,7 @@ mod tests {
         }
     }
 
-    /// Plugin windows of real plugins (ARCMIX_TEST_VST): open, run the message loop a moment,
+    /// Plugin windows of real plugins (WEYRDRGB_TEST_VST): open, run the message loop a moment,
     /// check the size, close. Run by hand: cargo test -- --ignored real_editors
     #[test]
     #[ignore]
@@ -1199,7 +1199,7 @@ mod tests {
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_APARTMENTTHREADED);
         }
-        let paths = std::env::var("ARCMIX_TEST_VST").expect("ARCMIX_TEST_VST");
+        let paths = std::env::var("WEYRDRGB_TEST_VST").expect("WEYRDRGB_TEST_VST");
         for path in paths.split(';').filter(|p| !p.is_empty()) {
             set_rate(48000);
             let p = load("t", path, 48000, &[]).unwrap_or_else(|e| panic!("{path}: {e}"));

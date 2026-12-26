@@ -341,11 +341,11 @@ mod tests {
         }
     }
 
-    /// The sounds as files to listen to: ARCMIX_SOUNDS_DIR=<dir> cargo test -- --ignored sound_files
+    /// The sounds as files to listen to: WEYRDRGB_SOUNDS_DIR=<dir> cargo test -- --ignored sound_files
     #[test]
     #[ignore]
     fn sound_files() {
-        let Ok(dir) = std::env::var("ARCMIX_SOUNDS_DIR") else { return };
+        let Ok(dir) = std::env::var("WEYRDRGB_SOUNDS_DIR") else { return };
         std::fs::write(format!("{dir}/mic_on.wav"), &*SND_UNMUTE).unwrap();
         std::fs::write(format!("{dir}/mic_off.wav"), &*SND_MUTE).unwrap();
     }

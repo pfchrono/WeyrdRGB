@@ -60,11 +60,11 @@ fn file_dialog(save: bool, title: &str, filter: &str, def_name: &str) -> Option<
     ok.then(|| util::from_wide(&buf))
 }
 
-const SETTINGS_FILTER: &str = "Arcmix (*.json)\0*.json\0\0";
+const SETTINGS_FILTER: &str = "WeyrdRGB (*.json)\0*.json\0\0";
 
 /// (UI thread)
 pub fn export() {
-    let Some(p) = file_dialog(true, &t("Зберегти налаштування"), SETTINGS_FILTER, "Arcmix-settings.json") else { return };
+    let Some(p) = file_dialog(true, &t("Зберегти налаштування"), SETTINGS_FILTER, "WeyrdRGB-settings.json") else { return };
     let r = serde_json::to_vec_pretty(&config::get()).map_err(|e| e.to_string()).and_then(|b| fs::write(&p, b).map_err(|e| e.to_string()));
     if let Err(e) = r {
         logf!("export settings: {e}");
@@ -82,7 +82,7 @@ pub fn import() {
     let c = parsed.as_ref().filter(|v| v.get("theme").is_some()).and_then(|v| serde_json::from_value::<Config>(v.clone()).ok());
     let Some(mut c) = c.filter(|c| config::valid_theme(&c.theme)) else {
         logf!("import settings {}: not a settings file", util::base_name(&p));
-        tray::balloon(&t("Не вдалося завантажити налаштування"), &t("Це не файл налаштувань Arcmix."), true);
+        tray::balloon(&t("Не вдалося завантажити налаштування"), &t("Це не файл налаштувань WeyrdRGB."), true);
         return;
     };
     c.onboarded = true;
@@ -155,7 +155,7 @@ fn system_info() -> String {
 /// A zip on the desktop with the log, crash report, settings and system info; returns its path.
 pub fn make_report() -> Result<String, String> {
     let desk = known_folder(&FOLDERID_Desktop).unwrap_or_else(|| util::data_dir().to_path_buf());
-    let path = desk.join(format!("Arcmix-report-{}.zip", util::file_stamp()));
+    let path = desk.join(format!("WeyrdRGB-report-{}.zip", util::file_stamp()));
     let mut files = Vec::new();
     for n in ["log.txt", "crash.txt"] {
         if let Ok(b) = fs::read(util::data_dir().join(n)) {

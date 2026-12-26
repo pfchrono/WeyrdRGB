@@ -1,4 +1,4 @@
-//! Arcmix: a Windows tray app — game / chat balance for any apps, equalizer, microphone and headset
+//! WeyrdRGB: a Windows tray app — RGB lighting of the whole PC, game / chat balance for any apps, equalizer, microphone and headset
 //! settings in one window next to the clock: a WebView2 page (web/index.html) over a local HTTP API.
 
 #![windows_subsystem = "windows"]
@@ -25,6 +25,7 @@ mod mic;
 mod nvafx;
 mod osd;
 mod png;
+mod rgb;
 mod rnnoise;
 mod router;
 mod server;
@@ -37,7 +38,7 @@ mod version;
 mod vst;
 mod wintheme;
 
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
 use windows::{
     Win32::{
@@ -59,9 +60,9 @@ use windows::{
     core::{HSTRING, w},
 };
 
-pub const APP_NAME: &str = "Arcmix";
+pub const APP_NAME: &str = "WeyrdRGB";
 /// The settings folder in %APPDATA%.
-pub const APP_DIR_NAME: &str = "Arcmix";
+pub const APP_DIR_NAME: &str = "WeyrdRGB";
 pub const APP_VER: &str = env!("CARGO_PKG_VERSION");
 
 const WM_APP: u32 = 0x8000;
@@ -93,6 +94,12 @@ pub const WM_HK_CAPTURE: u32 = WM_APP + 15;
 /// Balance position for other threads (-100..100).
 pub static POS: AtomicI32 = AtomicI32::new(0);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
+/// The audio half works (mixer, equalizer, microphone, headset); decided once at the start.
+static AUDIO: AtomicBool = AtomicBool::new(false);
+
+pub fn audio_on() -> bool {
+    AUDIO.load(Ordering::Relaxed)
+}
 
 pub fn dpi_scale() -> f64 {
     fly::dpi_scale()
@@ -129,6 +136,9 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "--apomod") {
         std::process::exit(apomod::elevated(args.get(2).map_or("", |s| s.as_str()), args.get(3).map_or("", |s| s.as_str())));
     }
+    if args.get(1).is_some_and(|a| a == rgb::conflicts::ELEVATED_ARG) {
+        std::process::exit(rgb::conflicts::elevated(args.get(2).map_or("", |s| s.as_str())));
+    }
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     }
@@ -138,7 +148,7 @@ fn main() {
     if updated {
         update::after_update(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0));
     }
-    let create = || unsafe { (CreateMutexW(None, false, w!(r"Local\ArcmixSingleton")), GetLastError() == ERROR_ALREADY_EXISTS) };
+    let create = || unsafe { (CreateMutexW(None, false, w!(r"Local\WeyrdRGBSingleton")), GetLastError() == ERROR_ALREADY_EXISTS) };
     let (mut mutex, mut exists) = create();
     // after "Update" the previous copy may take longer to quit than after_update waits: its window must not
     // be asked to show (it is closing) — the mutex is waited for instead
@@ -157,36 +167,36 @@ fn main() {
     }
     // held while the app runs: a second copy does not start
     let _mutex: HANDLE = mutex.unwrap_or_default();
-    let legacy_closed = autostart::close_legacy_app(); // the previous version (old name) — close it, two must not run
-    let legacy_note = autostart::migrate_legacy_data();
     util::init_paths(APP_DIR_NAME);
     util::install_crash_output();
     logf!("=== start {APP_NAME} {APP_VER} ===");
-    if legacy_closed || !legacy_note.is_empty() {
-        logf!("rename:{}{}", if legacy_closed { " previous version closed" } else { "" }, legacy_note);
-    }
     let v = windows_version();
     logf!("Windows {}.{} build {}", v.0, v.1, v.2);
 
     config::replace(config::load());
+    let (want, arcmix) = (config::get().audio, autostart::arcmix_running());
+    AUDIO.store(want && !arcmix, Ordering::Relaxed);
+    logf!("audio features: {}", if audio_on() { "on" } else if want { "off while Arcmix runs" } else { "off" });
     i18n::set_lang(&i18n::resolve(&config::get().lang, i18n::system_lang()));
     logf!("language: {} (Windows: {})", i18n::lang(), i18n::system_lang());
     config::move_custom_eq(&i18n::t("Власний"));
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); // STA — needed for WebView2
     }
-    audio::start();
+    if audio_on() {
+        audio::start();
+    }
     tray::init();
     TASKBAR_CREATED.store(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) }, Ordering::Relaxed);
 
     let hwnd = unsafe {
         let inst = GetModuleHandleW(None).unwrap_or_default();
-        let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("ArcmixWnd"), ..Default::default() };
+        let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: w!("WeyrdRGBWnd"), ..Default::default() };
         if RegisterClassExW(&wc) == 0 {
             logf!("RegisterClassEx failed");
             return;
         }
-        CreateWindowExW(WINDOW_EX_STYLE(0), w!("ArcmixWnd"), &HSTRING::from(APP_NAME), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(inst.into()), None)
+        CreateWindowExW(WINDOW_EX_STYLE(0), w!("WeyrdRGBWnd"), &HSTRING::from(APP_NAME), WINDOW_STYLE(0), 0, 0, 0, 0, None, None, Some(inst.into()), None)
     };
     let Ok(hwnd) = hwnd else {
         logf!("CreateWindowEx failed");
@@ -194,22 +204,14 @@ fn main() {
     };
     util::set_main_hwnd(hwnd);
 
-    autostart::migrate_legacy_autostart();
     autostart::sync_path();
     tray::add_or_retry();
-    hotkeys::apply();
-    mic::apply_hotkeys(); // and the mouse hook if push-to-talk is on a mouse button
-
     server::start();
-    router::start();
-    unsafe {
-        windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(hwnd), TIMER_VST, 10000, None);
+    rgb::start();
+    if audio_on() {
+        start_audio(hwnd);
     }
-    focus::apply(); // profiles bound to an app
-    vst::check_crash(); // before the plugins load: a crash of the last run may turn them off
-    vst::sync();
     std::thread::spawn(fly::cleanup_old);
-    devices::start();
     if updated {
         logf!("updated to {APP_VER}");
         unsafe {
@@ -230,11 +232,24 @@ fn main() {
     }
 }
 
+fn start_audio(hwnd: HWND) {
+    hotkeys::apply();
+    mic::apply_hotkeys(); // and the mouse hook if push-to-talk is on a mouse button
+    router::start();
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::SetTimer(Some(hwnd), TIMER_VST, 10000, None);
+    }
+    focus::apply(); // profiles bound to an app
+    vst::check_crash(); // before the plugins load: a crash of the last run may turn them off
+    vst::sync();
+    devices::start();
+}
+
 /// The app runs already — ask it to show its window (this is how a button pinned to the taskbar
 /// works too: Windows starts the exe again).
 fn show_running() {
     unsafe {
-        let Ok(w) = FindWindowW(w!("ArcmixWnd"), None) else { return };
+        let Ok(w) = FindWindowW(w!("WeyrdRGBWnd"), None) else { return };
         let mut pid = 0u32;
         GetWindowThreadProcessId(w, Some(&mut pid));
         let _ = AllowSetForegroundWindow(pid); // the running copy may bring its window to the front
@@ -244,15 +259,20 @@ fn show_running() {
 
 fn shutdown() {
     config::flush();
-    hotkeys::unregister_all();
-    tray::unhook_mouse();
-    mic::shutdown();
+    rgb::shutdown();
+    if audio_on() {
+        hotkeys::unregister_all();
+        tray::unhook_mouse();
+        mic::shutdown();
+    }
     tray::remove();
     fly::close();
-    devices::shutdown();
-    audio::restore_and_stop(); // puts back apps sent into cables too
-    router::shutdown();
-    vst::shutdown();
+    if audio_on() {
+        devices::shutdown();
+        audio::restore_and_stop(); // puts back apps sent into cables too
+        router::shutdown();
+        vst::shutdown();
+    }
     config::flush();
     logf!("exit");
 }
@@ -270,18 +290,20 @@ pub fn apply_lang() -> bool {
 
 /// (UI thread) The settings changed from the window (or the menu).
 pub fn on_cfg_changed() {
-    std::thread::spawn(|| {
-        router::sync(&config::get());
-        audio::reapply();
-    });
-    vst::sync();
     tray::update(true);
     fly::background();
     fly::apply_style();
-    tray::apply_audio();
-    hotkeys::apply();
-    mic::apply_hotkeys();
-    focus::apply();
+    if audio_on() {
+        std::thread::spawn(|| {
+            router::sync(&config::get());
+            audio::reapply();
+        });
+        vst::sync();
+        tray::apply_audio();
+        hotkeys::apply();
+        mic::apply_hotkeys();
+        focus::apply();
+    }
     server::notify_subs();
 }
 

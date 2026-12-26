@@ -88,26 +88,6 @@
    "pt": "Plugin de 32 bits — é necessária a versão de 64 bits",
    "tr": "32 bit eklenti — 64 bit sürüm gerekli"
   },
-  "Arcmix керує гучністю й вимкненням мікрофона, обраного на головному екрані. Discord, гра чи OBS беруть мікрофон, обраний у них самих. Щоб вони чули мікрофон з Arcmix разом із шумодавом, оберіть у них віртуальний кабель і ввімкніть тут обробку мікрофона: вона передає мікрофон у кабель.": {
-   "de": "Arcmix steuert Lautstärke und Stummschaltung des Mikrofons, das auf dem Hauptbildschirm gewählt ist. Discord, Spiele oder OBS verwenden das Mikrofon, das in ihnen selbst gewählt ist. Damit sie das Mikrofon aus Arcmix samt Rauschfilter hören, wähle dort ein virtuelles Kabel und schalte hier die Mikrofonverarbeitung ein: Sie leitet das Mikrofon in das Kabel.",
-   "en": "Arcmix controls the volume and muting of the microphone chosen on the main screen. Discord, games or OBS use the microphone chosen in their own settings. For them to hear the microphone from Arcmix with noise suppression, pick a virtual cable in them and turn on microphone processing here: it sends the microphone into the cable.",
-   "es": "Arcmix controla el volumen y el silencio del micrófono elegido en la pantalla principal. Discord, los juegos u OBS usan el micrófono elegido en su propia configuración. Para que oigan el micrófono de Arcmix con el antirruido, elige en ellos un cable virtual y activa aquí el procesamiento del micrófono: envía el micrófono al cable.",
-   "fr": "Arcmix gère le volume et la coupure du micro choisi sur l’écran principal. Discord, les jeux ou OBS utilisent le micro choisi dans leurs propres réglages. Pour qu’ils entendent le micro d’Arcmix avec l’anti-bruit, choisissez-y un câble virtuel et activez ici le traitement du micro : il envoie le micro dans le câble.",
-   "it": "Arcmix gestisce il volume e il silenziamento del microfono scelto nella schermata principale. Discord, i giochi o OBS usano il microfono scelto nelle loro impostazioni. Perché sentano il microfono di Arcmix con l’antirumore, scegli in essi un cavo virtuale e attiva qui l’elaborazione del microfono: invia il microfono nel cavo.",
-   "pl": "Arcmix steruje głośnością i wyciszaniem mikrofonu wybranego na ekranie głównym. Discord, gry czy OBS używają mikrofonu wybranego w ich własnych ustawieniach. Aby słyszały mikrofon z Arcmix razem z redukcją szumów, wybierz w nich kabel wirtualny i włącz tu przetwarzanie mikrofonu: przesyła ono mikrofon do kabla.",
-   "pt": "O Arcmix controla o volume e o silenciamento do microfone escolhido na tela principal. Discord, jogos ou OBS usam o microfone escolhido nas próprias configurações. Para que ouçam o microfone do Arcmix com o antirruído, escolha neles um cabo virtual e ligue aqui o processamento do microfone: ele envia o microfone para o cabo.",
-   "tr": "Arcmix, ana ekranda seçilen mikrofonun ses düzeyini ve sessize alınmasını yönetir. Discord, oyunlar veya OBS kendi ayarlarında seçilen mikrofonu kullanır. Arcmix'teki mikrofonu gürültü önlemeyle duymaları için onlarda sanal bir kablo seçin ve burada mikrofon işlemeyi açın: mikrofonu kabloya gönderir."
-  },
-  "Arcmix перезапускається з новою версією…": {
-   "de": "Arcmix startet mit der neuen Version neu…",
-   "en": "Arcmix is restarting with the new version…",
-   "es": "Arcmix se reinicia con la nueva versión…",
-   "fr": "Arcmix redémarre avec la nouvelle version…",
-   "it": "Arcmix si riavvia con la nuova versione…",
-   "pl": "Arcmix uruchamia się ponownie z nową wersją…",
-   "pt": "O Arcmix está reiniciando com a nova versão…",
-   "tr": "Arcmix yeni sürümle yeniden başlatılıyor…"
-  },
   "Bluetooth при ввімкненні": {
    "de": "Bluetooth beim Einschalten",
    "en": "Bluetooth on power-up",
@@ -138,15 +118,15 @@
    "pt": "EQ Windows no headset",
    "tr": "EQ Windows kulaklıkta"
   },
-  "Equalizer APO встановлено. Дозвольте Arcmix керувати ним — один раз, Windows попросить дозволу адміністратора.": {
-   "de": "Equalizer APO ist installiert. Erlaube Arcmix, es zu steuern – einmalig; Windows fragt nach Administratorrechten.",
-   "en": "Equalizer APO is installed. Let Arcmix manage it — once; Windows will ask for administrator permission.",
-   "es": "Equalizer APO está instalado. Permite que Arcmix lo gestione: una sola vez; Windows pedirá permiso de administrador.",
-   "fr": "Equalizer APO est installé. Autorisez Arcmix à le gérer — une seule fois ; Windows demandera l'autorisation d'administrateur.",
-   "it": "Equalizer APO è installato. Consenti ad Arcmix di gestirlo: una sola volta; Windows chiederà l'autorizzazione di amministratore.",
-   "pl": "Equalizer APO jest zainstalowany. Pozwól Arcmix nim zarządzać — jednorazowo; Windows poprosi o uprawnienia administratora.",
-   "pt": "O Equalizer APO está instalado. Permita que o Arcmix o controle — uma vez; o Windows pedirá permissão de administrador.",
-   "tr": "Equalizer APO yüklü. Arcmix'in onu yönetmesine izin verin — bir kez; Windows yönetici izni isteyecek."
+  "Equalizer APO встановлено. Дозвольте WeyrdRGB керувати ним — один раз, Windows попросить дозволу адміністратора.": {
+   "de": "Equalizer APO ist installiert. Erlaube WeyrdRGB, es zu steuern – einmalig; Windows fragt nach Administratorrechten.",
+   "en": "Equalizer APO is installed. Let WeyrdRGB manage it — once; Windows will ask for administrator permission.",
+   "es": "Equalizer APO está instalado. Permite que WeyrdRGB lo gestione: una sola vez; Windows pedirá permiso de administrador.",
+   "fr": "Equalizer APO est installé. Autorisez WeyrdRGB à le gérer — une seule fois ; Windows demandera l'autorisation d'administrateur.",
+   "it": "Equalizer APO è installato. Consenti ad WeyrdRGB di gestirlo: una sola volta; Windows chiederà l'autorizzazione di amministratore.",
+   "pl": "Equalizer APO jest zainstalowany. Pozwól WeyrdRGB nim zarządzać — jednorazowo; Windows poprosi o uprawnienia administratora.",
+   "pt": "O Equalizer APO está instalado. Permita que o WeyrdRGB o controle — uma vez; o Windows pedirá permissão de administrador.",
+   "tr": "Equalizer APO yüklü. WeyrdRGB'in onu yönetmesine izin verin — bir kez; Windows yönetici izni isteyecek."
   },
   "Equalizer APO на гарнітурі": {
    "de": "Equalizer APO am Headset",
@@ -168,15 +148,15 @@
    "pt": "O Equalizer APO ainda não funciona em “%s”. Na janela que abrir, marque este dispositivo, clique em OK e reinicie o PC.",
    "tr": "Equalizer APO henüz “%s” üzerinde çalışmıyor. Açılan pencerede bu aygıtı işaretleyin, Tamam'a basın ve bilgisayarı yeniden başlatın."
   },
-  "NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з Arcmix": {
-   "de": "NVIDIA RTX · die klarste Stimme, auf der Grafikkarte. Wird nur geladen, wenn jemand das Mikrofon hört; danach bleiben die NVIDIA-Bibliotheken (~300 MB Speicher) bis zum Beenden von Arcmix",
-   "en": "NVIDIA RTX · the cleanest voice, on the graphics card. It loads only while someone listens to the microphone; from then on the NVIDIA libraries (~300 MB of memory) stay until Arcmix exits",
-   "es": "NVIDIA RTX · la voz más limpia, en la tarjeta gráfica. Se carga solo cuando alguien escucha el micrófono; desde entonces las bibliotecas de NVIDIA (~300 MB de memoria) quedan hasta cerrar Arcmix",
-   "fr": "NVIDIA RTX · la voix la plus nette, sur la carte graphique. Se charge seulement quand quelqu'un écoute le micro ; ensuite les bibliothèques NVIDIA (~300 Mo de mémoire) restent jusqu'à la fermeture d'Arcmix",
-   "it": "NVIDIA RTX · la voce più pulita, sulla scheda video. Si carica solo quando qualcuno ascolta il microfono; da allora le librerie NVIDIA (~300 MB di memoria) restano fino alla chiusura di Arcmix",
-   "pl": "NVIDIA RTX · najczystszy głos, na karcie graficznej. Ładuje się tylko, gdy ktoś słucha mikrofonu; od tej chwili biblioteki NVIDIA (~300 MB pamięci) zostają do zamknięcia Arcmix",
-   "pt": "NVIDIA RTX · a voz mais limpa, na placa de vídeo. Só carrega quando alguém ouve o microfone; depois disso as bibliotecas da NVIDIA (~300 MB de memória) ficam até fechar o Arcmix",
-   "tr": "NVIDIA RTX · en temiz ses, ekran kartında. Yalnızca mikrofonu biri dinlerken yüklenir; o andan sonra NVIDIA kitaplıkları (~300 MB bellek) Arcmix kapanana kadar kalır"
+  "NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB": {
+   "de": "NVIDIA RTX · die klarste Stimme, auf der Grafikkarte. Wird nur geladen, wenn jemand das Mikrofon hört; danach bleiben die NVIDIA-Bibliotheken (~300 MB Speicher) bis zum Beenden von WeyrdRGB",
+   "en": "NVIDIA RTX · the cleanest voice, on the graphics card. It loads only while someone listens to the microphone; from then on the NVIDIA libraries (~300 MB of memory) stay until WeyrdRGB exits",
+   "es": "NVIDIA RTX · la voz más limpia, en la tarjeta gráfica. Se carga solo cuando alguien escucha el micrófono; desde entonces las bibliotecas de NVIDIA (~300 MB de memoria) quedan hasta cerrar WeyrdRGB",
+   "fr": "NVIDIA RTX · la voix la plus nette, sur la carte graphique. Se charge seulement quand quelqu'un écoute le micro ; ensuite les bibliothèques NVIDIA (~300 Mo de mémoire) restent jusqu'à la fermeture d'WeyrdRGB",
+   "it": "NVIDIA RTX · la voce più pulita, sulla scheda video. Si carica solo quando qualcuno ascolta il microfono; da allora le librerie NVIDIA (~300 MB di memoria) restano fino alla chiusura di WeyrdRGB",
+   "pl": "NVIDIA RTX · najczystszy głos, na karcie graficznej. Ładuje się tylko, gdy ktoś słucha mikrofonu; od tej chwili biblioteki NVIDIA (~300 MB pamięci) zostają do zamknięcia WeyrdRGB",
+   "pt": "NVIDIA RTX · a voz mais limpa, na placa de vídeo. Só carrega quando alguém ouve o microfone; depois disso as bibliotecas da NVIDIA (~300 MB de memória) ficam até fechar o WeyrdRGB",
+   "tr": "NVIDIA RTX · en temiz ses, ekran kartında. Yalnızca mikrofonu biri dinlerken yüklenir; o andan sonra NVIDIA kitaplıkları (~300 MB bellek) WeyrdRGB kapanana kadar kalır"
   },
   "RNNoise · найменша затримка, +10 мс": {
    "de": "RNNoise · geringste Verzögerung, +10 ms",
@@ -207,6 +187,16 @@
    "pl": "Wtyczki VST do mikrofonu",
    "pt": "Plugins VST para o microfone",
    "tr": "Mikrofon için VST eklentileri"
+  },
+  "WeyrdRGB керує гучністю й вимкненням мікрофона, обраного на головному екрані. Discord, гра чи OBS беруть мікрофон, обраний у них самих. Щоб вони чули мікрофон з WeyrdRGB разом із шумодавом, оберіть у них віртуальний кабель і ввімкніть тут обробку мікрофона: вона передає мікрофон у кабель.": {
+   "de": "WeyrdRGB steuert Lautstärke und Stummschaltung des Mikrofons, das auf dem Hauptbildschirm gewählt ist. Discord, Spiele oder OBS verwenden das Mikrofon, das in ihnen selbst gewählt ist. Damit sie das Mikrofon aus WeyrdRGB samt Rauschfilter hören, wähle dort ein virtuelles Kabel und schalte hier die Mikrofonverarbeitung ein: Sie leitet das Mikrofon in das Kabel.",
+   "en": "WeyrdRGB controls the volume and muting of the microphone chosen on the main screen. Discord, games or OBS use the microphone chosen in their own settings. For them to hear the microphone from WeyrdRGB with noise suppression, pick a virtual cable in them and turn on microphone processing here: it sends the microphone into the cable.",
+   "es": "WeyrdRGB controla el volumen y el silencio del micrófono elegido en la pantalla principal. Discord, los juegos u OBS usan el micrófono elegido en su propia configuración. Para que oigan el micrófono de WeyrdRGB con el antirruido, elige en ellos un cable virtual y activa aquí el procesamiento del micrófono: envía el micrófono al cable.",
+   "fr": "WeyrdRGB gère le volume et la coupure du micro choisi sur l’écran principal. Discord, les jeux ou OBS utilisent le micro choisi dans leurs propres réglages. Pour qu’ils entendent le micro d’WeyrdRGB avec l’anti-bruit, choisissez-y un câble virtuel et activez ici le traitement du micro : il envoie le micro dans le câble.",
+   "it": "WeyrdRGB gestisce il volume e il silenziamento del microfono scelto nella schermata principale. Discord, i giochi o OBS usano il microfono scelto nelle loro impostazioni. Perché sentano il microfono di WeyrdRGB con l’antirumore, scegli in essi un cavo virtuale e attiva qui l’elaborazione del microfono: invia il microfono nel cavo.",
+   "pl": "WeyrdRGB steruje głośnością i wyciszaniem mikrofonu wybranego na ekranie głównym. Discord, gry czy OBS używają mikrofonu wybranego w ich własnych ustawieniach. Aby słyszały mikrofon z WeyrdRGB razem z redukcją szumów, wybierz w nich kabel wirtualny i włącz tu przetwarzanie mikrofonu: przesyła ono mikrofon do kabla.",
+   "pt": "O WeyrdRGB controla o volume e o silenciamento do microfone escolhido na tela principal. Discord, jogos ou OBS usam o microfone escolhido nas próprias configurações. Para que ouçam o microfone do WeyrdRGB com o antirruído, escolha neles um cabo virtual e ligue aqui o processamento do microfone: ele envia o microfone para o cabo.",
+   "tr": "WeyrdRGB, ana ekranda seçilen mikrofonun ses düzeyini ve sessize alınmasını yönetir. Discord, oyunlar veya OBS kendi ayarlarında seçilen mikrofonu kullanır. WeyrdRGB'teki mikrofonu gürültü önlemeyle duymaları için onlarda sanal bir kablo seçin ve burada mikrofon işlemeyi açın: mikrofonu kabloya gönderir."
   },
   "config.json і решта — у теці програми, а не в %APPDATA%: для переносної копії": {
    "de": "config.json und der Rest im Ordner der App statt in %APPDATA%: für eine portable Kopie",
@@ -368,16 +358,6 @@
    "pt": "Equilíbrio jogo / chat",
    "tr": "Oyun / sohbet dengesi"
   },
-  "Баланс гри й чату для будь-яких програм, еквалайзер, мікрофон і налаштування гарнітури.": {
-   "de": "Spiel-/Chat-Balance für beliebige Apps, Equalizer, Mikrofon und Headset-Einstellungen.",
-   "en": "Game and chat balance for any apps, an equalizer, mic tools and headset settings.",
-   "es": "Balance de juego y chat para cualquier aplicación, ecualizador, micrófono y ajustes de los auriculares.",
-   "fr": "Équilibre jeu / chat pour toutes les applications, égaliseur, micro et réglages du casque.",
-   "it": "Bilanciamento gioco / chat per qualsiasi app, equalizzatore, microfono e impostazioni delle cuffie.",
-   "pl": "Balans gry i czatu dla dowolnych aplikacji, korektor, mikrofon i ustawienia słuchawek.",
-   "pt": "Equilíbrio entre jogo e chat para qualquer app, equalizador, microfone e ajustes do headset.",
-   "tr": "Her uygulama için oyun ve sohbet dengesi, ekolayzer, mikrofon ve kulaklık ayarları."
-  },
   "Баланс між грою і чатом змінює коліщатко на гарнітурі або повзунок у вікні. Позначте, які програми — це чат; решта вважатиметься грою.": {
    "de": "Das Rad am Headset oder der Regler im Fenster stellt die Balance zwischen Spiel und Chat ein. Markiere, welche Apps Chat sind; alles andere zählt als Spiel.",
    "en": "The dial on the headset or the slider in the window sets the balance between game and chat. Mark which apps are chat; everything else counts as game.",
@@ -458,15 +438,15 @@
    "pt": "Quaisquer fones, alto-falantes e microfones: balanço de apps, EQ Windows, processamento do microfone, atenuação automática, prioridade de dispositivos.",
    "tr": "Her türlü kulaklık, hoparlör ve mikrofon: uygulama dengesi, EQ Windows, mikrofon işleme, otomatik kısma, aygıt önceliği."
   },
-  "Бібліотеки NVIDIA ще в пам’яті — вони звільняються лише з перезапуском Arcmix. Мікрофон замовкне на 1–2 секунди.": {
-   "de": "Die NVIDIA-Bibliotheken sind noch im Speicher: nur ein Neustart von Arcmix gibt sie frei. Das Mikrofon verstummt für 1–2 Sekunden.",
-   "en": "The NVIDIA libraries are still in memory: only restarting Arcmix frees them. The microphone goes silent for 1–2 seconds.",
-   "es": "Las bibliotecas de NVIDIA siguen en memoria: solo reiniciar Arcmix las libera. El micrófono se silencia 1–2 segundos.",
-   "fr": "Les bibliothèques NVIDIA sont encore en mémoire : seul un redémarrage d'Arcmix les libère. Le micro se tait 1 à 2 secondes.",
-   "it": "Le librerie NVIDIA sono ancora in memoria: solo il riavvio di Arcmix le libera. Il microfono tace per 1–2 secondi.",
-   "pl": "Biblioteki NVIDIA są wciąż w pamięci: zwalnia je tylko ponowne uruchomienie Arcmix. Mikrofon zamilknie na 1–2 sekundy.",
-   "pt": "As bibliotecas da NVIDIA ainda estão na memória: só reiniciar o Arcmix as libera. O microfone fica mudo por 1–2 segundos.",
-   "tr": "NVIDIA kitaplıkları hâlâ bellekte: onları yalnızca Arcmix'i yeniden başlatmak serbest bırakır. Mikrofon 1–2 saniye sessiz kalır."
+  "Бібліотеки NVIDIA ще в пам’яті — вони звільняються лише з перезапуском WeyrdRGB. Мікрофон замовкне на 1–2 секунди.": {
+   "de": "Die NVIDIA-Bibliotheken sind noch im Speicher: nur ein Neustart von WeyrdRGB gibt sie frei. Das Mikrofon verstummt für 1–2 Sekunden.",
+   "en": "The NVIDIA libraries are still in memory: only restarting WeyrdRGB frees them. The microphone goes silent for 1–2 seconds.",
+   "es": "Las bibliotecas de NVIDIA siguen en memoria: solo reiniciar WeyrdRGB las libera. El micrófono se silencia 1–2 segundos.",
+   "fr": "Les bibliothèques NVIDIA sont encore en mémoire : seul un redémarrage d'WeyrdRGB les libère. Le micro se tait 1 à 2 secondes.",
+   "it": "Le librerie NVIDIA sono ancora in memoria: solo il riavvio di WeyrdRGB le libera. Il microfono tace per 1–2 secondi.",
+   "pl": "Biblioteki NVIDIA są wciąż w pamięci: zwalnia je tylko ponowne uruchomienie WeyrdRGB. Mikrofon zamilknie na 1–2 sekundy.",
+   "pt": "As bibliotecas da NVIDIA ainda estão na memória: só reiniciar o WeyrdRGB as libera. O microfone fica mudo por 1–2 segundos.",
+   "tr": "NVIDIA kitaplıkları hâlâ bellekte: onları yalnızca WeyrdRGB'i yeniden başlatmak serbest bırakır. Mikrofon 1–2 saniye sessiz kalır."
   },
   "Більше басу": {
    "de": "Mehr Bass",
@@ -508,15 +488,15 @@
    "pt": "Botão lateral do mouse",
    "tr": "Yan fare düğmesi"
   },
-  "В Equalizer APO досі діють зразкові налаштування: −6 дБ і підсилення басу. Вони змінюють звук разом з кривою Arcmix.": {
-   "de": "In Equalizer APO wirken noch die Beispieleinstellungen: −6 dB und eine Bassanhebung. Sie verändern den Klang zusätzlich zur Arcmix-Kurve.",
-   "en": "Equalizer APO's sample settings still work: −6 dB and a bass boost. They change the sound along with the Arcmix curve.",
-   "es": "Los ajustes de ejemplo de Equalizer APO siguen activos: −6 dB y un refuerzo de graves. Cambian el sonido junto con la curva de Arcmix.",
-   "fr": "Les réglages d'exemple d'Equalizer APO agissent encore : −6 dB et un renfort des basses. Ils modifient le son en plus de la courbe d'Arcmix.",
-   "it": "In Equalizer APO sono ancora attive le impostazioni di esempio: −6 dB e un rinforzo dei bassi. Cambiano il suono insieme alla curva di Arcmix.",
-   "pl": "W Equalizer APO wciąż działają przykładowe ustawienia: −6 dB i podbicie basu. Zmieniają dźwięk razem z krzywą Arcmix.",
-   "pt": "As configurações de exemplo do Equalizer APO ainda agem: −6 dB e reforço de graves. Elas mudam o som junto com a curva do Arcmix.",
-   "tr": "Equalizer APO'nun örnek ayarları hâlâ etkin: −6 dB ve bas güçlendirme. Sesi Arcmix eğrisiyle birlikte değiştirir."
+  "В Equalizer APO досі діють зразкові налаштування: −6 дБ і підсилення басу. Вони змінюють звук разом з кривою WeyrdRGB.": {
+   "de": "In Equalizer APO wirken noch die Beispieleinstellungen: −6 dB und eine Bassanhebung. Sie verändern den Klang zusätzlich zur WeyrdRGB-Kurve.",
+   "en": "Equalizer APO's sample settings still work: −6 dB and a bass boost. They change the sound along with the WeyrdRGB curve.",
+   "es": "Los ajustes de ejemplo de Equalizer APO siguen activos: −6 dB y un refuerzo de graves. Cambian el sonido junto con la curva de WeyrdRGB.",
+   "fr": "Les réglages d'exemple d'Equalizer APO agissent encore : −6 dB et un renfort des basses. Ils modifient le son en plus de la courbe d'WeyrdRGB.",
+   "it": "In Equalizer APO sono ancora attive le impostazioni di esempio: −6 dB e un rinforzo dei bassi. Cambiano il suono insieme alla curva di WeyrdRGB.",
+   "pl": "W Equalizer APO wciąż działają przykładowe ustawienia: −6 dB i podbicie basu. Zmieniają dźwięk razem z krzywą WeyrdRGB.",
+   "pt": "As configurações de exemplo do Equalizer APO ainda agem: −6 dB e reforço de graves. Elas mudam o som junto com a curva do WeyrdRGB.",
+   "tr": "Equalizer APO'nun örnek ayarları hâlâ etkin: −6 dB ve bas güçlendirme. Sesi WeyrdRGB eğrisiyle birlikte değiştirir."
   },
   "Версія": {
    "de": "Version",
@@ -738,15 +718,15 @@
    "pt": "Nivelamento de volume",
    "tr": "Ses seviyesi dengeleme"
   },
-  "Вирівнювання працює в модулі Arcmix, а його ще немає на жодному пристрої виводу: увімкніть «EQ Windows».": {
-   "de": "Der Ausgleich läuft im Arcmix-Modul, das noch auf keinem Ausgabegerät ist: „EQ Windows“ einschalten.",
-   "en": "Levelling runs in the Arcmix module, which is not on any output device yet: turn on “EQ Windows”.",
-   "es": "La nivelación funciona en el módulo de Arcmix, que aún no está en ningún dispositivo de salida: activa «EQ Windows».",
-   "fr": "Le nivellement passe par le module Arcmix, absent de tous les périphériques de sortie : activez « EQ Windows ».",
-   "it": "Il livellamento funziona nel modulo Arcmix, che non è ancora su nessun dispositivo di uscita: attiva «EQ Windows».",
-   "pl": "Wyrównywanie działa w module Arcmix, którego nie ma jeszcze na żadnym urządzeniu wyjściowym: włącz „EQ Windows”.",
-   "pt": "O nivelamento funciona no módulo do Arcmix, que ainda não está em nenhum dispositivo de saída: ative “EQ Windows”.",
-   "tr": "Dengeleme Arcmix modülünde çalışır ve modül henüz hiçbir çıkış aygıtında yok: “EQ Windows”u açın."
+  "Вирівнювання працює в модулі WeyrdRGB, а його ще немає на жодному пристрої виводу: увімкніть «EQ Windows».": {
+   "de": "Der Ausgleich läuft im WeyrdRGB-Modul, das noch auf keinem Ausgabegerät ist: „EQ Windows“ einschalten.",
+   "en": "Levelling runs in the WeyrdRGB module, which is not on any output device yet: turn on “EQ Windows”.",
+   "es": "La nivelación funciona en el módulo de WeyrdRGB, que aún no está en ningún dispositivo de salida: activa «EQ Windows».",
+   "fr": "Le nivellement passe par le module WeyrdRGB, absent de tous les périphériques de sortie : activez « EQ Windows ».",
+   "it": "Il livellamento funziona nel modulo WeyrdRGB, che non è ancora su nessun dispositivo di uscita: attiva «EQ Windows».",
+   "pl": "Wyrównywanie działa w module WeyrdRGB, którego nie ma jeszcze na żadnym urządzeniu wyjściowym: włącz „EQ Windows”.",
+   "pt": "O nivelamento funciona no módulo do WeyrdRGB, que ainda não está em nenhum dispositivo de saída: ative “EQ Windows”.",
+   "tr": "Dengeleme WeyrdRGB modülünde çalışır ve modül henüz hiçbir çıkış aygıtında yok: “EQ Windows”u açın."
   },
   "Висока": {
    "de": "Hoch",
@@ -847,16 +827,6 @@
    "pl": "Zainstaluj",
    "pt": "Instalar",
    "tr": "Yükle"
-  },
-  "Встановлено найновішу версію": {
-   "de": "Du hast die neueste Version",
-   "en": "You have the latest version",
-   "es": "Tienes la última versión",
-   "fr": "Vous avez la dernière version",
-   "it": "Hai l’ultima versione",
-   "pl": "Masz najnowszą wersję",
-   "pt": "Você tem a versão mais recente",
-   "tr": "En son sürümü kullanıyorsunuz"
   },
   "Встановіть Microsoft Edge WebView2 Runtime. Поки що відкриваю у браузері.": {
    "de": "Bitte installiere die Microsoft Edge WebView2 Runtime. Vorerst wird der Browser geöffnet.",
@@ -968,15 +938,15 @@
    "pt": "Os cabos virtuais estão desativados: o microfone processado não chega ao cabo, e os apps que o escutam não vão ouvir você.",
    "tr": "Sanal kablolar kapalı: işlenmiş mikrofon kabloya ulaşmıyor ve kabloyu dinleyen uygulamalar sizi duymayacak."
   },
-  "Вітаємо в Arcmix": {
-   "de": "Willkommen bei Arcmix",
-   "en": "Welcome to Arcmix",
-   "es": "Te damos la bienvenida a Arcmix",
-   "fr": "Bienvenue dans Arcmix",
-   "it": "Benvenuto in Arcmix",
-   "pl": "Witamy w Arcmix",
-   "pt": "Boas-vindas ao Arcmix",
-   "tr": "Arcmix'e hoş geldiniz"
+  "Вітаємо в WeyrdRGB": {
+   "de": "Willkommen bei WeyrdRGB",
+   "en": "Welcome to WeyrdRGB",
+   "es": "Te damos la bienvenida a WeyrdRGB",
+   "fr": "Bienvenue dans WeyrdRGB",
+   "it": "Benvenuto in WeyrdRGB",
+   "pl": "Witamy w WeyrdRGB",
+   "pt": "Boas-vindas ao WeyrdRGB",
+   "tr": "WeyrdRGB'e hoş geldiniz"
   },
   "Гарнітура": {
    "de": "Headset",
@@ -1258,15 +1228,15 @@
    "pt": "As “Melhorias de áudio” estão desligadas para “%s” no Windows, então o Equalizer APO não funciona. Ative-as nas propriedades do dispositivo.",
    "tr": "Windows'ta “%s” için “Ses geliştirmeleri” kapalı, bu yüzden Equalizer APO çalışmıyor. Aygıt özelliklerinden açın."
   },
-  "Для «%s» у Windows вимкнено «Покращення звуку», тому модуль Arcmix не працює. Увімкніть їх у властивостях пристрою.": {
-   "de": "Für „%s“ sind in Windows die „Audioverbesserungen“ aus, daher arbeitet das Arcmix-Modul nicht. Schalte sie in den Geräteeigenschaften ein.",
-   "en": "“Audio enhancements” are off for “%s” in Windows, so the Arcmix module doesn't work. Turn them on in the device properties.",
-   "es": "Las «Mejoras de audio» están desactivadas para «%s» en Windows, así que el módulo de Arcmix no funciona. Actívalas en las propiedades del dispositivo.",
-   "fr": "Les « Améliorations audio » sont désactivées pour « %s » dans Windows, donc le module Arcmix ne fonctionne pas. Activez-les dans les propriétés de l'appareil.",
-   "it": "I «Miglioramenti audio» sono disattivati per «%s» in Windows, quindi il modulo Arcmix non funziona. Attivali nelle proprietà del dispositivo.",
-   "pl": "„Ulepszenia dźwięku” są wyłączone dla „%s” w Windows, więc moduł Arcmix nie działa. Włącz je we właściwościach urządzenia.",
-   "pt": "As “Melhorias de áudio” estão desligadas para “%s” no Windows, então o módulo do Arcmix não funciona. Ative-as nas propriedades do dispositivo.",
-   "tr": "Windows'ta “%s” için “Ses geliştirmeleri” kapalı, bu yüzden Arcmix modülü çalışmıyor. Aygıt özelliklerinden açın."
+  "Для «%s» у Windows вимкнено «Покращення звуку», тому модуль WeyrdRGB не працює. Увімкніть їх у властивостях пристрою.": {
+   "de": "Für „%s“ sind in Windows die „Audioverbesserungen“ aus, daher arbeitet das WeyrdRGB-Modul nicht. Schalte sie in den Geräteeigenschaften ein.",
+   "en": "“Audio enhancements” are off for “%s” in Windows, so the WeyrdRGB module doesn't work. Turn them on in the device properties.",
+   "es": "Las «Mejoras de audio» están desactivadas para «%s» en Windows, así que el módulo de WeyrdRGB no funciona. Actívalas en las propiedades del dispositivo.",
+   "fr": "Les « Améliorations audio » sont désactivées pour « %s » dans Windows, donc le module WeyrdRGB ne fonctionne pas. Activez-les dans les propriétés de l'appareil.",
+   "it": "I «Miglioramenti audio» sono disattivati per «%s» in Windows, quindi il modulo WeyrdRGB non funziona. Attivali nelle proprietà del dispositivo.",
+   "pl": "„Ulepszenia dźwięku” są wyłączone dla „%s” w Windows, więc moduł WeyrdRGB nie działa. Włącz je we właściwościach urządzenia.",
+   "pt": "As “Melhorias de áudio” estão desligadas para “%s” no Windows, então o módulo do WeyrdRGB não funciona. Ative-as nas propriedades do dispositivo.",
+   "tr": "Windows'ta “%s” için “Ses geliştirmeleri” kapalı, bu yüzden WeyrdRGB modülü çalışmıyor. Aygıt özelliklerinden açın."
   },
   "Додати плагін": {
    "de": "Plugin hinzufügen",
@@ -1288,16 +1258,6 @@
    "pt": "Adicionar aplicativo",
    "tr": "Uygulama ekle"
   },
-  "Доступна версія %s": {
-   "de": "Version %s ist verfügbar",
-   "en": "Version %s is available",
-   "es": "La versión %s está disponible",
-   "fr": "La version %s est disponible",
-   "it": "È disponibile la versione %s",
-   "pl": "Dostępna jest wersja %s",
-   "pt": "A versão %s está disponível",
-   "tr": "%s sürümü kullanılabilir"
-  },
   "Діє на весь звук цього пристрою через Equalizer APO — без кабелів і без затримки.": {
    "de": "Wirkt über Equalizer APO auf den gesamten Klang dieses Geräts – ohne Kabel und ohne Verzögerung.",
    "en": "Works on all sound of this device through Equalizer APO, with no cables and no delay.",
@@ -1308,15 +1268,15 @@
    "pt": "Age em todo o som deste dispositivo pelo Equalizer APO, sem cabos e sem atraso.",
    "tr": "Equalizer APO ile bu aygıtın tüm sesine etki eder; kablosuz ve gecikmesiz."
   },
-  "Діє на весь звук цього пристрою через модуль Arcmix — без кабелів і без затримки.": {
-   "de": "Wirkt über das Arcmix-Modul auf den gesamten Klang dieses Geräts – ohne Kabel und ohne Verzögerung.",
-   "en": "Works on all sound of this device through the Arcmix module, with no cables and no delay.",
-   "es": "Actúa sobre todo el sonido de este dispositivo mediante el módulo de Arcmix, sin cables ni retardo.",
-   "fr": "Agit sur tout le son de cet appareil via le module Arcmix, sans câbles ni latence.",
-   "it": "Agisce su tutto l'audio di questo dispositivo tramite il modulo Arcmix, senza cavi né ritardo.",
-   "pl": "Działa na cały dźwięk tego urządzenia przez moduł Arcmix — bez kabli i bez opóźnienia.",
-   "pt": "Age em todo o som deste dispositivo pelo módulo do Arcmix, sem cabos e sem atraso.",
-   "tr": "Arcmix modülüyle bu aygıtın tüm sesine etki eder; kablosuz ve gecikmesiz."
+  "Діє на весь звук цього пристрою через модуль WeyrdRGB — без кабелів і без затримки.": {
+   "de": "Wirkt über das WeyrdRGB-Modul auf den gesamten Klang dieses Geräts – ohne Kabel und ohne Verzögerung.",
+   "en": "Works on all sound of this device through the WeyrdRGB module, with no cables and no delay.",
+   "es": "Actúa sobre todo el sonido de este dispositivo mediante el módulo de WeyrdRGB, sin cables ni retardo.",
+   "fr": "Agit sur tout le son de cet appareil via le module WeyrdRGB, sans câbles ni latence.",
+   "it": "Agisce su tutto l'audio di questo dispositivo tramite il modulo WeyrdRGB, senza cavi né ritardo.",
+   "pl": "Działa na cały dźwięk tego urządzenia przez moduł WeyrdRGB — bez kabli i bez opóźnienia.",
+   "pt": "Age em todo o som deste dispositivo pelo módulo do WeyrdRGB, sem cabos e sem atraso.",
+   "tr": "WeyrdRGB modülüyle bu aygıtın tüm sesine etki eder; kablosuz ve gecikmesiz."
   },
   "Діє на мікрофон, гучністю якого керує програма (головний екран). Коли мікрофон вимкнено, на значку в треї є червона позначка.": {
    "de": "Gilt für das Mikrofon, dessen Lautstärke die App steuert (Hauptansicht). Ist es stummgeschaltet, zeigt das Tray-Symbol einen roten Punkt.",
@@ -1378,16 +1338,6 @@
    "pt": "Níveis ao vivo na tela inicial",
    "tr": "Ana ekranda canlı seviyeler"
   },
-  "Завантажити": {
-   "de": "Herunterladen",
-   "en": "Download",
-   "es": "Descargar",
-   "fr": "Télécharger",
-   "it": "Scarica",
-   "pl": "Pobierz",
-   "pt": "Baixar",
-   "tr": "İndir"
-  },
   "Завантажити NVIDIA Audio Effects": {
    "de": "NVIDIA Audio Effects herunterladen",
    "en": "Download NVIDIA Audio Effects",
@@ -1427,16 +1377,6 @@
    "pl": "Wczytaj ustawienia",
    "pt": "Carregar configurações",
    "tr": "Ayarları yükle"
-  },
-  "Завантажую оновлення…": {
-   "de": "Update wird heruntergeladen…",
-   "en": "Downloading the update…",
-   "es": "Descargando la actualización…",
-   "fr": "Téléchargement de la mise à jour…",
-   "it": "Download dell'aggiornamento…",
-   "pl": "Pobieranie aktualizacji…",
-   "pt": "Baixando a atualização…",
-   "tr": "Güncelleme indiriliyor…"
   },
   "Завантажую…": {
    "de": "Lade herunter…",
@@ -1548,25 +1488,25 @@
    "pt": "Tocando agora",
    "tr": "Şu an çalıyor"
   },
-  "Зараз триває дзвінок у %s — Windows приглушує інші звуки (%a). Arcmix тут ні до чого.": {
-   "de": "In %s läuft gerade ein Anruf – Windows senkt andere Töne ab (%a). Das ist nicht Arcmix.",
-   "en": "A call is in progress in %s — Windows is lowering other sounds (%a). This is not Arcmix.",
-   "es": "Hay una llamada en curso en %s: Windows está bajando los demás sonidos (%a). No es Arcmix.",
-   "fr": "Un appel est en cours dans %s — Windows baisse les autres sons (%a). Ce n'est pas Arcmix.",
-   "it": "È in corso una chiamata in %s: Windows sta abbassando gli altri suoni (%a). Non è Arcmix.",
-   "pl": "W %s trwa rozmowa — Windows ścisza inne dźwięki (%a). To nie Arcmix.",
-   "pt": "Há uma chamada em andamento no %s — o Windows está abaixando os outros sons (%a). Não é o Arcmix.",
-   "tr": "%s içinde arama sürüyor — Windows diğer sesleri kısıyor (%a). Bu Arcmix değil."
+  "Зараз триває дзвінок у %s — Windows приглушує інші звуки (%a). WeyrdRGB тут ні до чого.": {
+   "de": "In %s läuft gerade ein Anruf – Windows senkt andere Töne ab (%a). Das ist nicht WeyrdRGB.",
+   "en": "A call is in progress in %s — Windows is lowering other sounds (%a). This is not WeyrdRGB.",
+   "es": "Hay una llamada en curso en %s: Windows está bajando los demás sonidos (%a). No es WeyrdRGB.",
+   "fr": "Un appel est en cours dans %s — Windows baisse les autres sons (%a). Ce n'est pas WeyrdRGB.",
+   "it": "È in corso una chiamata in %s: Windows sta abbassando gli altri suoni (%a). Non è WeyrdRGB.",
+   "pl": "W %s trwa rozmowa — Windows ścisza inne dźwięki (%a). To nie WeyrdRGB.",
+   "pt": "Há uma chamada em andamento no %s — o Windows está abaixando os outros sons (%a). Não é o WeyrdRGB.",
+   "tr": "%s içinde arama sürüyor — Windows diğer sesleri kısıyor (%a). Bu WeyrdRGB değil."
   },
-  "Зараз — спільні налаштування. Увімкніть, щоб «%s» мав свої: Arcmix підтягуватиме їх щоразу, як ви перемикаєтеся на нього.": {
-   "de": "Jetzt gemeinsame Einstellungen. Einschalten, damit „%s“ eigene hat: Arcmix lädt sie, sobald Sie zu ihm wechseln.",
-   "en": "Shared settings now. Turn on to give “%s” its own: Arcmix loads them whenever you switch to it.",
-   "es": "Ahora, ajustes comunes. Actívalo para que «%s» tenga los suyos: Arcmix los carga cada vez que cambias a él.",
-   "fr": "Réglages communs pour l'instant. Activez pour donner à « %s » les siens : Arcmix les charge chaque fois que vous passez à ce micro.",
-   "it": "Ora impostazioni comuni. Attiva per dare a «%s» le sue: Arcmix le carica ogni volta che passi a questo microfono.",
-   "pl": "Teraz wspólne ustawienia. Włącz, by „%s” miał własne: Arcmix wczyta je za każdym razem, gdy na niego przełączysz.",
-   "pt": "Agora, configurações comuns. Ative para que “%s” tenha as suas: o Arcmix as carrega sempre que você muda para ele.",
-   "tr": "Şu an ortak ayarlar. “%s” kendi ayarlarına sahip olsun diye açın: ona her geçtiğinizde Arcmix onları yükler."
+  "Зараз — спільні налаштування. Увімкніть, щоб «%s» мав свої: WeyrdRGB підтягуватиме їх щоразу, як ви перемикаєтеся на нього.": {
+   "de": "Jetzt gemeinsame Einstellungen. Einschalten, damit „%s“ eigene hat: WeyrdRGB lädt sie, sobald Sie zu ihm wechseln.",
+   "en": "Shared settings now. Turn on to give “%s” its own: WeyrdRGB loads them whenever you switch to it.",
+   "es": "Ahora, ajustes comunes. Actívalo para que «%s» tenga los suyos: WeyrdRGB los carga cada vez que cambias a él.",
+   "fr": "Réglages communs pour l'instant. Activez pour donner à « %s » les siens : WeyrdRGB les charge chaque fois que vous passez à ce micro.",
+   "it": "Ora impostazioni comuni. Attiva per dare a «%s» le sue: WeyrdRGB le carica ogni volta che passi a questo microfono.",
+   "pl": "Teraz wspólne ustawienia. Włącz, by „%s” miał własne: WeyrdRGB wczyta je za każdym razem, gdy na niego przełączysz.",
+   "pt": "Agora, configurações comuns. Ative para que “%s” tenha as suas: o WeyrdRGB as carrega sempre que você muda para ele.",
+   "tr": "Şu an ortak ayarlar. “%s” kendi ayarlarına sahip olsun diye açın: ona her geçtiğinizde WeyrdRGB onları yükler."
   },
   "Заряд": {
    "de": "Akku",
@@ -1968,15 +1908,15 @@
    "pt": "Correção AutoEQ",
    "tr": "AutoEQ düzeltmesi"
   },
-  "Крива «EQ Windows» діє на все, що грає, на будь-якому пристрої — без кабелів і без затримки. Для цього Arcmix сам додає свій модуль у звук Windows на всі пристрої виводу, а згодом і на нові. Windows просить дозволу адміністратора — один раз на всі пристрої, що є зараз; звук на мить зникне.": {
-   "de": "Die Kurve „EQ Windows“ wirkt auf alles, was spielt, auf jedem Gerät – ohne Kabel und ohne Verzögerung. Dafür fügt Arcmix sein Modul selbst auf allen Ausgabegeräten in den Windows-Sound ein, später auch auf neuen. Windows fragt einmal für alle jetzt vorhandenen Geräte nach Administratorrechten; der Ton setzt kurz aus.",
-   "en": "The “EQ Windows” curve works on everything that plays, on any device, with no cables and no delay. For that Arcmix adds its module to Windows sound on all output devices by itself, and later on new ones too. Windows asks for administrator permission once for all the devices present now; sound drops for a moment.",
-   "es": "La curva «EQ Windows» actúa sobre todo lo que suena, en cualquier dispositivo, sin cables ni retardo. Para ello Arcmix añade por sí mismo su módulo al sonido de Windows en todos los dispositivos de salida, y luego también en los nuevos. Windows pide permiso de administrador una sola vez para todos los dispositivos actuales; el sonido se corta un momento.",
-   "fr": "La courbe « EQ Windows » agit sur tout ce qui joue, sur n'importe quel appareil, sans câbles ni latence. Pour cela, Arcmix ajoute lui-même son module au son de Windows sur tous les périphériques de sortie, puis sur les nouveaux. Windows demande l'autorisation d'administrateur une seule fois pour tous les appareils présents ; le son se coupe un instant.",
-   "it": "La curva «EQ Windows» agisce su tutto ciò che suona, su qualsiasi dispositivo, senza cavi né ritardo. Per farlo Arcmix aggiunge da sé il suo modulo all'audio di Windows su tutti i dispositivi di uscita, e poi anche su quelli nuovi. Windows chiede il permesso di amministratore una sola volta per tutti i dispositivi presenti; l'audio si interrompe un attimo.",
-   "pl": "Krzywa „EQ Windows” działa na wszystko, co gra, na każdym urządzeniu — bez kabli i bez opóźnienia. W tym celu Arcmix sam dodaje swój moduł do dźwięku Windows na wszystkich urządzeniach wyjściowych, a później także na nowych. Windows pyta o uprawnienia administratora raz dla wszystkich obecnych urządzeń; dźwięk na chwilę zniknie.",
-   "pt": "A curva “EQ Windows” age em tudo o que toca, em qualquer dispositivo, sem cabos e sem atraso. Para isso o Arcmix adiciona sozinho seu módulo ao som do Windows em todos os dispositivos de saída, e depois também nos novos. O Windows pede permissão de administrador uma vez para todos os dispositivos atuais; o som some por um instante.",
-   "tr": "“EQ Windows” eğrisi her aygıtta çalan her şeye etki eder; kablosuz ve gecikmesiz. Bunun için Arcmix kendi modülünü tüm çıkış aygıtlarında Windows sesine kendisi ekler, sonra yenilerine de. Windows, şu anki tüm aygıtlar için bir kez yönetici izni ister; ses bir an kesilir."
+  "Крива «EQ Windows» діє на все, що грає, на будь-якому пристрої — без кабелів і без затримки. Для цього WeyrdRGB сам додає свій модуль у звук Windows на всі пристрої виводу, а згодом і на нові. Windows просить дозволу адміністратора — один раз на всі пристрої, що є зараз; звук на мить зникне.": {
+   "de": "Die Kurve „EQ Windows“ wirkt auf alles, was spielt, auf jedem Gerät – ohne Kabel und ohne Verzögerung. Dafür fügt WeyrdRGB sein Modul selbst auf allen Ausgabegeräten in den Windows-Sound ein, später auch auf neuen. Windows fragt einmal für alle jetzt vorhandenen Geräte nach Administratorrechten; der Ton setzt kurz aus.",
+   "en": "The “EQ Windows” curve works on everything that plays, on any device, with no cables and no delay. For that WeyrdRGB adds its module to Windows sound on all output devices by itself, and later on new ones too. Windows asks for administrator permission once for all the devices present now; sound drops for a moment.",
+   "es": "La curva «EQ Windows» actúa sobre todo lo que suena, en cualquier dispositivo, sin cables ni retardo. Para ello WeyrdRGB añade por sí mismo su módulo al sonido de Windows en todos los dispositivos de salida, y luego también en los nuevos. Windows pide permiso de administrador una sola vez para todos los dispositivos actuales; el sonido se corta un momento.",
+   "fr": "La courbe « EQ Windows » agit sur tout ce qui joue, sur n'importe quel appareil, sans câbles ni latence. Pour cela, WeyrdRGB ajoute lui-même son module au son de Windows sur tous les périphériques de sortie, puis sur les nouveaux. Windows demande l'autorisation d'administrateur une seule fois pour tous les appareils présents ; le son se coupe un instant.",
+   "it": "La curva «EQ Windows» agisce su tutto ciò che suona, su qualsiasi dispositivo, senza cavi né ritardo. Per farlo WeyrdRGB aggiunge da sé il suo modulo all'audio di Windows su tutti i dispositivi di uscita, e poi anche su quelli nuovi. Windows chiede il permesso di amministratore una sola volta per tutti i dispositivi presenti; l'audio si interrompe un attimo.",
+   "pl": "Krzywa „EQ Windows” działa na wszystko, co gra, na każdym urządzeniu — bez kabli i bez opóźnienia. W tym celu WeyrdRGB sam dodaje swój moduł do dźwięku Windows na wszystkich urządzeniach wyjściowych, a później także na nowych. Windows pyta o uprawnienia administratora raz dla wszystkich obecnych urządzeń; dźwięk na chwilę zniknie.",
+   "pt": "A curva “EQ Windows” age em tudo o que toca, em qualquer dispositivo, sem cabos e sem atraso. Para isso o WeyrdRGB adiciona sozinho seu módulo ao som do Windows em todos os dispositivos de saída, e depois também nos novos. O Windows pede permissão de administrador uma vez para todos os dispositivos atuais; o som some por um instante.",
+   "tr": "“EQ Windows” eğrisi her aygıtta çalan her şeye etki eder; kablosuz ve gecikmesiz. Bunun için WeyrdRGB kendi modülünü tüm çıkış aygıtlarında Windows sesine kendisi ekler, sonra yenilerine de. Windows, şu anki tüm aygıtlar için bir kez yönetici izni ister; ses bir an kesilir."
   },
   "Крива змінена": {
    "de": "Kurve geändert",
@@ -2178,45 +2118,45 @@
    "pt": "Modelo dos fones…",
    "tr": "Kulaklık modeli…"
   },
-  "Модуль Arcmix": {
-   "de": "Arcmix-Modul",
-   "en": "Arcmix module",
-   "es": "Módulo de Arcmix",
-   "fr": "Module Arcmix",
-   "it": "Modulo Arcmix",
-   "pl": "Moduł Arcmix",
-   "pt": "Módulo do Arcmix",
-   "tr": "Arcmix modülü"
+  "Модуль WeyrdRGB": {
+   "de": "WeyrdRGB-Modul",
+   "en": "WeyrdRGB module",
+   "es": "Módulo de WeyrdRGB",
+   "fr": "Module WeyrdRGB",
+   "it": "Modulo WeyrdRGB",
+   "pl": "Moduł WeyrdRGB",
+   "pt": "Módulo do WeyrdRGB",
+   "tr": "WeyrdRGB modülü"
   },
-  "Модуль Arcmix (тест)": {
-   "de": "Arcmix-Modul (Test)",
-   "en": "Arcmix module (test)",
-   "es": "Módulo de Arcmix (prueba)",
-   "fr": "Module Arcmix (test)",
-   "it": "Modulo Arcmix (test)",
-   "pl": "Moduł Arcmix (test)",
-   "pt": "Módulo do Arcmix (teste)",
-   "tr": "Arcmix modülü (test)"
+  "Модуль WeyrdRGB (тест)": {
+   "de": "WeyrdRGB-Modul (Test)",
+   "en": "WeyrdRGB module (test)",
+   "es": "Módulo de WeyrdRGB (prueba)",
+   "fr": "Module WeyrdRGB (test)",
+   "it": "Modulo WeyrdRGB (test)",
+   "pl": "Moduł WeyrdRGB (test)",
+   "pt": "Módulo do WeyrdRGB (teste)",
+   "tr": "WeyrdRGB modülü (test)"
   },
-  "Модуль Arcmix встановлюється: підтвердіть дозвіл у вікні Windows.": {
-   "de": "Das Arcmix-Modul wird installiert: Berechtigung im Windows-Fenster bestätigen.",
-   "en": "The Arcmix module is being installed: confirm the permission in the Windows prompt.",
-   "es": "Instalando el módulo de Arcmix: confirma el permiso en la ventana de Windows.",
-   "fr": "Installation du module Arcmix : confirmez l'autorisation dans la fenêtre de Windows.",
-   "it": "Installazione del modulo Arcmix: conferma il permesso nella finestra di Windows.",
-   "pl": "Instaluję moduł Arcmix: potwierdź uprawnienia w oknie Windows.",
-   "pt": "Instalando o módulo do Arcmix: confirme a permissão na janela do Windows.",
-   "tr": "Arcmix modülü kuruluyor: Windows penceresinde izni onaylayın."
+  "Модуль WeyrdRGB встановлюється: підтвердіть дозвіл у вікні Windows.": {
+   "de": "Das WeyrdRGB-Modul wird installiert: Berechtigung im Windows-Fenster bestätigen.",
+   "en": "The WeyrdRGB module is being installed: confirm the permission in the Windows prompt.",
+   "es": "Instalando el módulo de WeyrdRGB: confirma el permiso en la ventana de Windows.",
+   "fr": "Installation du module WeyrdRGB : confirmez l'autorisation dans la fenêtre de Windows.",
+   "it": "Installazione del modulo WeyrdRGB: conferma il permesso nella finestra di Windows.",
+   "pl": "Instaluję moduł WeyrdRGB: potwierdź uprawnienia w oknie Windows.",
+   "pt": "Instalando o módulo do WeyrdRGB: confirme a permissão na janela do Windows.",
+   "tr": "WeyrdRGB modülü kuruluyor: Windows penceresinde izni onaylayın."
   },
-  "Модуль Arcmix на пристроях старіший за програму і вирівнювання ще не вміє. Оновлення попросить дозволу адміністратора, звук на кілька секунд зникне.": {
-   "de": "Das Arcmix-Modul auf den Geräten ist älter als die App und kann noch nicht ausgleichen. Das Update fragt nach Administratorrechten, der Ton fällt einige Sekunden aus.",
-   "en": "The Arcmix module on your devices is older than the app and cannot level yet. Updating asks for administrator permission; sound drops for a few seconds.",
-   "es": "El módulo de Arcmix de los dispositivos es más antiguo que la app y aún no sabe nivelar. La actualización pide permiso de administrador; el sonido se corta unos segundos.",
-   "fr": "Le module Arcmix des périphériques est plus ancien que l'app et ne sait pas encore niveler. La mise à jour demande l'autorisation d'administrateur ; le son se coupe quelques secondes.",
-   "it": "Il modulo Arcmix sui dispositivi è più vecchio dell'app e non sa ancora livellare. L'aggiornamento chiede il permesso di amministratore; l'audio si interrompe per qualche secondo.",
-   "pl": "Moduł Arcmix na urządzeniach jest starszy niż aplikacja i nie umie jeszcze wyrównywać. Aktualizacja poprosi o uprawnienia administratora, dźwięk zniknie na kilka sekund.",
-   "pt": "O módulo do Arcmix nos dispositivos é mais antigo que o app e ainda não sabe nivelar. A atualização pede permissão de administrador; o som some por alguns segundos.",
-   "tr": "Aygıtlardaki Arcmix modülü uygulamadan eski ve henüz dengeleme yapamıyor. Güncelleme yönetici izni ister; ses birkaç saniye kesilir."
+  "Модуль WeyrdRGB на пристроях старіший за програму і вирівнювання ще не вміє. Оновлення попросить дозволу адміністратора, звук на кілька секунд зникне.": {
+   "de": "Das WeyrdRGB-Modul auf den Geräten ist älter als die App und kann noch nicht ausgleichen. Das Update fragt nach Administratorrechten, der Ton fällt einige Sekunden aus.",
+   "en": "The WeyrdRGB module on your devices is older than the app and cannot level yet. Updating asks for administrator permission; sound drops for a few seconds.",
+   "es": "El módulo de WeyrdRGB de los dispositivos es más antiguo que la app y aún no sabe nivelar. La actualización pide permiso de administrador; el sonido se corta unos segundos.",
+   "fr": "Le module WeyrdRGB des périphériques est plus ancien que l'app et ne sait pas encore niveler. La mise à jour demande l'autorisation d'administrateur ; le son se coupe quelques secondes.",
+   "it": "Il modulo WeyrdRGB sui dispositivi è più vecchio dell'app e non sa ancora livellare. L'aggiornamento chiede il permesso di amministratore; l'audio si interrompe per qualche secondo.",
+   "pl": "Moduł WeyrdRGB na urządzeniach jest starszy niż aplikacja i nie umie jeszcze wyrównywać. Aktualizacja poprosi o uprawnienia administratora, dźwięk zniknie na kilka sekund.",
+   "pt": "O módulo do WeyrdRGB nos dispositivos é mais antigo que o app e ainda não sabe nivelar. A atualização pede permissão de administrador; o som some por alguns segundos.",
+   "tr": "Aygıtlardaki WeyrdRGB modülü uygulamadan eski ve henüz dengeleme yapamıyor. Güncelleme yönetici izni ister; ses birkaç saniye kesilir."
   },
   "Мої пресети": {
    "de": "Meine Presets",
@@ -2368,15 +2308,15 @@
    "pt": "Configurações de som do Windows",
    "tr": "Windows ses ayarları"
   },
-  "Налаштування поруч з Arcmix.exe": {
-   "de": "Einstellungen neben Arcmix.exe",
-   "en": "Settings next to Arcmix.exe",
-   "es": "Ajustes junto a Arcmix.exe",
-   "fr": "Paramètres à côté d'Arcmix.exe",
-   "it": "Impostazioni accanto ad Arcmix.exe",
-   "pl": "Ustawienia obok Arcmix.exe",
-   "pt": "Configurações ao lado do Arcmix.exe",
-   "tr": "Ayarlar Arcmix.exe'nin yanında"
+  "Налаштування поруч з WeyrdRGB.exe": {
+   "de": "Einstellungen neben WeyrdRGB.exe",
+   "en": "Settings next to WeyrdRGB.exe",
+   "es": "Ajustes junto a WeyrdRGB.exe",
+   "fr": "Paramètres à côté d'WeyrdRGB.exe",
+   "it": "Impostazioni accanto ad WeyrdRGB.exe",
+   "pl": "Ustawienia obok WeyrdRGB.exe",
+   "pt": "Configurações ao lado do WeyrdRGB.exe",
+   "tr": "Ayarlar WeyrdRGB.exe'nin yanında"
   },
   "Налаштування у файл": {
    "de": "Einstellungen als Datei",
@@ -2537,26 +2477,6 @@
    "pl": "Nie udało się zapisać ustawień",
    "pt": "Não foi possível salvar as configurações",
    "tr": "Ayarlar kaydedilemedi"
-  },
-  "Не вдалося оновити:": {
-   "de": "Aktualisierung fehlgeschlagen:",
-   "en": "Could not update:",
-   "es": "No se pudo actualizar:",
-   "fr": "Impossible de mettre à jour :",
-   "it": "Impossibile aggiornare:",
-   "pl": "Nie udało się zaktualizować:",
-   "pt": "Não foi possível atualizar:",
-   "tr": "Güncellenemedi:"
-  },
-  "Не вдалося перевірити оновлення": {
-   "de": "Suche nach Updates fehlgeschlagen",
-   "en": "Couldn't check for updates",
-   "es": "No se pudieron buscar actualizaciones",
-   "fr": "Impossible de rechercher les mises à jour",
-   "it": "Impossibile controllare gli aggiornamenti",
-   "pl": "Nie udało się sprawdzić aktualizacji",
-   "pt": "Não foi possível verificar atualizações",
-   "tr": "Güncellemeler denetlenemedi"
   },
   "Не вдалося перенести:": {
    "de": "Verschieben fehlgeschlagen:",
@@ -2868,16 +2788,6 @@
    "pt": "Configurações próprias para este microfone",
    "tr": "Bu mikrofon için ayrı ayarlar"
   },
-  "Оновити до %s": {
-   "de": "Auf %s aktualisieren",
-   "en": "Update to %s",
-   "es": "Actualizar a %s",
-   "fr": "Mettre à jour vers %s",
-   "it": "Aggiorna a %s",
-   "pl": "Zaktualizuj do %s",
-   "pt": "Atualizar para %s",
-   "tr": "%s sürümüne güncelle"
-  },
   "Оновити модуль": {
    "de": "Modul aktualisieren",
    "en": "Update the module",
@@ -2957,26 +2867,6 @@
    "pl": "Wstrzymano: nikt teraz nie słucha mikrofonu",
    "pt": "Em pausa: ninguém está ouvindo o microfone agora",
    "tr": "Duraklatıldı: şu anda mikrofonu kimse dinlemiyor"
-  },
-  "Перевірити оновлення": {
-   "de": "Nach Updates suchen",
-   "en": "Check for updates",
-   "es": "Buscar actualizaciones",
-   "fr": "Rechercher des mises à jour",
-   "it": "Controlla aggiornamenti",
-   "pl": "Sprawdź aktualizacje",
-   "pt": "Verificar atualizações",
-   "tr": "Güncellemeleri denetle"
-  },
-  "Перевіряю…": {
-   "de": "Suche…",
-   "en": "Checking…",
-   "es": "Comprobando…",
-   "fr": "Vérification…",
-   "it": "Controllo…",
-   "pl": "Sprawdzam…",
-   "pt": "Verificando…",
-   "tr": "Denetleniyor…"
   },
   "Передавати в (віртуальний кабель)": {
    "de": "Senden an (virtuelles Kabel)",
@@ -3488,25 +3378,25 @@
    "pt": "Aplicativos",
    "tr": "Uygulamalar"
   },
-  "Програми «Гри», «Чату» й «Медіа» грають у свої кабелі, а Arcmix змішує їх у навушники. Так з'являється окремий еквалайзер для кожної категорії (кнопка EQ). Додає 20–40 мс затримки.": {
-   "de": "Spiel-, Chat- und Medien-Apps spielen in eigene Kabel, Arcmix mischt sie in die Kopfhörer. So gibt es für jede Kategorie einen eigenen Equalizer (EQ-Taste). Fügt 20–40 ms Latenz hinzu.",
-   "en": "Game, Chat and Media apps play into their own cables, and Arcmix mixes them into your headphones. This enables a separate equalizer for each category (EQ button). Adds 20–40 ms of latency.",
-   "es": "Las aplicaciones de Juego, Chat y Multimedia suenan en sus propios cables y Arcmix las mezcla en los auriculares. Así cada categoría tiene su propio ecualizador (botón EQ). Añade 20–40 ms de latencia.",
-   "fr": "Les applis Jeu, Chat et Médias jouent dans leurs propres câbles, et Arcmix les mixe dans le casque. Cela permet un égaliseur séparé pour chaque catégorie (bouton EQ). Ajoute 20 à 40 ms de latence.",
-   "it": "Le app di Gioco, Chat e Media suonano nei propri cavi e Arcmix le mixa nelle cuffie. Così ogni categoria ha un equalizzatore separato (pulsante EQ). Aggiunge 20–40 ms di latenza.",
-   "pl": "Aplikacje z kategorii Gra, Czat i Multimedia grają do własnych kabli, a Arcmix miksuje je do słuchawek. Dzięki temu każda kategoria ma osobny korektor (przycisk EQ). Dodaje 20–40 ms opóźnienia.",
-   "pt": "Os aplicativos de Jogo, Chat e Mídia tocam em cabos próprios e o Arcmix os mixa nos fones. Assim cada categoria tem um equalizador separado (botão EQ). Adiciona 20–40 ms de latência.",
-   "tr": "Oyun, Sohbet ve Medya uygulamaları kendi kablolarına çalar, Arcmix bunları kulaklığa karıştırır. Böylece her kategori için ayrı ekolayzer olur (EQ düğmesi). 20–40 ms gecikme ekler."
+  "Програми «Гри», «Чату» й «Медіа» грають у свої кабелі, а WeyrdRGB змішує їх у навушники. Так з'являється окремий еквалайзер для кожної категорії (кнопка EQ). Додає 20–40 мс затримки.": {
+   "de": "Spiel-, Chat- und Medien-Apps spielen in eigene Kabel, WeyrdRGB mischt sie in die Kopfhörer. So gibt es für jede Kategorie einen eigenen Equalizer (EQ-Taste). Fügt 20–40 ms Latenz hinzu.",
+   "en": "Game, Chat and Media apps play into their own cables, and WeyrdRGB mixes them into your headphones. This enables a separate equalizer for each category (EQ button). Adds 20–40 ms of latency.",
+   "es": "Las aplicaciones de Juego, Chat y Multimedia suenan en sus propios cables y WeyrdRGB las mezcla en los auriculares. Así cada categoría tiene su propio ecualizador (botón EQ). Añade 20–40 ms de latencia.",
+   "fr": "Les applis Jeu, Chat et Médias jouent dans leurs propres câbles, et WeyrdRGB les mixe dans le casque. Cela permet un égaliseur séparé pour chaque catégorie (bouton EQ). Ajoute 20 à 40 ms de latence.",
+   "it": "Le app di Gioco, Chat e Media suonano nei propri cavi e WeyrdRGB le mixa nelle cuffie. Così ogni categoria ha un equalizzatore separato (pulsante EQ). Aggiunge 20–40 ms di latenza.",
+   "pl": "Aplikacje z kategorii Gra, Czat i Multimedia grają do własnych kabli, a WeyrdRGB miksuje je do słuchawek. Dzięki temu każda kategoria ma osobny korektor (przycisk EQ). Dodaje 20–40 ms opóźnienia.",
+   "pt": "Os aplicativos de Jogo, Chat e Mídia tocam em cabos próprios e o WeyrdRGB os mixa nos fones. Assim cada categoria tem um equalizador separado (botão EQ). Adiciona 20–40 ms de latência.",
+   "tr": "Oyun, Sohbet ve Medya uygulamaları kendi kablolarına çalar, WeyrdRGB bunları kulaklığa karıştırır. Böylece her kategori için ayrı ekolayzer olur (EQ düğmesi). 20–40 ms gecikme ekler."
   },
-  "Програмний еквалайзер для будь-яких навушників працює через маршрутизацію звуку: гра, чат і медіа грають у віртуальні кабелі, а Arcmix передає їх у навушники з еквалайзером.": {
-   "de": "Der Software-Equalizer für beliebige Kopfhörer arbeitet über das Audio-Routing: Spiel, Chat und Medien laufen in virtuelle Kabel, und Arcmix gibt sie mit dem Equalizer an deine Kopfhörer weiter.",
-   "en": "The software equalizer for any headphones works through audio routing: game, chat and media play into virtual cables, and Arcmix passes them on to your headphones with the equalizer.",
-   "es": "El ecualizador por software para cualquier auricular funciona con el enrutamiento de audio: juego, chat y multimedia suenan en cables virtuales y Arcmix los pasa a tus auriculares con el ecualizador.",
-   "fr": "L’égaliseur logiciel pour n’importe quel casque passe par le routage audio : jeu, chat et médias jouent dans des câbles virtuels, et Arcmix les transmet à votre casque avec l’égaliseur.",
-   "it": "L’equalizzatore software per qualsiasi cuffia funziona tramite l’instradamento audio: gioco, chat e media suonano in cavi virtuali e Arcmix li passa alle cuffie con l’equalizzatore.",
-   "pl": "Programowy korektor dla dowolnych słuchawek działa przez routing dźwięku: gra, czat i multimedia grają do wirtualnych kabli, a Arcmix przekazuje je do słuchawek z korektorem.",
-   "pt": "O equalizador por software para qualquer fone funciona pelo roteamento de áudio: jogo, chat e mídia tocam em cabos virtuais, e o Arcmix os envia ao seu fone com o equalizador.",
-   "tr": "Her kulaklık için yazılım ekolayzırı ses yönlendirmesiyle çalışır: oyun, sohbet ve medya sanal kablolara çalar, Arcmix de onları ekolayzırla kulaklığınıza aktarır."
+  "Програмний еквалайзер для будь-яких навушників працює через маршрутизацію звуку: гра, чат і медіа грають у віртуальні кабелі, а WeyrdRGB передає їх у навушники з еквалайзером.": {
+   "de": "Der Software-Equalizer für beliebige Kopfhörer arbeitet über das Audio-Routing: Spiel, Chat und Medien laufen in virtuelle Kabel, und WeyrdRGB gibt sie mit dem Equalizer an deine Kopfhörer weiter.",
+   "en": "The software equalizer for any headphones works through audio routing: game, chat and media play into virtual cables, and WeyrdRGB passes them on to your headphones with the equalizer.",
+   "es": "El ecualizador por software para cualquier auricular funciona con el enrutamiento de audio: juego, chat y multimedia suenan en cables virtuales y WeyrdRGB los pasa a tus auriculares con el ecualizador.",
+   "fr": "L’égaliseur logiciel pour n’importe quel casque passe par le routage audio : jeu, chat et médias jouent dans des câbles virtuels, et WeyrdRGB les transmet à votre casque avec l’égaliseur.",
+   "it": "L’equalizzatore software per qualsiasi cuffia funziona tramite l’instradamento audio: gioco, chat e media suonano in cavi virtuali e WeyrdRGB li passa alle cuffie con l’equalizzatore.",
+   "pl": "Programowy korektor dla dowolnych słuchawek działa przez routing dźwięku: gra, czat i multimedia grają do wirtualnych kabli, a WeyrdRGB przekazuje je do słuchawek z korektorem.",
+   "pt": "O equalizador por software para qualquer fone funciona pelo roteamento de áudio: jogo, chat e mídia tocam em cabos virtuais, e o WeyrdRGB os envia ao seu fone com o equalizador.",
+   "tr": "Her kulaklık için yazılım ekolayzırı ses yönlendirmesiyle çalışır: oyun, sohbet ve medya sanal kablolara çalar, WeyrdRGB de onları ekolayzırla kulaklığınıza aktarır."
   },
   "Програмний еквалайзер категорії: діє лише на програми, що грають через маршрутизацію, і додається до еквалайзера гарнітури.": {
    "de": "Software-Equalizer der Kategorie: wirkt nur auf Apps, die über das Routing laufen, zusätzlich zum Headset-Equalizer.",
@@ -3658,15 +3548,15 @@
    "pt": "Pulsante",
    "tr": "Nefes alma"
   },
-  "Під час дзвінка (наприклад, у голосовому каналі Discord) Windows сама приглушує інші звуки до кінця дзвінка (%s). Це не автоприглушення Arcmix: щоб вимкнути, на вкладці «Зв’язок» оберіть «Нічого не робити».": {
-   "de": "Während eines Anrufs (z. B. in einem Discord-Sprachkanal) senkt Windows selbst andere Töne bis zum Ende des Anrufs ab (%s). Das ist nicht die Absenkung von Arcmix: Zum Ausschalten auf der Registerkarte „Kommunikation“ „Nichts unternehmen“ wählen.",
-   "en": "During a call (for example, in a Discord voice channel) Windows itself lowers other sounds until the call ends (%s). This isn't Arcmix ducking: to turn it off, choose “Do nothing” on the “Communications” tab.",
-   "es": "Durante una llamada (por ejemplo, en un canal de voz de Discord), Windows baja por sí mismo los demás sonidos hasta que termina (%s). No es la atenuación de Arcmix: para desactivarla, elige «No hacer nada» en la pestaña «Comunicaciones».",
-   "fr": "Pendant un appel (par exemple dans un salon vocal Discord), Windows baisse lui-même les autres sons jusqu'à la fin de l'appel (%s). Ce n'est pas l'atténuation de Arcmix : pour la désactiver, choisissez « Ne rien faire » dans l'onglet « Communications ».",
-   "it": "Durante una chiamata (ad esempio in un canale vocale di Discord) Windows abbassa da solo gli altri suoni fino alla fine della chiamata (%s). Non è l'attenuazione di Arcmix: per disattivarla, nella scheda «Comunicazioni» scegli «Non eseguire alcuna operazione».",
-   "pl": "Podczas rozmowy (np. na kanale głosowym Discorda) Windows sam ścisza inne dźwięki aż do jej końca (%s). To nie jest wyciszanie Arcmix: aby je wyłączyć, na karcie „Komunikacja” wybierz „Nic nie rób”.",
-   "pt": "Durante uma chamada (por exemplo, num canal de voz do Discord), o próprio Windows abaixa os outros sons até o fim da chamada (%s). Não é a redução do Arcmix: para desativar, escolha “Não fazer nada” na guia “Comunicações”.",
-   "tr": "Arama sırasında (örneğin bir Discord ses kanalında) Windows diğer sesleri arama bitene kadar kendisi kısar (%s). Bu Arcmix kısması değildir: kapatmak için “İletişim” sekmesinde “Hiçbir şey yapma”yı seçin."
+  "Під час дзвінка (наприклад, у голосовому каналі Discord) Windows сама приглушує інші звуки до кінця дзвінка (%s). Це не автоприглушення WeyrdRGB: щоб вимкнути, на вкладці «Зв’язок» оберіть «Нічого не робити».": {
+   "de": "Während eines Anrufs (z. B. in einem Discord-Sprachkanal) senkt Windows selbst andere Töne bis zum Ende des Anrufs ab (%s). Das ist nicht die Absenkung von WeyrdRGB: Zum Ausschalten auf der Registerkarte „Kommunikation“ „Nichts unternehmen“ wählen.",
+   "en": "During a call (for example, in a Discord voice channel) Windows itself lowers other sounds until the call ends (%s). This isn't WeyrdRGB ducking: to turn it off, choose “Do nothing” on the “Communications” tab.",
+   "es": "Durante una llamada (por ejemplo, en un canal de voz de Discord), Windows baja por sí mismo los demás sonidos hasta que termina (%s). No es la atenuación de WeyrdRGB: para desactivarla, elige «No hacer nada» en la pestaña «Comunicaciones».",
+   "fr": "Pendant un appel (par exemple dans un salon vocal Discord), Windows baisse lui-même les autres sons jusqu'à la fin de l'appel (%s). Ce n'est pas l'atténuation de WeyrdRGB : pour la désactiver, choisissez « Ne rien faire » dans l'onglet « Communications ».",
+   "it": "Durante una chiamata (ad esempio in un canale vocale di Discord) Windows abbassa da solo gli altri suoni fino alla fine della chiamata (%s). Non è l'attenuazione di WeyrdRGB: per disattivarla, nella scheda «Comunicazioni» scegli «Non eseguire alcuna operazione».",
+   "pl": "Podczas rozmowy (np. na kanale głosowym Discorda) Windows sam ścisza inne dźwięki aż do jej końca (%s). To nie jest wyciszanie WeyrdRGB: aby je wyłączyć, na karcie „Komunikacja” wybierz „Nic nie rób”.",
+   "pt": "Durante uma chamada (por exemplo, num canal de voz do Discord), o próprio Windows abaixa os outros sons até o fim da chamada (%s). Não é a redução do WeyrdRGB: para desativar, escolha “Não fazer nada” na guia “Comunicações”.",
+   "tr": "Arama sırasında (örneğin bir Discord ses kanalında) Windows diğer sesleri arama bitene kadar kendisi kısar (%s). Bu WeyrdRGB kısması değildir: kapatmak için “İletişim” sekmesinde “Hiçbir şey yapma”yı seçin."
   },
   "Підказка на екрані": {
    "de": "Bildschirmanzeige",
@@ -4458,15 +4348,15 @@
    "pt": "Não é um efeito (instrumento ou sem entrada)",
    "tr": "Efekt değil (enstrüman veya girişsiz)"
   },
-  "Це не файл налаштувань Arcmix.": {
-   "de": "Das ist keine Arcmix-Einstellungsdatei.",
-   "en": "This isn't an Arcmix settings file.",
-   "es": "No es un archivo de ajustes de Arcmix.",
-   "fr": "Ce n'est pas un fichier de paramètres Arcmix.",
-   "it": "Questo non è un file di impostazioni di Arcmix.",
-   "pl": "To nie jest plik ustawień Arcmix.",
-   "pt": "Este não é um arquivo de configurações do Arcmix.",
-   "tr": "Bu bir Arcmix ayar dosyası değil."
+  "Це не файл налаштувань WeyrdRGB.": {
+   "de": "Das ist keine WeyrdRGB-Einstellungsdatei.",
+   "en": "This isn't an WeyrdRGB settings file.",
+   "es": "No es un archivo de ajustes de WeyrdRGB.",
+   "fr": "Ce n'est pas un fichier de paramètres WeyrdRGB.",
+   "it": "Questo non è un file di impostazioni di WeyrdRGB.",
+   "pl": "To nie jest plik ustawień WeyrdRGB.",
+   "pt": "Este não é um arquivo de configurações do WeyrdRGB.",
+   "tr": "Bu bir WeyrdRGB ayar dosyası değil."
   },
   "Ця версія Windows не дозволяє направляти програми автоматично — зробіть це вручну: Параметри → Система → Звук → Мікшер гучності.": {
    "de": "Diese Windows-Version erlaubt kein automatisches Umleiten – mach es manuell: Einstellungen → System → Sound → Lautstärkemixer.",
@@ -4818,15 +4708,15 @@
    "pt": "Redução de ruído do microfone",
    "tr": "Mikrofon gürültü azaltma"
   },
-  "Ще два кабелі дає VB-CABLE A+B від автора VB-CABLE. Вбудувати його в Arcmix не можна: VB-Audio поширює його лише через свій магазин, ціну обираєте самі. Запустіть VBCable_AB_PackSetup.exe від імені адміністратора й перезапустіть комп’ютер — кабелі з’являться тут самі.": {
-   "de": "VB-CABLE A+B vom Autor von VB-CABLE bringt zwei weitere Kabel. In Arcmix einbauen lässt es sich nicht: VB-Audio bietet es nur im eigenen Shop an, den Preis wählst du selbst. Starte VBCable_AB_PackSetup.exe als Administrator und starte den Computer neu — die Kabel erscheinen hier von selbst.",
-   "en": "VB-CABLE A+B from the author of VB-CABLE adds two more cables. It cannot be built into Arcmix: VB-Audio offers it only through its own shop, and you choose the price. Run VBCable_AB_PackSetup.exe as administrator and restart the computer — the cables will show up here by themselves.",
-   "es": "VB-CABLE A+B, del autor de VB-CABLE, añade dos cables más. No se puede integrar en Arcmix: VB-Audio lo ofrece solo en su tienda y el precio lo eliges tú. Ejecuta VBCable_AB_PackSetup.exe como administrador y reinicia el equipo: los cables aparecerán aquí solos.",
-   "fr": "VB-CABLE A+B, de l’auteur de VB-CABLE, ajoute deux câbles. Impossible de l’intégrer à Arcmix : VB-Audio le propose uniquement dans sa boutique, et vous choisissez le prix. Lancez VBCable_AB_PackSetup.exe en tant qu’administrateur et redémarrez l’ordinateur — les câbles apparaîtront ici d’eux-mêmes.",
-   "it": "VB-CABLE A+B, dell’autore di VB-CABLE, aggiunge altri due cavi. Non si può integrare in Arcmix: VB-Audio lo offre solo nel proprio negozio e il prezzo lo scegli tu. Esegui VBCable_AB_PackSetup.exe come amministratore e riavvia il computer: i cavi compariranno qui da soli.",
-   "pl": "VB-CABLE A+B od autora VB-CABLE dodaje dwa kolejne kable. Nie da się go wbudować w Arcmix: VB-Audio udostępnia go tylko w swoim sklepie, a cenę wybierasz sam. Uruchom VBCable_AB_PackSetup.exe jako administrator i uruchom komputer ponownie — kable pojawią się tu same.",
-   "pt": "O VB-CABLE A+B, do autor do VB-CABLE, adiciona mais dois cabos. Não dá para incluí-lo no Arcmix: a VB-Audio o oferece só na própria loja, e você escolhe o preço. Execute o VBCable_AB_PackSetup.exe como administrador e reinicie o computador — os cabos aparecerão aqui sozinhos.",
-   "tr": "VB-CABLE’ın yazarından VB-CABLE A+B iki kablo daha ekler. Arcmix’e gömülemez: VB-Audio onu yalnızca kendi mağazasında sunar, fiyatı siz seçersiniz. VBCable_AB_PackSetup.exe’yi yönetici olarak çalıştırın ve bilgisayarı yeniden başlatın — kablolar burada kendiliğinden görünür."
+  "Ще два кабелі дає VB-CABLE A+B від автора VB-CABLE. Вбудувати його в WeyrdRGB не можна: VB-Audio поширює його лише через свій магазин, ціну обираєте самі. Запустіть VBCable_AB_PackSetup.exe від імені адміністратора й перезапустіть комп’ютер — кабелі з’являться тут самі.": {
+   "de": "VB-CABLE A+B vom Autor von VB-CABLE bringt zwei weitere Kabel. In WeyrdRGB einbauen lässt es sich nicht: VB-Audio bietet es nur im eigenen Shop an, den Preis wählst du selbst. Starte VBCable_AB_PackSetup.exe als Administrator und starte den Computer neu — die Kabel erscheinen hier von selbst.",
+   "en": "VB-CABLE A+B from the author of VB-CABLE adds two more cables. It cannot be built into WeyrdRGB: VB-Audio offers it only through its own shop, and you choose the price. Run VBCable_AB_PackSetup.exe as administrator and restart the computer — the cables will show up here by themselves.",
+   "es": "VB-CABLE A+B, del autor de VB-CABLE, añade dos cables más. No se puede integrar en WeyrdRGB: VB-Audio lo ofrece solo en su tienda y el precio lo eliges tú. Ejecuta VBCable_AB_PackSetup.exe como administrador y reinicia el equipo: los cables aparecerán aquí solos.",
+   "fr": "VB-CABLE A+B, de l’auteur de VB-CABLE, ajoute deux câbles. Impossible de l’intégrer à WeyrdRGB : VB-Audio le propose uniquement dans sa boutique, et vous choisissez le prix. Lancez VBCable_AB_PackSetup.exe en tant qu’administrateur et redémarrez l’ordinateur — les câbles apparaîtront ici d’eux-mêmes.",
+   "it": "VB-CABLE A+B, dell’autore di VB-CABLE, aggiunge altri due cavi. Non si può integrare in WeyrdRGB: VB-Audio lo offre solo nel proprio negozio e il prezzo lo scegli tu. Esegui VBCable_AB_PackSetup.exe come amministratore e riavvia il computer: i cavi compariranno qui da soli.",
+   "pl": "VB-CABLE A+B od autora VB-CABLE dodaje dwa kolejne kable. Nie da się go wbudować w WeyrdRGB: VB-Audio udostępnia go tylko w swoim sklepie, a cenę wybierasz sam. Uruchom VBCable_AB_PackSetup.exe jako administrator i uruchom komputer ponownie — kable pojawią się tu same.",
+   "pt": "O VB-CABLE A+B, do autor do VB-CABLE, adiciona mais dois cabos. Não dá para incluí-lo no WeyrdRGB: a VB-Audio o oferece só na própria loja, e você escolhe o preço. Execute o VBCable_AB_PackSetup.exe como administrador e reinicie o computador — os cabos aparecerão aqui sozinhos.",
+   "tr": "VB-CABLE’ın yazarından VB-CABLE A+B iki kablo daha ekler. WeyrdRGB’e gömülemez: VB-Audio onu yalnızca kendi mağazasında sunar, fiyatı siz seçersiniz. VBCable_AB_PackSetup.exe’yi yönetici olarak çalıştırın ve bilgisayarı yeniden başlatın — kablolar burada kendiliğinden görünür."
   },
   "Як за замовчуванням": {
    "de": "Standardreihenfolge",
@@ -4897,16 +4787,6 @@
    "pl": "Jasność wskaźnika wyciszenia mikrofonu",
    "pt": "Brilho do indicador de microfone mudo",
    "tr": "Mikrofon kapalı ışığı parlaklığı"
-  },
-  "автор · Arcmix на GitHub": {
-   "de": "Autor · Arcmix auf GitHub",
-   "en": "author · Arcmix on GitHub",
-   "es": "autor · Arcmix en GitHub",
-   "fr": "auteur · Arcmix sur GitHub",
-   "it": "autore · Arcmix su GitHub",
-   "pl": "autor · Arcmix na GitHubie",
-   "pt": "autor · Arcmix no GitHub",
-   "tr": "yazar · GitHub'da Arcmix"
   },
   "архів із журналом і налаштуваннями — щоб розібратися з проблемою": {
    "de": "ein Archiv mit Protokoll und Einstellungen zur Fehlersuche",
@@ -5748,15 +5628,15 @@
    "pt": "para levar a outro PC ou após reinstalar",
    "tr": "başka bir bilgisayara taşımak ya da yeniden kurduktan sonra kullanmak için"
   },
-  "ідея · OpenChatMix, з якого виріс Arcmix": {
-   "de": "Idee · OpenChatMix, aus dem Arcmix entstand",
-   "en": "idea · OpenChatMix, which Arcmix grew from",
-   "es": "idea · OpenChatMix, del que nació Arcmix",
-   "fr": "idée · OpenChatMix, dont Arcmix est issu",
-   "it": "idea · OpenChatMix, da cui è nato Arcmix",
-   "pl": "pomysł · OpenChatMix, z którego wyrósł Arcmix",
-   "pt": "ideia · OpenChatMix, do qual o Arcmix nasceu",
-   "tr": "fikir · Arcmix'in doğduğu OpenChatMix"
+  "ідея · OpenChatMix, з якого виріс WeyrdRGB": {
+   "de": "Idee · OpenChatMix, aus dem WeyrdRGB entstand",
+   "en": "idea · OpenChatMix, which WeyrdRGB grew from",
+   "es": "idea · OpenChatMix, del que nació WeyrdRGB",
+   "fr": "idée · OpenChatMix, dont WeyrdRGB est issu",
+   "it": "idea · OpenChatMix, da cui è nato WeyrdRGB",
+   "pl": "pomysł · OpenChatMix, z którego wyrósł WeyrdRGB",
+   "pt": "ideia · OpenChatMix, do qual o WeyrdRGB nasceu",
+   "tr": "fikir · WeyrdRGB'in doğduğu OpenChatMix"
   },
   "інші чують": {
    "de": "andere hören",

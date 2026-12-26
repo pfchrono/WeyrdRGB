@@ -914,7 +914,7 @@ impl DevConfig {
             return vals;
         }
         vals.insert("preset_type".into(), FVal::Num(1.0));
-        vals.insert("name".into(), FVal::Str("Arcmix".into()));
+        vals.insert("name".into(), FVal::Str("WeyrdRGB".into()));
         for i in 0..10 {
             let p = format!("band{}_", i + 1);
             let g = bands.get(i).map(|b| b.clamp(e.min, e.max)).unwrap_or(0.0);
@@ -1217,7 +1217,7 @@ mod tests {
         let frames: Vec<&[u8]> = acts.iter().filter(|a| a.sleep.is_zero()).map(|a| a.payload.as_slice()).collect();
         assert_eq!(frames.len(), 3, "name, bands, commit");
         assert_eq!(h(&frames[0][..4]), "00a70001", "name: report, 0xA7, wired, custom preset");
-        assert!(frames[0][4..].starts_with(b"Arcmix"));
+        assert!(frames[0][4..].starts_with(b"WeyrdRGB"));
         assert_eq!(h(&frames[1][..3]), "003300", "bands: report, 0x33, connection");
         let band = |i: usize| h(&frames[1][3 + i * 6..3 + i * 6 + 6]);
         assert_eq!(band(0), format!("2000{}{}{}", "01", "78", "8205"), "32 Hz peak +12 dB Q 1.41");

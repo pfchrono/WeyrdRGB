@@ -344,11 +344,11 @@ mod tests {
     use super::*;
 
     /// App icons for the mock (tools/mock/icons, not in git), extracted the way the app does:
-    /// ARCMIX_ICON_DUMP="<out dir>|<exe path>;<exe path>…" cargo test -- --ignored icon_dump
+    /// WEYRDRGB_ICON_DUMP="<out dir>|<exe path>;<exe path>…" cargo test -- --ignored icon_dump
     #[test]
     #[ignore]
     fn icon_dump() {
-        let Ok(spec) = std::env::var("ARCMIX_ICON_DUMP") else { return };
+        let Ok(spec) = std::env::var("WEYRDRGB_ICON_DUMP") else { return };
         let (dir, paths) = spec.split_once('|').unwrap();
         for path in paths.split(';').filter(|p| !p.is_empty()) {
             let exe = path.rsplit(['\\', '/']).next().unwrap();

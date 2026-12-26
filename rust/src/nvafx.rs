@@ -1,6 +1,6 @@
 //! NVIDIA Audio Effects SDK: the "quality" noise suppression of the microphone on RTX graphics cards,
 //! next to RNNoise — noise, room echo (dereverb) or both, with a strength. The SDK is not part of
-//! Arcmix: it is NVIDIA's own install (NVAFX_SDK_DIR, by default Program Files\NVIDIA Corporation\
+//! WeyrdRGB: it is NVIDIA's own install (NVAFX_SDK_DIR, by default Program Files\NVIDIA Corporation\
 //! NVIDIA Audio Effects SDK) with NVAudioEffects.dll, its CUDA / TensorRT libraries and the models.
 //! 48 kHz, frames of 10 ms; the effect loads in the background (TensorRT, a few seconds), RNNoise
 //! works meanwhile. A frame runs on the GPU synchronously, in the capture thread of the microphone,

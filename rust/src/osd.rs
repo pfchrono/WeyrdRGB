@@ -194,14 +194,14 @@ fn ensure() -> bool {
                     cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                     lpfnWndProc: Some(wndproc),
                     hInstance: inst.into(),
-                    lpszClassName: w!("ArcmixOSD"),
+                    lpszClassName: w!("WeyrdRGBOSD"),
                     ..Default::default()
                 };
                 RegisterClassExW(&wc);
                 o.class_ok = true;
             }
             let ex = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
-            o.hwnd = CreateWindowExW(WINDOW_EX_STYLE(ex.0), w!("ArcmixOSD"), None, WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap_or_default();
+            o.hwnd = CreateWindowExW(WINDOW_EX_STYLE(ex.0), w!("WeyrdRGBOSD"), None, WS_POPUP, 0, 0, 1, 1, None, None, Some(inst.into()), None).unwrap_or_default();
             !o.hwnd.is_invalid()
         }
     })
@@ -612,11 +612,11 @@ fn tick() {
 mod tests {
     use super::*;
 
-    /// The hint as drawn, for a look: ARCMIX_OSD_SHEET=<file.png> cargo test -- --ignored osd_sheet
+    /// The hint as drawn, for a look: WEYRDRGB_OSD_SHEET=<file.png> cargo test -- --ignored osd_sheet
     #[test]
     #[ignore]
     fn osd_sheet() {
-        let Ok(path) = std::env::var("ARCMIX_OSD_SHEET") else { return };
+        let Ok(path) = std::env::var("WEYRDRGB_OSD_SHEET") else { return };
         let mut frames = Vec::new();
         for (mode, icon, text, pos, level) in [
             (Mode::Balance, None, "", 30.0, 0),

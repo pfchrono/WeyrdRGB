@@ -179,7 +179,7 @@
   }
   var TOK = new URLSearchParams(location.search).get('k') || '';
   var $ = function (id) { return document.getElementById(id); };
-  var S = null, TK = null, tab = 'mix';
+  var S = null, TK = null, tab = 'rgb';
 
   function api(path, body) {
     return fetch(path + (path.indexOf('?') < 0 ? '?' : '&') + 'k=' + TOK, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -299,7 +299,7 @@
     off('lvlCard', !feat('eq'));
     var snd = feat('eq') || feat('profiles') || feat('duck');
     document.querySelector('#nav [data-tab=sound]').classList.toggle('foff', !snd);
-    if (!snd && tab === 'sound') show('mix');
+    if (!snd && tab === 'sound') show('rgb');
     $('featWarn').classList.toggle('hide', mfx || !(c.micFx && c.micFx.on));
   }
   featInit();
@@ -377,8 +377,11 @@
   }
   function throttle(f, ms) { var t = 0, last = 0, arg; return function (a, final) { arg = a; var now = Date.now(); clearTimeout(t); if (final || now - last > ms) { last = now; f(arg); } else t = setTimeout(function () { last = Date.now(); f(arg); }, ms); }; }
 
+  var rgbDraw = window.RgbTab({ $: $, api: api, esc: esc, Slider: Slider, throttle: throttle });
+
   // ---------- навігація ----------
-  var VIEWS = ['mix', 'sound', 'micTab', 'settings'];
+  var VIEWS = ['rgb', 'mix', 'sound', 'micTab', 'settings'];
+  VIEWS.forEach(function (id) { $(id).inert = id !== 'rgb'; }); // a hidden view takes no keyboard focus
   function show(v, anchor) {
     var prev = navState();
     capEnd(); // a key being picked: leaving its page ends that
@@ -387,7 +390,7 @@
     if (PG[v] && (v === tab || anchor)) setPage(v, '');
     if (palOpen()) palClose();
     tab = v;
-    VIEWS.forEach(function (id) { $(id).classList.toggle('off', id !== v); });
+    VIEWS.forEach(function (id) { $(id).classList.toggle('off', id !== v); $(id).inert = id !== v; });
     $('nav').querySelectorAll('button').forEach(function (b) { if (b.dataset.tab === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     closePops();
     if (v !== 'mix') loadDevs();
@@ -399,7 +402,7 @@
   $('nav').querySelectorAll('button').forEach(function (b) { b.onclick = function () { show(b.dataset.tab); }; });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || capKind) return;
-    if (palOpen()) palBackStep(); else if (anyPop()) closePops(); else if (PG[tab]) setPage(tab, ''); else if (tab !== 'mix') show('mix'); else api('/api/hide', {});
+    if (palOpen()) palBackStep(); else if (anyPop()) closePops(); else if (PG[tab]) setPage(tab, ''); else if (tab !== 'rgb') show('rgb'); else api('/api/hide', {});
   });
   // ---------- pages inside a tab (Sound, Settings): a "‹" header and only that page's blocks (data-pg);
   //            "" is the tab's own first page ----------
@@ -441,7 +444,7 @@
     var p = HIST.pop();
     if (p) { FWD.push(navState()); navGo(p); }
     else if (PG[tab]) setPage(tab, '');
-    else if (tab !== 'mix') show('mix');
+    else if (tab !== 'rgb') show('rgb');
   }
   function navFwd() { var f = FWD.pop(); if (f) { HIST.push(navState()); navGo(f); } }
   // the default of these buttons in a web view would be page history: here they move through the window
@@ -469,7 +472,7 @@
   // the page rows: an icon tile each, as the setting rows have (About — the app mark)
   var PGIC = { order: 'list', cables: 'cable', dev: 'speaker', hs: 'headphones', keys: 'keyboard', look: 'palette', gen: 'toggle', help: 'help', tray: 'window', prof: 'user' };
   document.querySelectorAll('[data-page]').forEach(function (b) {
-    var ic = b.dataset.page === 'about' ? '<svg class="tic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20Q12 14 3 20Z" fill="currentColor"/></svg>' : icon(PGIC[b.dataset.page], 15);
+    var ic = b.dataset.page === 'about' ? '<svg class="tic" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 5.2 8.2 18.8 12 9.2 15.8 18.8 20.4 5.2" fill="none" stroke="currentColor" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>' : icon(PGIC[b.dataset.page], 15);
     b.insertAdjacentHTML('afterbegin', '<span class="ri">' + ic + '</span>');
   });
   [['hsEq', 'sliders'], ['hsOrder', 'list']].forEach(function (d) { $(d[0]).insertAdjacentHTML('afterbegin', '<span class="ri">' + icon(d[1], 15) + '</span>'); });
@@ -1047,12 +1050,12 @@
     var mrow = function (title, sub, btn) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + title + '</div><div class="sub">' + sub + '</div></div>' + btn + '</div>'; };
     if (md.busy) {
       // installing or removing: the audio services restart and the device is gone for a few seconds
-      h = '<div style="margin-bottom:8px">' + mrow(tx('Модуль Arcmix'), tx(md.busy === 'install' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return esc(md.busyName || dn); }), '<button class="chip sm" disabled aria-label="' + tx('Зачекайте') + '"><span class="spin"></span></button>') + '</div>';
+      h = '<div style="margin-bottom:8px">' + mrow(tx('Модуль WeyrdRGB'), tx(md.busy === 'install' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return esc(md.busyName || dn); }), '<button class="chip sm" disabled aria-label="' + tx('Зачекайте') + '"><span class="spin"></span></button>') + '</div>';
     } else if (!a.dev && (md.inst || md.free)) {
-      // the Arcmix module: on any device without Equalizer APO
+      // the WeyrdRGB module: on any device without Equalizer APO
       h = md.inst
-        ? mrow(tx('Модуль Arcmix'), (md.live ? tx('працює на «%s»: EQ Windows без кабелів') : tx('встановлено — запрацює, щойно зазвучить звук')).replace('%s', function () { return esc(dn); }), '<button class="chip sm" data-apo="modRemove">' + tx('Прибрати') + '</button>')
-        : mrow(tx('Модуль Arcmix (тест)'), tx('власний еквалайзер для «%s» без кабелів і без Equalizer APO. Потрібен дозвіл адміністратора; звук на мить зникне.').replace('%s', function () { return esc(dn); }), '<button class="chip sm acc" data-apo="modInstall">' + tx('Встановити') + '</button>');
+        ? mrow(tx('Модуль WeyrdRGB'), (md.live ? tx('працює на «%s»: EQ Windows без кабелів') : tx('встановлено — запрацює, щойно зазвучить звук')).replace('%s', function () { return esc(dn); }), '<button class="chip sm" data-apo="modRemove">' + tx('Прибрати') + '</button>')
+        : mrow(tx('Модуль WeyrdRGB (тест)'), tx('власний еквалайзер для «%s» без кабелів і без Equalizer APO. Потрібен дозвіл адміністратора; звук на мить зникне.').replace('%s', function () { return esc(dn); }), '<button class="chip sm acc" data-apo="modInstall">' + tx('Встановити') + '</button>');
       // a headset with its own equalizer: the curve of everything is added to it only if asked (apoHs)
       if (md.inst && md.hs) {
         var hsOn2 = !!S.cfg.apoHs;
@@ -1061,20 +1064,20 @@
       }
       h = '<div style="margin-bottom:8px">' + h + '</div>';
       // with the device's enhancements off Windows runs no effect there, the module included
-      if (md.sysfx) h += note(tx('Для «%s» у Windows вимкнено «Покращення звуку», тому модуль Arcmix не працює. Увімкніть їх у властивостях пристрою.').replace('%s', function () { return dn; }), '<button class="chip" data-win style="margin-top:8px">' + tx('Налаштування звуку Windows') + '</button>');
+      if (md.sysfx) h += note(tx('Для «%s» у Windows вимкнено «Покращення звуку», тому модуль WeyrdRGB не працює. Увімкніть їх у властивостях пристрою.').replace('%s', function () { return dn; }), '<button class="chip" data-win style="margin-top:8px">' + tx('Налаштування звуку Windows') + '</button>');
     } else if (!a.installed) {
       // shown with a headset's own equalizer too: AutoEQ and other connections need Equalizer APO
       h = note(tx('Еквалайзер для будь-яких навушників — без кабелів і без затримки — через безкоштовний Equalizer APO. Встановіть його, а все інше налаштуєте тут.'),
         '<button class="chip acc" data-url="' + 'https://sourceforge.net/projects/equalizerapo/' + '" style="margin-top:8px">' + tx('Завантажити Equalizer APO') + '</button>');
     } else if (!a.ready) {
-      h = note(tx('Equalizer APO встановлено. Дозвольте Arcmix керувати ним — один раз, Windows попросить дозволу адміністратора.'), '<button class="chip acc" data-apo="setup" style="margin-top:8px">' + tx('Налаштувати') + '</button>');
+      h = note(tx('Equalizer APO встановлено. Дозвольте WeyrdRGB керувати ним — один раз, Windows попросить дозволу адміністратора.'), '<button class="chip acc" data-apo="setup" style="margin-top:8px">' + tx('Налаштувати') + '</button>');
     } else if (!a.dev) {
       h = note(tx('Equalizer APO ще не працює на «%s». У вікні, що відкриється, позначте цей пристрій, натисніть OK і перезавантажте ПК.').replace('%s', function () { return dn; }), '<button class="chip acc" data-apo="devices" style="margin-top:8px">' + tx('Обрати пристрої') + '</button>');
     } else if (a.sysfxOff) {
       h = note(tx('Для «%s» у Windows вимкнено «Покращення звуку», тому Equalizer APO не працює. Увімкніть їх у властивостях пристрою.').replace('%s', function () { return dn; }), '<button class="chip" data-win style="margin-top:8px">' + tx('Налаштування звуку Windows') + '</button>');
     } else if (a.samples) {
       // the samples of Equalizer APO change the sound next to our curve: one step clears them
-      h = note(tx('В Equalizer APO досі діють зразкові налаштування: −6 дБ і підсилення басу. Вони змінюють звук разом з кривою Arcmix.'), '<button class="chip acc" data-apo="setup" style="margin-top:8px">' + tx('Прибрати зразки') + '</button>');
+      h = note(tx('В Equalizer APO досі діють зразкові налаштування: −6 дБ і підсилення басу. Вони змінюють звук разом з кривою WeyrdRGB.'), '<button class="chip acc" data-apo="setup" style="margin-top:8px">' + tx('Прибрати зразки') + '</button>');
     } else if (eqT === 'all') {
       // working: all of it on the Everything tab — on a headset with its own equalizer the switch first,
       // then the correction of these headphones (AutoEQ)
@@ -1234,7 +1237,7 @@
     $('eqNoteApo').classList.toggle('hide', !viaApo);
     // through the module or through Equalizer APO: the note names which
     var viaMod = !!(S.apoMod && S.apoMod.inst && !a.dev);
-    $('eqNoteApo').textContent = tx(viaMod ? 'Діє на весь звук цього пристрою через модуль Arcmix — без кабелів і без затримки.' : 'Діє на весь звук цього пристрою через Equalizer APO — без кабелів і без затримки.');
+    $('eqNoteApo').textContent = tx(viaMod ? 'Діє на весь звук цього пристрою через модуль WeyrdRGB — без кабелів і без затримки.' : 'Діє на весь звук цього пристрою через Equalizer APO — без кабелів і без затримки.');
     if (viaApo) $('eqNoteSW').classList.add('hide');
     renderApo(S, EQV.hwEq);
   }
@@ -1508,9 +1511,9 @@
     $('winDuck').classList.toggle('hide', !amt);
     $('winDuck').classList.toggle('warn', nowWin);
     if (amt) {
-      $('winDuckNow').textContent = nowWin ? tx('Зараз триває дзвінок у %s — Windows приглушує інші звуки (%a). Arcmix тут ні до чого.').replace('%s', function () { return wc.who || 'Discord'; }).replace('%a', amt) : '';
+      $('winDuckNow').textContent = nowWin ? tx('Зараз триває дзвінок у %s — Windows приглушує інші звуки (%a). WeyrdRGB тут ні до чого.').replace('%s', function () { return wc.who || 'Discord'; }).replace('%a', amt) : '';
       $('winDuckNow').classList.toggle('hide', !nowWin);
-      $('winDuckT').textContent = tx('Під час дзвінка (наприклад, у голосовому каналі Discord) Windows сама приглушує інші звуки до кінця дзвінка (%s). Це не автоприглушення Arcmix: щоб вимкнути, на вкладці «Зв’язок» оберіть «Нічого не робити».').replace('%s', amt);
+      $('winDuckT').textContent = tx('Під час дзвінка (наприклад, у голосовому каналі Discord) Windows сама приглушує інші звуки до кінця дзвінка (%s). Це не автоприглушення WeyrdRGB: щоб вимкнути, на вкладці «Зв’язок» оберіть «Нічого не робити».').replace('%s', amt);
     }
     $('qDuck').classList.toggle('warn', nowWin);
     if (nowWin) $('qDuckV').textContent = 'Windows ' + amt;
@@ -1550,7 +1553,7 @@
   function loadDevs(cb) {
     if (cb) devsCb.push(cb);
     api('/api/audiodevs').then(function (r) { return r.json(); }).then(function (d) {
-      // no device at all: the audio engine was busy or Windows' audio services restart (the Arcmix module
+      // no device at all: the audio engine was busy or Windows' audio services restart (the WeyrdRGB module
       // being put on) — the last lists stay and are asked for again (otherwise "no cable" flashes up)
       var none = !d || !((d.render || []).length || (d.capture || []).length);
       if (none && devsRetry < 5) { devsRetry++; setTimeout(function () { loadDevs(); }, 3000); return; }
@@ -1725,7 +1728,7 @@
     var kind = mf.denoiseKind === 'nv' ? 'nv' : 'rnn', nv = s.nv || {};
     $('dnBox').classList.toggle('hide', !mf.denoise);
     pressed('dnKind', kind);
-    $('dnHint').textContent = tx(kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з Arcmix' : 'RNNoise · найменша затримка, +10 мс');
+    $('dnHint').textContent = tx(kind === 'nv' ? 'NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB' : 'RNNoise · найменша затримка, +10 мс');
     var nvNote = kind === 'nv' && nv.state !== 'ready' ? (nv.state === 'loading' ? tx('Шумодав NVIDIA завантажується (перший раз — до пів хвилини). Поки що працює RNNoise.')
       : nv.state === 'failed' ? tx('Шумодав NVIDIA не запустився — працює RNNoise. Потрібна відеокарта NVIDIA RTX.')
       : tx('Потрібна відеокарта NVIDIA RTX і NVIDIA Audio Effects (безкоштовно, з сайту NVIDIA): оберіть свою серію RTX у розділі Audio Effects. Поки його немає, працює RNNoise.')) : '';
@@ -1758,7 +1761,7 @@
     var mname = mid && DEVS ? ((DEVS.capture || []).filter(function (d) { return d.id === mid; })[0] || {}).name : '';
     $('mfxOwnRow').classList.toggle('hide', !mid);
     setSw('swMfxOwn', own);
-    $('mfxOwnSub').textContent = (own ? tx('Шумодав, компресор, поріг, плагіни й порядок кроків — свої для «%s». Інші мікрофони беруть спільні.') : tx('Зараз — спільні налаштування. Увімкніть, щоб «%s» мав свої: Arcmix підтягуватиме їх щоразу, як ви перемикаєтеся на нього.')).replace('%s', function () { return mname || tx('цей мікрофон'); });
+    $('mfxOwnSub').textContent = (own ? tx('Шумодав, компресор, поріг, плагіни й порядок кроків — свої для «%s». Інші мікрофони беруть спільні.') : tx('Зараз — спільні налаштування. Увімкніть, щоб «%s» мав свої: WeyrdRGB підтягуватиме їх щоразу, як ви перемикаєтеся на нього.')).replace('%s', function () { return mname || tx('цей мікрофон'); });
     // the NVIDIA libraries stay in the process once loaded: a restart frees them
     var nvUsed = mf.on && mf.denoise && kind === 'nv';
     $('nvFree').classList.toggle('hide', !(nv.inProc && !nvUsed));
@@ -2085,7 +2088,7 @@
   $('quit').onclick = function () { api('/api/quit', {}); };
   $('expBtn').onclick = function () { api('/api/settings', { op: 'export' }); };
   $('impBtn').onclick = function () { api('/api/settings', { op: 'import' }); };
-  // the settings folder: next to Arcmix.exe or in %APPDATA% (moved at once, the app goes on)
+  // the settings folder: next to WeyrdRGB.exe or in %APPDATA% (moved at once, the app goes on)
   var portHint = $('portSub').textContent;
   $('swPortable').onclick = function () {
     var sub = $('portSub');
@@ -2190,33 +2193,6 @@
   });
   $('creditLink').onclick = function () { api('/api/open', { url: 'https://github.com/Swiftlyx/OpenChatMix' }); };
   $('authorLink').onclick = function () { api('/api/open', { url: 'https://github.com/Fenderenko/Arcmix' }); };
-  // "Update": the release's exe put in place of this one and started (update::install); a release without
-  // it (or a failed install) — its page in the browser
-  var updExe = false;
-  function updManual() { updExe = false; $('updGet').textContent = tx('Завантажити'); }
-  $('updGet').onclick = function () {
-    if (!updExe) { api('/api/open', { url: 'https://github.com/Fenderenko/Arcmix/releases/latest' }); return; }
-    var b = $('updGet'), st = $('updStatus');
-    b.disabled = true; st.textContent = tx('Завантажую оновлення…'); st.className = 'sub';
-    api('/api/update/install', {}).then(function (r) { return r.json(); }).then(function (o) {
-      if (o.ok) { st.textContent = tx('Arcmix перезапускається з новою версією…'); return; }
-      st.textContent = tx('Не вдалося оновити:') + ' ' + (o.err || ''); st.className = 'sub st-err'; updManual(); b.disabled = false;
-    }).catch(function () { st.textContent = tx('Не вдалося оновити:'); st.className = 'sub st-err'; updManual(); b.disabled = false; });
-  };
-  // update check only on request: the server asks GitHub for the latest release
-  $('updCheck').onclick = function () {
-    var b = $('updCheck'), st = $('updStatus');
-    b.disabled = true; b.textContent = tx('Перевіряю…');
-    $('updGet').classList.add('hide'); st.className = 'sub';
-    api('/api/update', {}).then(function (r) { return r.json(); }).then(function (u) {
-      st.textContent = u.newer ? tx('Доступна версія %s').replace('%s', u.latest) : (u.latest ? tx('Встановлено найновішу версію') : tx('Не вдалося перевірити оновлення'));
-      updExe = !!(u.newer && u.exe);
-      $('updGet').textContent = updExe ? tx('Оновити до %s').replace('%s', u.latest) : tx('Завантажити');
-      $('updGet').classList.toggle('hide', !u.newer);
-    }).catch(function () { st.textContent = tx('Не вдалося перевірити оновлення'); }).then(function () {
-      st.classList.remove('hide'); b.disabled = false; b.textContent = tx('Перевірити оновлення');
-    });
-  };
   // мова
   (function () {
     var sel = $('langSel');
@@ -2277,15 +2253,15 @@
     $('obNext').textContent = obStep === OB_LAST ? tx('Готово') : tx('Далі');
     if (obStep === 0) {
       var live = (S.apps || []).filter(function (a) { return a.live || a.running; });
-      b.innerHTML = '<h1>' + tx('Вітаємо в Arcmix') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Баланс між грою і чатом змінює коліщатко на гарнітурі або повзунок у вікні. Позначте, які програми — це чат; решта вважатиметься грою.') + '</div>' +
+      b.innerHTML = '<h1>' + tx('Вітаємо в WeyrdRGB') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Баланс між грою і чатом змінює коліщатко на гарнітурі або повзунок у вікні. Позначте, які програми — це чат; решта вважатиметься грою.') + '</div>' +
         (live.length ? live.map(function (a, i) {
           return '<div class="obr">' + iconHTML(a.exe, a.name) + '<div class="grow">' + esc(a.name) + '</div><div class="seg" style="width:168px;flex:none">' +
             ['game', 'chat', 'media'].map(function (c, k) { return '<button data-i="' + i + '" data-cat="' + c + '" aria-pressed="' + (a.cat === c) + '">' + tx(['Гра', 'Чат', 'Медіа'][k]) + '</button>'; }).join('') + '</div></div>';
         }).join('') : '<div class="note">' + tx('Програм зі звуком поки немає — їх можна розкласти пізніше на головному екрані.') + '</div>');
       b.querySelectorAll('[data-cat]').forEach(function (x) { x.onclick = function () { api('/api/app', { exe: live[+x.dataset.i].exe, cat: x.dataset.cat }); x.parentNode.querySelectorAll('button').forEach(function (y) { y.setAttribute('aria-pressed', y === x); }); }; });
-    } else if (obStep === 1) { // how apps get the microphone chosen in Arcmix: a virtual cable + microphone processing
+    } else if (obStep === 1) { // how apps get the microphone chosen in WeyrdRGB: a virtual cable + microphone processing
       var mf = S.cfg.micFx || {}, vs = virt();
-      b.innerHTML = '<h1>' + tx('Мікрофон') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Arcmix керує гучністю й вимкненням мікрофона, обраного на головному екрані. Discord, гра чи OBS беруть мікрофон, обраний у них самих. Щоб вони чули мікрофон з Arcmix разом із шумодавом, оберіть у них віртуальний кабель і ввімкніть тут обробку мікрофона: вона передає мікрофон у кабель.') + '</div>' +
+      b.innerHTML = '<h1>' + tx('Мікрофон') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('WeyrdRGB керує гучністю й вимкненням мікрофона, обраного на головному екрані. Discord, гра чи OBS беруть мікрофон, обраний у них самих. Щоб вони чули мікрофон з WeyrdRGB разом із шумодавом, оберіть у них віртуальний кабель і ввімкніть тут обробку мікрофона: вона передає мікрофон у кабель.') + '</div>' +
         (DEVS === null ? '<div class="note">' + tx('Шукаю пристрої…') + '</div>' : vs.length ?
           '<div class="obr"><div class="grow">' + tx('Обробляти мікрофон') + '</div><button class="sw" role="switch" id="obMfx" aria-checked="' + !!mf.on + '" aria-label="' + tx('Обробляти мікрофон') + '"><i></i></button></div><div class="sub" id="obMfxHint" style="font-size:12px;line-height:1.4"></div>' : '');
       if (DEVS === null) { loadDevs(function () { if (obStep === 1) obRender(); }); return; }
@@ -2307,13 +2283,13 @@
         if (on !== !!(S.cfg.micFx || {}).on) toggleMfx();
         obHint(on);
       };
-    } else if (obStep === 2) { // EQ Windows everywhere: the Arcmix module on every output device by itself (apoAuto)
+    } else if (obStep === 2) { // EQ Windows everywhere: the WeyrdRGB module on every output device by itself (apoAuto)
       var md = S.apoMod || {}, auto = S.cfg.apoAuto !== false;
       obModSig = obModKey(S);
       var st = md.busy ? tx(md.busy === 'install' ? 'встановлюю на «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне' : 'прибираю з «%s»: підтвердіть дозвіл у вікні Windows, потім звук на кілька секунд зникне').replace('%s', function () { return md.busyName || ''; })
         : md.allDevs && md.onDevs >= md.allDevs ? tx('працює на всіх пристроях виводу')
         : md.onDevs ? tx('працює на %s з %s пристроїв виводу').replace('%s', md.onDevs).replace('%s', md.allDevs) : '';
-      b.innerHTML = '<h1>' + tx('Еквалайзер для всього звуку') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Крива «EQ Windows» діє на все, що грає, на будь-якому пристрої — без кабелів і без затримки. Для цього Arcmix сам додає свій модуль у звук Windows на всі пристрої виводу, а згодом і на нові. Windows просить дозволу адміністратора — один раз на всі пристрої, що є зараз; звук на мить зникне.') + '</div>' +
+      b.innerHTML = '<h1>' + tx('Еквалайзер для всього звуку') + '</h1><div class="sub" style="font-size:13px;line-height:1.45">' + tx('Крива «EQ Windows» діє на все, що грає, на будь-якому пристрої — без кабелів і без затримки. Для цього WeyrdRGB сам додає свій модуль у звук Windows на всі пристрої виводу, а згодом і на нові. Windows просить дозволу адміністратора — один раз на всі пристрої, що є зараз; звук на мить зникне.') + '</div>' +
         '<div class="obr">' + icon('layers', 16) + '<div class="grow"><div>' + tx('EQ Windows на всіх пристроях') + '</div>' + (st ? '<div class="sub">' + esc(st) + '</div>' : '') + '</div><button class="sw" role="switch" id="obMod" aria-checked="' + auto + '" aria-label="' + tx('EQ Windows на всіх пристроях') + '"><i></i></button></div>';
       $('obMod').onclick = function () { var on = this.getAttribute('aria-checked') !== 'true'; this.setAttribute('aria-checked', on); patch({ apoAuto: on }); };
     } else if (obStep === 3) {
@@ -2414,6 +2390,8 @@
     var first = !S; S = s;
     var c = s.cfg;
     applyTheme(c);
+    document.body.classList.toggle('noaudio', !s.audioOn);
+    rgbDraw(s);
     var cur = themeOf(c);
     setTtl('themeName', tx('Тема') + ': ' + tx(cur.n));
     themeMarks(themesEl, c.theme, c);
@@ -2427,12 +2405,12 @@
     // the look: corners
     document.documentElement.dataset.corn = c.corners || 'round';
     pressed('cornSeg', c.corners || 'round');
-    // volume levelling runs in the Arcmix module: without it, or with an older build, the note says what to do
+    // volume levelling runs in the WeyrdRGB module: without it, or with an older build, the note says what to do
     var lm = s.apoMod || {};
     pressed('lvlSet', c.loudness || '');
-    var lvlMsg = !c.loudness ? '' : lm.busy ? tx('Модуль Arcmix встановлюється: підтвердіть дозвіл у вікні Windows.')
-      : !lm.onDevs ? tx('Вирівнювання працює в модулі Arcmix, а його ще немає на жодному пристрої виводу: увімкніть «EQ Windows».')
-      : lm.old ? tx('Модуль Arcmix на пристроях старіший за програму і вирівнювання ще не вміє. Оновлення попросить дозволу адміністратора, звук на кілька секунд зникне.') : '';
+    var lvlMsg = !c.loudness ? '' : lm.busy ? tx('Модуль WeyrdRGB встановлюється: підтвердіть дозвіл у вікні Windows.')
+      : !lm.onDevs ? tx('Вирівнювання працює в модулі WeyrdRGB, а його ще немає на жодному пристрої виводу: увімкніть «EQ Windows».')
+      : lm.old ? tx('Модуль WeyrdRGB на пристроях старіший за програму і вирівнювання ще не вміє. Оновлення попросить дозволу адміністратора, звук на кілька секунд зникне.') : '';
     $('lvlNote').classList.toggle('hide', !lvlMsg); $('lvlNoteT').textContent = lvlMsg;
     $('lvlUpd').classList.toggle('hide', !(c.loudness && lm.old && !lm.busy && lm.onDevs));
     if (c.theme === 'custom') hslFollow(c);
@@ -2489,7 +2467,7 @@
     var rtSW = !!(s.route && s.route.running && (rcfg.game || rcfg.chat || rcfg.media));
     var canSW = rtSW || apoAvail;
     rcfg.all = canSW ? 'all' : '';
-    // the headset's own equalizer only on a headset tested with Arcmix (or being checked: eq.shown); any
+    // the headset's own equalizer only on a headset tested with WeyrdRGB (or being checked: eq.shown); any
     // other gets the software one. A parametric one comes only when a tester turned it on (untestedEq;
     // otherwise the app does not report it at all)
     var hwEq = dev.eq && (dev.native !== false || dev.eq.kind === 'parametric' || dev.eq.shown) ? dev.eq : null;
@@ -2528,7 +2506,7 @@
     $('chatMiss').classList.toggle('hide', !cm.length || !o.chat);
     if (cm.length && o.chat) $('chatMiss').textContent = fmt(tx('%s грає в «%s», тож коліщатко ChatMix глушить його разом із грою. Оберіть у його налаштуваннях вивід «%s».'), cm.join(', '), o.short || o.name, o.chat);
     $('nativeBox').classList.toggle('hide', dev.native === false);
-    // users of other headsets do not see settings of a headset Arcmix cannot talk to
+    // users of other headsets do not see settings of a headset WeyrdRGB cannot talk to
     $('devCard').classList.toggle('hide', !s.connected);
     // the headset's settings page: named after it, only while it is connected
     $('grpHs').classList.toggle('hide', !s.connected);
@@ -2572,7 +2550,7 @@
     renderApps(s.apps || []);
     // the watchdog: the first state after a load; each show sends it too (visibilitychange, focus)
     if (first) aliveSoon();
-    if (!c.onboarded && obStep === -1) { obStep = 0; $('ob').classList.remove('hide'); obRender(); }
+    if (s.audioOn && !c.onboarded && obStep === -1) { obStep = 0; $('ob').classList.remove('hide'); obRender(); }
     else if (obStep === 2 && obModKey(s) !== obModSig) obRender();
     else if (obStep === 3) { themeMarks($('obThemes'), c.theme, c); $('obMode').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.v === (c.mode || 'dark')); }); }
     pollers();

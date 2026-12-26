@@ -1,6 +1,6 @@
-//! The Arcmix module in the Windows audio engine (rust/apo, embedded here): installing it on an output
-//! device (elevated: `arcmix.exe --apomod install|remove <endpoint GUID>`), its state, and the curves it
-//! applies — written to a file in %ProgramData%\Arcmix that the module reads (apo/src/shared.rs).
+//! The WeyrdRGB module in the Windows audio engine (rust/apo, embedded here): installing it on an output
+//! device (elevated: `weyrdrgb.exe --apomod install|remove <endpoint GUID>`), its state, and the curves it
+//! applies — written to a file in %ProgramData%\WeyrdRGB that the module reads (apo/src/shared.rs).
 //!
 //! The module works after the mix of any output device (never next to Equalizer APO). A device without
 //! effects gets it in both post-mix slots (GFX and MFX: one of them runs); a device with effects of its
@@ -26,8 +26,8 @@ use crate::{apo, config::Config, logf, util};
 use shared::{BANDS, ENTRIES, Entry};
 
 /// The module, built from rust/apo before the app (see build.rs).
-const DLL: &[u8] = include_bytes!("../apo/target/release/arcmix_apo.dll");
-const CLSID: &str = "{A7C3E2F1-5B4D-4E8A-9C21-3F6D8B0A1E57}";
+const DLL: &[u8] = include_bytes!("../apo/target/release/weyrdrgb_apo.dll");
+const CLSID: &str = "{3C864201-E762-405B-B2E1-1B120FD3CB83}";
 /// IID_IAudioProcessingObject
 const APO_IID: &str = "{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
 const MMDEV: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\";
@@ -48,7 +48,7 @@ const LISTS: [&str; 3] = [",13", MFX_LIST, ",15"];
 const AUDIO_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Audio";
 const UNPROTECTED: &str = "DisableProtectedAudioDG";
 /// what that value was before the installer set it (2 — absent); kept only while it is ours to restore
-const OUR_KEY: &str = r"SOFTWARE\Arcmix";
+const OUR_KEY: &str = r"SOFTWARE\WeyrdRGB";
 const UNPROTECTED_WAS: &str = "ProtectedAudioDGWas";
 
 fn guid_of(id: &str) -> Option<&str> {
@@ -129,7 +129,7 @@ pub fn free_on(id: &str) -> bool {
 
 // ---------- the files the module reads and writes ----------
 
-/// %ProgramData%\Arcmix (made and opened to the audio engine by the installer).
+/// %ProgramData%\WeyrdRGB (made and opened to the audio engine by the installer).
 fn data_dir() -> Option<PathBuf> {
     std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join(shared::DIR))
 }
@@ -341,9 +341,9 @@ pub fn sync(c: &Config) {
 // ---------- installing (the elevated copy) ----------
 
 fn dll_path() -> Result<PathBuf, String> {
-    let dir = PathBuf::from(std::env::var("ProgramFiles").map_err(|e| e.to_string())?).join("Arcmix");
+    let dir = PathBuf::from(std::env::var("ProgramFiles").map_err(|e| e.to_string())?).join("WeyrdRGB");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let main = dir.join("ArcmixApo.dll");
+    let main = dir.join("WeyrdRGBApo.dll");
     if std::fs::read(&main).is_ok_and(|b| b == DLL) {
         return Ok(main);
     }
@@ -352,7 +352,7 @@ fn dll_path() -> Result<PathBuf, String> {
         // loaded by the audio engine: a new build goes next to it under its own name
         Err(_) => {
             let h = DLL.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3));
-            let alt = dir.join(format!("ArcmixApo-{h:016x}.dll"));
+            let alt = dir.join(format!("WeyrdRGBApo-{h:016x}.dll"));
             std::fs::write(&alt, DLL).map_err(|e| e.to_string())?;
             Ok(alt)
         }
@@ -362,13 +362,13 @@ fn dll_path() -> Result<PathBuf, String> {
 fn register(path: &std::path::Path) -> Result<(), String> {
     let p = path.to_string_lossy();
     let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}")).ok_or("CLSID key")?;
-    k.set_string("", "Arcmix APO");
+    k.set_string("", "WeyrdRGB APO");
     let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\CLSID\{CLSID}\InprocServer32")).ok_or("InprocServer32 key")?;
     if !(k.set_string("", &p) && k.set_string("ThreadingModel", "Both")) {
         return Err("InprocServer32 values".into());
     }
     let k = util::reg_create_hklm64(&format!(r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{CLSID}")).ok_or("APO key")?;
-    let ok = k.set_string("FriendlyName", "Arcmix")
+    let ok = k.set_string("FriendlyName", "WeyrdRGB")
         && k.set_string("Copyright", "Fenderenko, GPL-3.0")
         && k.set_dword("MajorVersion", 1)
         && k.set_dword("MinorVersion", 0)
@@ -418,7 +418,7 @@ fn restore_protection() {
     o.delete(UNPROTECTED_WAS);
 }
 
-/// %ProgramData%\Arcmix, open to the audio engine: LocalService, write-restricted tokens and its sandbox
+/// %ProgramData%\WeyrdRGB, open to the audio engine: LocalService, write-restricted tokens and its sandbox
 /// (all application packages, all restricted ones); users read it and create their own files there (the
 /// app's curves.bin), as ProgramData allows.
 fn open_data_dir() {
@@ -448,7 +448,7 @@ const KSNODETYPE_ANY: &str = "{00000000-0000-0000-0000-000000000000}";
 const MFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},6";
 const MODE_DEFAULT: &str = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}";
 
-/// What the installer did on a device, in HKLM\SOFTWARE\Arcmix, so that removing undoes it: values it
+/// What the installer did on a device, in HKLM\SOFTWARE\WeyrdRGB, so that removing undoes it: values it
 /// added ("Added {guid}": names split by '|'), the slot it wrapped ("Wrapped {guid}": slot|CLSID), the
 /// composite list it joined ("Appended {guid}": slot).
 fn note_name(what: &str, guid: &str) -> String {
@@ -533,14 +533,14 @@ fn take_off(guid: &str) {
 }
 
 /// (after installing) What the engine did: whether audiodg has the module loaded and the effect values of
-/// each device, into %ProgramData%\Arcmix\diag.txt for the app's log. Read-only.
+/// each device, into %ProgramData%\WeyrdRGB\diag.txt for the app's log. Read-only.
 fn write_diag(done: &[(&str, String)]) {
     let Some(dir) = data_dir() else { return };
     std::thread::sleep(std::time::Duration::from_secs(6)); // a stream starts again after the restart
     let run = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).creation_flags_no_window().output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     let modules = run("tasklist", &["/m", "/fi", "imagename eq audiodg.exe", "/fo", "list"]);
-    let ours: Vec<&str> = modules.lines().filter(|l| l.to_ascii_lowercase().contains("arcmix")).collect();
-    let mut text = format!("audiodg modules with \"arcmix\": {}\r\n", if ours.is_empty() { "none".to_string() } else { ours.join(", ") });
+    let ours: Vec<&str> = modules.lines().filter(|l| l.to_ascii_lowercase().contains("weyrdrgb")).collect();
+    let mut text = format!("audiodg modules with \"weyrdrgb\": {}\r\n", if ours.is_empty() { "none".to_string() } else { ours.join(", ") });
     for (guid, place) in done {
         text.push_str(&format!("{guid} placement: {place}\r\n"));
     }
@@ -574,7 +574,7 @@ fn clean_old_dlls() {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-        if name.starts_with("arcmixapo") && name.ends_with(".dll") && !e.path().as_os_str().eq_ignore_ascii_case(cur.as_os_str()) {
+        if name.starts_with("weyrdrgbapo") && name.ends_with(".dll") && !e.path().as_os_str().eq_ignore_ascii_case(cur.as_os_str()) {
             let _ = std::fs::remove_file(e.path());
         }
     }

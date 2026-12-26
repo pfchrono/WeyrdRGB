@@ -1,0 +1,676 @@
+//! Lighting: one thread owns the hardware connection and draws the chosen looks on every device found.
+
+pub mod conflicts;
+mod effects;
+mod openrgb;
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{Mutex, MutexGuard, atomic::{AtomicBool, Ordering}},
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+
+pub use effects::Look;
+use effects::{EFFECTS, frame, parse_color, period};
+
+use crate::{config, logf, server};
+
+pub type Rgb = [u8; 3];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Zone {
+    pub name: String,
+    pub min: u32,
+    pub max: u32,
+    pub leds: u32,
+}
+
+impl Zone {
+    /// An addressable header: the hardware cannot tell how many LEDs hang on it.
+    pub fn resizable(&self) -> bool {
+        self.max > self.min
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// the number the backend knows it by
+    pub id: u32,
+    /// OpenRGB's device type
+    pub kind: u32,
+    pub name: String,
+    pub leds: usize,
+    pub zones: Vec<Zone>,
+}
+
+pub enum Poll {
+    Idle,
+    /// the device list is another one now
+    Changed,
+    Closed,
+}
+
+/// Access to the lights. OpenRGB is the first one; drivers of our own take its place device by device.
+trait Backend {
+    fn devices(&mut self) -> Result<Vec<Device>, String>;
+    /// Switches a device from its own effects to colours set by software.
+    fn take_control(&mut self, id: u32) -> Result<(), String>;
+    fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String>;
+    fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String>;
+    fn poll(&mut self) -> Poll;
+}
+
+// ---------- settings ----------
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RgbCfg {
+    /// off — the lights are left alone
+    pub on: bool,
+    /// every device shows `all`; otherwise each its own look
+    pub sync: bool,
+    pub all: Look,
+    /// device key → its own look
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub dev: BTreeMap<String, Look>,
+    /// 0..100
+    pub brightness: i32,
+    /// "device key/zone number" → LEDs on an addressable header
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub zones: BTreeMap<String, u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<RgbProfile>,
+}
+
+impl Default for RgbCfg {
+    fn default() -> Self {
+        RgbCfg { on: false, sync: true, all: Look::default(), dev: BTreeMap::new(), brightness: 100, zones: BTreeMap::new(), profiles: Vec::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RgbProfile {
+    pub name: String,
+    pub sync: bool,
+    pub all: Look,
+    pub dev: BTreeMap<String, Look>,
+    pub brightness: i32,
+}
+
+impl RgbCfg {
+    fn look(&self, key: &str) -> &Look {
+        if self.sync { &self.all } else { self.dev.get(key).unwrap_or(&self.all) }
+    }
+}
+
+const MAX_PROFILES: usize = 30;
+
+/// Settings from a file (it may be edited by hand or come from someone else): only values the window
+/// could have set, as it puts the colours into its page.
+pub fn sanitize(c: &mut RgbCfg) {
+    let fix = |l: &mut Look| {
+        let d = Look::default();
+        if !EFFECTS.contains(&l.fx.as_str()) {
+            l.fx = d.fx;
+        }
+        if parse_color(&l.c1).is_none() {
+            l.c1 = d.c1;
+        }
+        if parse_color(&l.c2).is_none() {
+            l.c2 = d.c2;
+        }
+        l.speed = l.speed.clamp(1, 100);
+    };
+    fix(&mut c.all);
+    c.dev.values_mut().for_each(fix);
+    c.brightness = c.brightness.clamp(0, 100);
+    c.profiles.truncate(MAX_PROFILES);
+    for p in &mut c.profiles {
+        fix(&mut p.all);
+        p.dev.values_mut().for_each(fix);
+        p.brightness = p.brightness.clamp(0, 100);
+    }
+}
+
+/// A change from the window (/api/rgb); every value is checked before it is stored.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Patch {
+    on: Option<bool>,
+    sync: Option<bool>,
+    brightness: Option<i32>,
+    /// the device the look below is for ("" — all)
+    dev: String,
+    fx: Option<String>,
+    c1: Option<String>,
+    c2: Option<String>,
+    speed: Option<i32>,
+    zone: Option<ZonePatch>,
+    /// "save" | "load" | "delete" the profile `name`
+    profile: String,
+    name: String,
+    /// "stop" | "start"
+    aura: String,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ZonePatch {
+    dev: String,
+    i: u32,
+    leds: u32,
+}
+
+pub fn patch(p: Patch) {
+    if matches!(p.aura.as_str(), "stop" | "start") {
+        let run = p.aura == "start";
+        std::thread::spawn(move || {
+            conflicts::set_aura(run);
+            RESTART.store(true, Ordering::Release); // the chip has to be taken over again
+            refresh_aura();
+        });
+    }
+    if !p.dev.is_empty() && !shared().devs.iter().any(|(k, _)| *k == p.dev) {
+        return; // unplugged meanwhile
+    }
+    let max = p.zone.as_ref().and_then(|z| zone_max(&z.dev, z.i));
+    config::set_later(|c| apply(&mut c.rgb, p, max));
+    server::notify_subs();
+}
+
+/// `zone_max`: the most LEDs the zone of the patch takes (None — there is no such zone).
+fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
+    let look_changed = p.fx.is_some() || p.c1.is_some() || p.c2.is_some() || p.speed.is_some();
+    if let Some(v) = p.sync {
+        c.sync = v;
+    }
+    if let Some(v) = p.brightness {
+        c.brightness = v.clamp(0, 100);
+    }
+    if look_changed {
+        let base = c.all.clone();
+        let l = if p.dev.is_empty() { &mut c.all } else { c.dev.entry(p.dev).or_insert(base) };
+        if let Some(v) = p.fx.filter(|v| EFFECTS.contains(&v.as_str())) {
+            l.fx = v;
+        }
+        if let Some(v) = p.c1.filter(|v| parse_color(v).is_some()) {
+            l.c1 = v;
+        }
+        if let Some(v) = p.c2.filter(|v| parse_color(v).is_some()) {
+            l.c2 = v;
+        }
+        if let Some(v) = p.speed {
+            l.speed = v.clamp(1, 100);
+        }
+        c.on = true; // choosing a look means wanting to see it
+    }
+    if let (Some(z), Some(max)) = (p.zone, zone_max) {
+        c.zones.insert(format!("{}/{}", z.dev, z.i), z.leds.min(max));
+    }
+    let name: String = p.name.trim().chars().take(40).collect();
+    match p.profile.as_str() {
+        "save" if !name.is_empty() => {
+            let n = RgbProfile { name, sync: c.sync, all: c.all.clone(), dev: c.dev.clone(), brightness: c.brightness };
+            match c.profiles.iter().position(|x| x.name == n.name) {
+                Some(i) => c.profiles[i] = n,
+                None if c.profiles.len() < MAX_PROFILES => c.profiles.push(n),
+                None => {}
+            }
+        }
+        "load" => {
+            if let Some(x) = c.profiles.iter().find(|x| x.name == name).cloned() {
+                (c.on, c.sync, c.all, c.dev, c.brightness) = (true, x.sync, x.all, x.dev, x.brightness);
+            }
+        }
+        "delete" => c.profiles.retain(|x| x.name != name),
+        _ => {}
+    }
+    if let Some(v) = p.on {
+        c.on = v;
+    }
+}
+
+// ---------- state for the window ----------
+
+#[derive(Default)]
+struct Shared {
+    connected: bool,
+    err: String,
+    aura: &'static str,
+    devs: Vec<(String, Device)>,
+}
+
+static SHARED: Mutex<Shared> = Mutex::new(Shared { connected: false, err: String::new(), aura: "", devs: Vec::new() });
+/// take the devices over again
+static RESTART: AtomicBool = AtomicBool::new(false);
+static STOP: AtomicBool = AtomicBool::new(false);
+
+fn shared() -> MutexGuard<'static, Shared> {
+    SHARED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn zone_max(key: &str, i: u32) -> Option<u32> {
+    let s = shared();
+    let (_, d) = s.devs.iter().find(|(k, _)| k == key)?;
+    d.zones.get(i as usize).filter(|z| z.resizable()).map(|z| z.max)
+}
+
+#[derive(Serialize)]
+pub struct StateJson {
+    on: bool,
+    sync: bool,
+    brightness: i32,
+    all: Look,
+    connected: bool,
+    err: String,
+    aura: &'static str,
+    profiles: Vec<String>,
+    devs: Vec<DevJson>,
+}
+
+#[derive(Serialize)]
+struct DevJson {
+    key: String,
+    name: String,
+    kind: u32,
+    leds: usize,
+    look: Look,
+    zones: Vec<ZoneJson>,
+}
+
+#[derive(Serialize)]
+struct ZoneJson {
+    i: usize,
+    name: String,
+    leds: u32,
+    max: u32,
+}
+
+pub fn state(c: &RgbCfg) -> StateJson {
+    let s = shared();
+    let zones = |key: &str, d: &Device| {
+        let of = |(i, z): (usize, &Zone)| ZoneJson { i, name: z.name.clone(), leds: c.zones.get(&format!("{key}/{i}")).copied().unwrap_or(z.leds), max: z.max };
+        d.zones.iter().enumerate().filter(|(_, z)| z.resizable()).map(of).collect()
+    };
+    StateJson {
+        on: c.on,
+        sync: c.sync,
+        brightness: c.brightness,
+        all: c.all.clone(),
+        connected: s.connected,
+        err: s.err.clone(),
+        aura: s.aura,
+        profiles: c.profiles.iter().map(|p| p.name.clone()).collect(),
+        devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, look: c.look(k).clone(), zones: zones(k, d) }).collect(),
+    }
+}
+
+fn refresh_aura() {
+    let now = conflicts::aura();
+    let changed = std::mem::replace(&mut shared().aura, now) != now;
+    if changed {
+        server::notify_subs();
+    }
+}
+
+// ---------- the lighting thread ----------
+
+/// Devices of the same model get "#2", "#3"... in the order they are found.
+fn keyed(devs: Vec<Device>) -> Vec<(String, Device)> {
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    devs.into_iter()
+        .map(|d| {
+            let n = seen.entry(d.name.clone()).or_default();
+            *n += 1;
+            (if *n == 1 { d.name.clone() } else { format!("{} #{n}", d.name) }, d)
+        })
+        .collect()
+}
+
+/// Memory sits on the slow SMBus (shared with the sensors) and a drive's lights go through its disk
+/// commands: fewer frames for them.
+fn frame_time(kind: u32) -> Duration {
+    const DRAM: u32 = 1;
+    const STORAGE: u32 = 14;
+    Duration::from_millis(if matches!(kind, DRAM | STORAGE) { 100 } else { 40 })
+}
+
+/// A still look is written again this often: another program or the device itself may have changed it.
+const RESEND: Duration = Duration::from_secs(10);
+
+struct Track {
+    shown: Vec<Rgb>,
+    /// when `shown` was written
+    sent: Instant,
+    at: Instant,
+    phase: f64,
+}
+
+struct Session {
+    b: Box<dyn Backend>,
+    devs: Vec<(String, Device)>,
+    /// by device key
+    tracks: HashMap<String, Track>,
+    controlled: bool,
+}
+
+impl Session {
+    fn open(b: Box<dyn Backend>, c: &RgbCfg) -> Result<Session, String> {
+        let mut s = Session { b, devs: Vec::new(), tracks: HashMap::new(), controlled: false };
+        s.scan(c)?;
+        Ok(s)
+    }
+
+    fn scan(&mut self, c: &RgbCfg) -> Result<(), String> {
+        let mut devs = keyed(self.b.devices()?);
+        if self.fit_zones(&devs, c)? {
+            devs = keyed(self.b.devices()?);
+        }
+        self.devs = devs;
+        self.tracks.clear();
+        self.controlled = false;
+        Ok(())
+    }
+
+    /// Gives the addressable headers the LED numbers from the settings; true when one changed.
+    fn fit_zones(&mut self, devs: &[(String, Device)], c: &RgbCfg) -> Result<bool, String> {
+        let mut any = false;
+        if !c.on {
+            return Ok(any);
+        }
+        for (k, d) in devs {
+            for (i, z) in d.zones.iter().enumerate().filter(|(_, z)| z.resizable()) {
+                if let Some(n) = c.zones.get(&format!("{k}/{i}")).map(|n| (*n).clamp(z.min, z.max)).filter(|n| *n != z.leds) {
+                    self.b.resize_zone(d.id, i as u32, n)?;
+                    any = true;
+                }
+            }
+        }
+        Ok(any)
+    }
+
+    /// Draws what is due at `now`.
+    fn draw(&mut self, c: &RgbCfg, now: Instant) -> Result<(), String> {
+        if !c.on {
+            self.controlled = false;
+            return Ok(());
+        }
+        if !self.controlled {
+            for (_, d) in &self.devs {
+                self.b.take_control(d.id)?;
+            }
+            self.tracks.clear();
+            self.controlled = true;
+        }
+        for (k, d) in &self.devs {
+            let look = c.look(k);
+            let t = self.tracks.entry(k.clone()).or_insert_with(|| Track { shown: Vec::new(), sent: now, at: now, phase: 0.0 });
+            let past = now.duration_since(t.at);
+            if !t.shown.is_empty() && past < frame_time(d.kind) {
+                continue;
+            }
+            t.at = now;
+            t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)).fract() } else { 0.0 };
+            let f = frame(look, d.leds, t.phase, c.brightness);
+            if f != t.shown || now.duration_since(t.sent) >= RESEND {
+                self.b.write(d.id, &f)?;
+                (t.shown, t.sent) = (f, now);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn set_link(connected: bool, err: &str, devs: Vec<(String, Device)>) {
+    let changed = {
+        let mut s = shared();
+        let changed = s.connected != connected || s.err != err || s.devs != devs;
+        (s.connected, s.err, s.devs) = (connected, err.to_string(), devs);
+        changed
+    };
+    if changed {
+        logf!("rgb: {}", if connected { format!("{} devices", shared().devs.len()) } else { format!("no connection: {err}") });
+        server::notify_subs();
+    }
+}
+
+pub fn start() {
+    std::thread::Builder::new()
+        .name("rgb".into())
+        .spawn(|| {
+            // a panic in a pass drops the connection and starts over
+            while !STOP.load(Ordering::Acquire) {
+                crate::util::safely("rgb", run);
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        })
+        .ok();
+}
+
+/// The lights keep the last colours after the app quits.
+pub fn shutdown() {
+    STOP.store(true, Ordering::Release);
+}
+
+fn run() {
+    let mut session: Option<Session> = None;
+    let mut retry = Instant::now();
+    let mut check = Instant::now();
+    let mut seen = u64::MAX;
+    let mut c = RgbCfg::default();
+    let mut last = Instant::now();
+    let mut woke = None;
+    while !STOP.load(Ordering::Acquire) {
+        let now = Instant::now();
+        // the PC slept: once the devices are back, take them over again
+        if now.duration_since(last) > Duration::from_secs(20) {
+            woke = Some(now + Duration::from_secs(5));
+        }
+        last = now;
+        if woke.is_some_and(|t| now >= t) {
+            woke = None;
+            RESTART.store(true, Ordering::Release);
+        }
+        if now >= check {
+            check = now + Duration::from_secs(5);
+            refresh_aura();
+        }
+        let g = config::generation();
+        let mut rescan = false;
+        if g != seen {
+            seen = g;
+            let n = config::with(|c| c.rgb.clone());
+            rescan = n.zones != c.zones || n.on && !c.on; // off, the headers are left alone too
+            c = n;
+        }
+        if session.is_none() && now >= retry {
+            retry = now + Duration::from_secs(5);
+            match openrgb::OpenRgb::connect().and_then(|b| Session::open(Box::new(b), &c)) {
+                Ok(s) => {
+                    set_link(true, "", s.devs.clone());
+                    session = Some(s);
+                }
+                Err(e) => set_link(false, &e, Vec::new()),
+            }
+        }
+        if let Some(s) = session.as_mut() {
+            if let Err(e) = pass(s, &c, rescan) {
+                set_link(false, &e, Vec::new());
+                session = None;
+            }
+        }
+        // nothing moves: a few looks a second at the settings are enough
+        let moving = session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| c.look(k).animated()));
+        std::thread::sleep(Duration::from_millis(if moving { 20 } else { 60 }));
+    }
+}
+
+fn pass(s: &mut Session, c: &RgbCfg, rescan: bool) -> Result<(), String> {
+    let changed = match s.b.poll() {
+        Poll::Closed => return Err("OpenRGB closed the connection".into()),
+        Poll::Changed => true,
+        Poll::Idle => false,
+    };
+    if changed || rescan {
+        s.scan(c)?;
+        set_link(true, "", s.devs.clone());
+    }
+    if RESTART.swap(false, Ordering::AcqRel) {
+        s.controlled = false;
+    }
+    s.draw(c, Instant::now())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::RefCell, rc::Rc};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Log {
+        devs: Vec<Device>,
+        taken: Vec<u32>,
+        writes: Vec<(u32, Vec<Rgb>)>,
+    }
+
+    struct Fake(Rc<RefCell<Log>>);
+
+    impl Backend for Fake {
+        fn devices(&mut self) -> Result<Vec<Device>, String> {
+            Ok(self.0.borrow().devs.clone())
+        }
+        fn take_control(&mut self, id: u32) -> Result<(), String> {
+            self.0.borrow_mut().taken.push(id);
+            Ok(())
+        }
+        fn resize_zone(&mut self, id: u32, zone: u32, leds: u32) -> Result<(), String> {
+            let mut l = self.0.borrow_mut();
+            let d = &mut l.devs[id as usize];
+            d.zones[zone as usize].leds = leds;
+            d.leds = d.zones.iter().map(|z| z.leds as usize).sum();
+            Ok(())
+        }
+        fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String> {
+            self.0.borrow_mut().writes.push((id, colors.to_vec()));
+            Ok(())
+        }
+        fn poll(&mut self) -> Poll {
+            Poll::Idle
+        }
+    }
+
+    fn setup() -> Rc<RefCell<Log>> {
+        let dev = |id, name: &str, max| Device { id, kind: 0, name: name.into(), leds: 2, zones: vec![Zone { name: "z".into(), min: 2, max, leds: 2 }] };
+        Rc::new(RefCell::new(Log { devs: vec![dev(0, "RAM", 2), dev(1, "RAM", 2), dev(2, "Board", 100)], ..Default::default() }))
+    }
+
+    fn red() -> Patch {
+        Patch { c1: Some("#FF0000".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn same_models_get_their_own_keys() {
+        let k: Vec<String> = keyed(setup().borrow().devs.clone()).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(k, ["RAM", "RAM #2", "Board"]);
+    }
+
+    #[test]
+    fn off_leaves_the_lights_alone() {
+        let l = setup();
+        let c = RgbCfg::default();
+        Session::open(Box::new(Fake(l.clone())), &c).unwrap().draw(&c, Instant::now()).unwrap();
+        assert!(l.borrow().taken.is_empty() && l.borrow().writes.is_empty());
+    }
+
+    #[test]
+    fn a_still_look_is_written_once() {
+        let l = setup();
+        let mut c = RgbCfg::default();
+        apply(&mut c, red(), None);
+        let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
+        let t = Instant::now();
+        for i in 0..5 {
+            s.draw(&c, t + Duration::from_millis(200 * i)).unwrap();
+        }
+        assert_eq!(l.borrow().taken, [0, 1, 2]);
+        assert_eq!(l.borrow().writes.len(), 3);
+        assert_eq!(l.borrow().writes[0].1, [[255, 0, 0]; 2]);
+        s.controlled = false; // taken over again (Aura stopped): everything is written anew
+        s.draw(&c, t + Duration::from_secs(2)).unwrap();
+        assert_eq!(l.borrow().writes.len(), 6);
+    }
+
+    #[test]
+    fn header_size_comes_from_the_settings() {
+        let l = setup();
+        let mut c = RgbCfg::default();
+        c.zones.insert("Board/0".into(), 16);
+        c.on = true;
+        c.zones.insert("RAM/0".into(), 50); // fixed: not touched
+        let s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
+        assert_eq!(s.devs.iter().map(|(_, d)| d.leds).collect::<Vec<_>>(), [2, 2, 16]);
+    }
+
+    #[test]
+    fn own_looks_only_without_sync() {
+        let mut c = RgbCfg::default();
+        apply(&mut c, Patch { dev: "RAM".into(), ..red() }, None);
+        assert_eq!(c.look("RAM"), &c.all);
+        apply(&mut c, Patch { sync: Some(false), ..Default::default() }, None);
+        assert_eq!(c.look("RAM").c1, "#FF0000");
+        assert_eq!(c.look("Board"), &c.all);
+    }
+
+    #[test]
+    fn bad_values_are_refused() {
+        let mut c = RgbCfg::default();
+        let all = c.all.clone();
+        apply(&mut c, Patch { fx: Some("strobe".into()), c1: Some("red".into()), brightness: Some(900), zone: Some(ZonePatch { dev: "x".into(), i: 0, leds: 5 }), ..Default::default() }, None);
+        assert_eq!((c.all.clone(), c.brightness, c.zones.len()), (all, 100, 0));
+        apply(&mut c, Patch { zone: Some(ZonePatch { dev: "x".into(), i: 0, leds: 9000 }), ..Default::default() }, Some(500));
+        assert_eq!(c.zones["x/0"], 500);
+    }
+
+    #[test]
+    fn a_still_look_is_repeated_now_and_then() {
+        let l = setup();
+        let mut c = RgbCfg::default();
+        apply(&mut c, red(), None);
+        let mut s = Session::open(Box::new(Fake(l.clone())), &c).unwrap();
+        let t = Instant::now();
+        s.draw(&c, t).unwrap();
+        s.draw(&c, t + RESEND).unwrap();
+        assert_eq!(l.borrow().writes.len(), 6);
+    }
+
+    #[test]
+    fn settings_from_a_file_are_checked() {
+        let bad = Look { fx: "x".into(), c1: "\"><img>".into(), c2: "".into(), speed: 0 };
+        let mut c = RgbCfg { all: bad.clone(), brightness: 500, ..Default::default() };
+        c.dev.insert("a".into(), bad.clone());
+        c.profiles.push(RgbProfile { all: bad, ..Default::default() });
+        sanitize(&mut c);
+        let ok = Look { speed: 1, ..Default::default() };
+        assert_eq!((&c.all, &c.dev["a"], &c.profiles[0].all, c.brightness), (&ok, &ok, &ok, 100));
+    }
+
+    #[test]
+    fn profiles() {
+        let op = |op: &str, name: &str| Patch { profile: op.into(), name: name.into(), ..Default::default() };
+        let mut c = RgbCfg::default();
+        apply(&mut c, red(), None);
+        apply(&mut c, op("save", " Night "), None);
+        apply(&mut c, op("save", "  "), None);
+        apply(&mut c, Patch { c1: Some("#00FF00".into()), brightness: Some(10), ..Default::default() }, None);
+        apply(&mut c, op("load", "Night"), None);
+        assert_eq!((c.all.c1.as_str(), c.brightness, c.profiles.len()), ("#FF0000", 100, 1));
+        apply(&mut c, op("save", "Night"), None);
+        assert_eq!(c.profiles.len(), 1);
+        apply(&mut c, op("delete", "Night"), None);
+        assert!(c.profiles.is_empty());
+    }
+}

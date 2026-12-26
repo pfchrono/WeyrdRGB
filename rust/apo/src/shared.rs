@@ -1,5 +1,5 @@
-//! What the Arcmix module in the Windows audio engine and the app exchange (both include this file):
-//! two small files in %ProgramData%\Arcmix. The audio engine runs in a sandbox (a less privileged
+//! What the WeyrdRGB module in the Windows audio engine and the app exchange (both include this file):
+//! two small files in %ProgramData%\WeyrdRGB. The audio engine runs in a sandbox (a less privileged
 //! AppContainer) that can open neither the app's objects nor a Global section of its own; the installer
 //! opens that folder to it.
 //!
@@ -15,7 +15,7 @@
 use std::sync::atomic::{AtomicU32, AtomicU64};
 
 /// The folder under %ProgramData%.
-pub const DIR: &str = "Arcmix";
+pub const DIR: &str = "WeyrdRGB";
 pub const CURVES: &str = "curves.bin";
 pub const LIVE: &str = "live.bin";
 /// wrap.txt — written by the installer (elevated, so users cannot change it): per line an endpoint GUID

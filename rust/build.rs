@@ -14,8 +14,8 @@ fn main() {
     let ico_path = root.join("assets").join("app.ico");
     println!("cargo:rerun-if-changed={}", ico_path.display());
     println!("cargo:rerun-if-changed=build.rs");
-    // the Arcmix audio-engine module is embedded (src/apomod.rs): build rust/apo first
-    let dll = root.join("rust").join("apo").join("target").join("release").join("arcmix_apo.dll");
+    // the WeyrdRGB audio-engine module is embedded (src/apomod.rs): build rust/apo first
+    let dll = root.join("rust").join("apo").join("target").join("release").join("weyrdrgb_apo.dll");
     println!("cargo:rerun-if-changed={}", dll.display());
     if !dll.is_file() {
         panic!("{} is missing: run `cargo build --release --offline` in rust/apo first", dll.display());
@@ -35,7 +35,7 @@ fn main() {
     res.extend(entry(RT_GROUP_ICON, 1, 0, &group_icon(&icons)));
     res.extend(entry(RT_VERSION, 1, LANG_EN, &version_info(&ver)));
 
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("arcmix.res");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("weyrdrgb.res");
     fs::write(&out, res).unwrap();
     println!("cargo:rustc-link-arg-bins={}", out.display());
 }
@@ -142,13 +142,13 @@ fn version_info(ver: &str) -> Vec<u8> {
         fixed.extend(v.to_le_bytes());
     }
     let strings = [
-        ("CompanyName", "Arcmix"),
-        ("FileDescription", "Arcmix"),
+        ("CompanyName", "WeyrdRGB"),
+        ("FileDescription", "WeyrdRGB"),
         ("FileVersion", ver),
-        ("InternalName", "Arcmix"),
+        ("InternalName", "WeyrdRGB"),
         ("LegalCopyright", "GNU GPL v3"),
-        ("OriginalFilename", "Arcmix.exe"),
-        ("ProductName", "Arcmix"),
+        ("OriginalFilename", "WeyrdRGB.exe"),
+        ("ProductName", "WeyrdRGB"),
         ("ProductVersion", ver),
     ];
     let nodes: Vec<Vec<u8>> = strings
