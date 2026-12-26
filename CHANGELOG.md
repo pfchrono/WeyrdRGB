@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (2026-12-26)
+
+### New
+
+- DeepFilterNet as a second noise suppression for the microphone
+
 ## 0.5.0 (2026-12-25)
 
 ### New
