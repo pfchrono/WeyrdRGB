@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 (2026-12-25)
+
+### New
+
+- Install into Program Files; updates and the light service come only from there
+
+### Fixed
+
+- A memory stick whose description comes damaged is asked again at once
+
 ## 0.3.0 (2026-12-25)
 
 ### New
