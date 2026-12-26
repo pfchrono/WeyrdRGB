@@ -25,6 +25,7 @@
   <div class="card">
     <div class="row"><div class="grow"><div class="rgbh">Lights</div><div class="sub" id="rgbInfo"></div></div><button class="sw" id="rgbOn" role="switch" aria-label="Lights"><i></i></button></div>
     <div class="slv"><span>Brightness</span><b id="rgbBriV"></b></div><div id="rgbBri" aria-label="Brightness"></div>
+    <div class="row" style="margin-top:8px"><div class="grow"><div>Dark while screens are off</div><div class="sub">When Windows turns the screens off to save power</div></div><button class="sw" id="swRgbSleep" role="switch" aria-label="Dark while screens are off"><i></i></button></div>
   </div>
   <div class="note hide" id="rgbErr">No lights found. Some brands still need OpenRGB, and it is not running.</div>
   <div class="note hide" id="rgbFree">OpenRGB is running, but none of these lights need it: WeyrdRGB drives them all itself. You can uninstall OpenRGB. Keep PawnIO if you have RGB memory.</div>
@@ -33,9 +34,9 @@
     <div class="seg" id="rgbSync"><button data-v="all">All together</button><button data-v="dev">Per device</button></div>
     <div class="ttl" style="margin-top:14px" id="rgbFor"></div>
     <div class="chips" id="rgbFx"></div>
-    <div class="ttl" style="margin-top:14px">Follow the sound</div>
+    <div class="ttl" style="margin-top:14px">Follow the sound or the screen</div>
     <div class="chips" id="rgbFxSnd"></div>
-    <div class="sub hide" id="rgbHears">Follows what this PC plays, never the microphone. Nothing is recorded.</div>
+    <div class="sub hide" id="rgbHears"></div>
     <div id="rgbColor">
       <div class="seg" id="rgbSlot" style="margin-top:12px"><button data-v="c1">First color</button><button data-v="c2">Second color</button></div>
       <div id="rgbSw"></div>

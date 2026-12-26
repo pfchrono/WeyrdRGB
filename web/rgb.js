@@ -7,9 +7,9 @@ window.RgbTab = function (h) {
   var last = null, looks = {}, rest = {}, mineT = 0, queue = {}, queueT = 0;
   var FX = [['static', 'Static'], ['gradient', 'Gradient'], ['breathe', 'Breathe'], ['heartbeat', 'Heartbeat'], ['fade', 'Fade'], ['wave', 'Wave'], ['wipe', 'Wipe'], ['chase', 'Chase'], ['comet', 'Comet'],
     ['scanner', 'Scanner'], ['twinkle', 'Twinkle'], ['fire', 'Fire'], ['aurora', 'Aurora'], ['ocean', 'Ocean'], ['cycle', 'Color cycle'], ['rainbow', 'Rainbow'], ['off', 'Dark'],
-    ['pulse', 'Pulse'], ['meter', 'Meter'], ['spectrum', 'Spectrum'], ['party', 'Party']];
+    ['pulse', 'Pulse'], ['meter', 'Meter'], ['spectrum', 'Spectrum'], ['party', 'Party'], ['screen', 'Screen']];
   // effects with a second colour, and those with colours of their own
-  var TWO = /^(gradient|fade|wave|wipe|chase|meter)$/, NONE = /^(fire|aurora|ocean|cycle|rainbow|off|spectrum|party)$/, HEARS = /^(pulse|meter|spectrum|party)$/;
+  var TWO = /^(gradient|fade|wave|wipe|chase|meter)$/, NONE = /^(fire|aurora|ocean|cycle|rainbow|off|spectrum|party|screen)$/, HEARS = /^(pulse|meter|spectrum|party|screen)$/;
   var SW = ['#FF0000', '#FF5A00', '#FFC800', '#00FF00', '#00FFC8', '#00A0FF', '#3000FF', '#8A2BFF', '#FF00C8', '#FFFFFF'];
   var KIND = { 0: 'Motherboard', 1: 'Memory', 2: 'Graphics card', 3: 'Cooler', 4: 'LED strip', 5: 'Keyboard', 6: 'Mouse', 7: 'Mouse mat', 8: 'Headset', 9: 'Headset stand', 10: 'Gamepad', 11: 'Light', 12: 'Speaker', 13: 'Virtual', 14: 'Drive', 15: 'Case' };
 
@@ -69,7 +69,7 @@ window.RgbTab = function (h) {
   var sendBri = throttle(function (v) { setRest({ brightness: v }); }, 50);
   var bri = Slider($('rgbBri'), { min: 0, max: 100, step: 1, key: 5, wheel: 5, onInput: function (v) { $('rgbBriV').textContent = v + '%'; sendBri(v); } });
 
-  // those that follow sound have a row of their own
+  // those that follow sound and the screen have a row of their own
   [false, true].forEach(function (snd) { $(snd ? 'rgbFxSnd' : 'rgbFx').innerHTML = FX.filter(function (f) { return HEARS.test(f[0]) === snd; }).map(function (f) { return '<button class="chip" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('');
     $(snd ? 'rgbFxSnd' : 'rgbFx').querySelectorAll('button').forEach(function (b) { b.onclick = function () { change({ fx: b.dataset.v }); }; });
   });
@@ -77,6 +77,7 @@ window.RgbTab = function (h) {
   $('rgbSw').querySelectorAll('button').forEach(function (b) { b.onclick = function () { setColor(b.dataset.v, true); }; });
   $('rgbSlot').querySelectorAll('button').forEach(function (b) { b.onclick = function () { slot = b.dataset.v; draw(true); }; });
   $('rgbOn').onclick = function () { setRest({ on: !R.on }); };
+  $('swRgbSleep').onclick = function () { setRest({ sleep: !R.sleep }); };
   $('rgbSync').querySelectorAll('button').forEach(function (b) { b.onclick = function () { setRest({ sync: b.dataset.v === 'all' }, true); }; });
   $('rgbHex').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') hexOk(); else if (e.key === 'Escape') { e.stopPropagation(); this.value = (look()[slot] || '').toUpperCase(); this.blur(); }
@@ -153,7 +154,7 @@ window.RgbTab = function (h) {
   function paint(l) {
     if (!R.on) return 'background:var(--tr)';
     var bg = { off: '#000', rainbow: 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f)', cycle: 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)', fire: 'linear-gradient(0deg,#ff9000,#ff2000,#300)', aurora: 'linear-gradient(120deg,#0f6,#0af,#80f)', ocean: 'linear-gradient(180deg,#00dcc8,#0014a0)', breathe: 'radial-gradient(' + l.c1 + ',#000)' };
-    bg.heartbeat = bg.twinkle = bg.pulse = bg.breathe; bg.spectrum = bg.rainbow; bg.party = bg.cycle; bg.comet = bg.scanner = 'linear-gradient(90deg,#000,' + l.c1 + ')';
+    bg.heartbeat = bg.twinkle = bg.pulse = bg.breathe; bg.spectrum = bg.rainbow; bg.party = bg.cycle; bg.screen = 'linear-gradient(135deg,#0af,#f0a 50%,#fc0)'; bg.comet = bg.scanner = 'linear-gradient(90deg,#000,' + l.c1 + ')';
     if (TWO.test(l.fx)) return 'background:linear-gradient(90deg,' + l.c1 + ',' + l.c2 + ')';
     return 'background:' + (bg[l.fx] || l.c1);
   }
@@ -270,7 +271,7 @@ window.RgbTab = function (h) {
     var l = look();
     if (!TWO.test(l.fx)) slot = 'c1';
     var colored = !NONE.test(l.fx), c = l[slot] || l.c1;
-    on('rgbOn', R.on);
+    on('rgbOn', R.on); on('swRgbSleep', R.sleep);
     $('rgbInfo').textContent = !R.devs.length ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
     hide('rgbFree', !(R.connected && R.devs.length && R.devs.every(function (d) { return d.own; })));
     hide('rgbErr', R.connected || !R.err || R.devs.length);
@@ -278,7 +279,8 @@ window.RgbTab = function (h) {
     bri.set(R.brightness); if (!bri.busy()) $('rgbBriV').textContent = R.brightness + '%';
     press('rgbSync', R.sync ? 'all' : 'dev');
     $('rgbFor').textContent = R.sync ? 'All devices' : (sel || 'Device');
-    press('rgbFx', l.fx); press('rgbFxSnd', l.fx); hide('rgbHears', !HEARS.test(l.fx)); press('rgbSlot', slot); press('rgbSw', c.toUpperCase());
+    press('rgbFx', l.fx); press('rgbFxSnd', l.fx); hide('rgbHears', !HEARS.test(l.fx));
+    $('rgbHears').textContent = l.fx === 'screen' ? 'Copies the colors of the main screen, left to right. No picture is kept.' : 'Follows what this PC plays, never the microphone. Nothing is recorded.'; press('rgbSlot', slot); press('rgbSw', c.toUpperCase());
     hide('rgbColor', !colored); hide('rgbSlot', !TWO.test(l.fx));
     hide('rgbSpeedBox', /^(static|gradient|off)$/.test(l.fx) || HEARS.test(l.fx));
     // the sliders keep their own values while these still make this colour (a weak colour has no exact hue)

@@ -1,18 +1,26 @@
 //! Lighting effects: the colours of a device's LEDs at a moment. Pure functions of time and of what
-//! the PC plays, so devices
+//! the PC plays and shows, so devices
 //! with the same look stay in step with each other.
 
 use serde::{Deserialize, Serialize};
 
 use super::{
     Rgb,
+    screen::{COLUMNS, Screen},
     sound::{BANDS, Sound},
 };
 
-pub const EFFECTS: [&str; 21] = [
+pub const EFFECTS: [&str; 22] = [
     "static", "gradient", "breathe", "heartbeat", "fade", "wave", "wipe", "chase", "comet", "scanner", "twinkle", "fire", "aurora", "ocean", "cycle", "rainbow", "off", "pulse",
-    "meter", "spectrum", "party",
+    "meter", "spectrum", "party", "screen",
 ];
+
+/// What the PC plays and shows, for the effects that follow it.
+#[derive(Clone, Debug, Default)]
+pub struct Around {
+    pub sound: Sound,
+    pub screen: Screen,
+}
 
 /// What a device shows.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -43,6 +51,11 @@ impl Look {
     pub fn hears(&self) -> bool {
         matches!(self.fx.as_str(), "pulse" | "meter" | "spectrum" | "party")
     }
+
+    /// It copies the main screen.
+    pub fn sees(&self) -> bool {
+        self.fx == "screen"
+    }
 }
 
 /// "#RRGGBB" → colour.
@@ -59,7 +72,8 @@ pub fn period(speed: i32) -> f64 {
 }
 
 /// The colours of `leds` LEDs, `phase` rounds into the effect; `brightness` 0..100.
-pub fn frame(look: &Look, leds: usize, phase: f64, brightness: i32, heard: &Sound) -> Vec<Rgb> {
+pub fn frame(look: &Look, leds: usize, phase: f64, brightness: i32, around: &Around) -> Vec<Rgb> {
+    let heard = &around.sound;
     let color = |s: &str| parse_color(s).unwrap_or([255, 255, 255]);
     let level = brightness.clamp(0, 100) as f64 / 100.0;
     // 0 → 1 → 0 over a round
@@ -126,6 +140,12 @@ pub fn frame(look: &Look, leds: usize, phase: f64, brightness: i32, heard: &Soun
             let v = heard.bands[i] as f64 * (1.0 - k) + heard.bands[(i + 1).min(BANDS - 1)] as f64 * k;
             scale(hue(x * 0.85), 0.04 + 0.96 * v * v)
         }),
+        "screen" => each(&|_, x| {
+            let at = (x * COLUMNS as f64 - 0.5).clamp(0.0, (COLUMNS - 1) as f64);
+            let (i, k) = (at as usize, at.fract() as f32);
+            let (a, b) = (around.screen[i], around.screen[(i + 1).min(COLUMNS - 1)]);
+            std::array::from_fn(|c| ((a[c] * (1.0 - k) + b[c] * k) * 255.0).round() as u8)
+        }),
         // another colour with every beat, far from the last one
         "party" => whole(hue(heard.beats as f64 * 0.382), 0.2 + 0.8 * heard.beat as f64),
         "rainbow" => (0..leds).map(|i| scale(hue(phase + i as f64 / leds as f64), level)).collect(),
@@ -171,7 +191,7 @@ mod tests {
     use super::*;
 
     fn frame(look: &Look, leds: usize, phase: f64, brightness: i32) -> Vec<Rgb> {
-        super::frame(look, leds, phase, brightness, &Sound::default())
+        super::frame(look, leds, phase, brightness, &Around::default())
     }
 
     fn look(fx: &str) -> Look {
@@ -219,7 +239,7 @@ mod tests {
     /// What moves is seen on a light with a single LED too, without jumps from one picture to the next.
     #[test]
     fn moving_effects_move() {
-        for fx in EFFECTS.into_iter().filter(|f| look(f).animated() && !look(f).hears()) {
+        for fx in EFFECTS.into_iter().filter(|f| look(f).animated() && !look(f).hears() && !look(f).sees()) {
             for n in [1, 6, 48] {
                 let all: Vec<_> = (0..800).map(|i| frame(&look(fx), n, i as f64 / 200.0, 100)).collect();
                 assert!(all.iter().any(|f| *f != all[0]), "{fx} stands still on {n}");
@@ -231,7 +251,7 @@ mod tests {
 
     #[test]
     fn sound_effects_follow_sound() {
-        let loud = Sound { bands: [1.0; BANDS], level: 1.0, beat: 1.0, beats: 1 };
+        let loud = Around { sound: Sound { bands: [1.0; BANDS], level: 1.0, beat: 1.0, beats: 1 }, ..Default::default() };
         let sum = |f: Vec<Rgb>| f.iter().flatten().map(|v| *v as u32).sum::<u32>();
         for fx in EFFECTS.into_iter().filter(|f| look(f).hears()) {
             for n in [1, 6, 48] {
@@ -240,9 +260,19 @@ mod tests {
             }
         }
         // half as loud: the first half of the LEDs
-        let half = Sound { level: 0.5, ..Sound::default() };
+        let half = Around { sound: Sound { level: 0.5, ..Default::default() }, ..Default::default() };
         let f = super::frame(&look("meter"), 4, 0.0, 100, &half);
         assert!(f[1].iter().any(|v| *v > 100) && f[2].iter().all(|v| *v < 12), "{f:?}");
+    }
+
+    #[test]
+    fn the_screen_from_left_to_right() {
+        let mut a = Around::default();
+        a.screen[..COLUMNS / 2].fill([1.0, 0.0, 0.0]);
+        a.screen[COLUMNS / 2..].fill([0.0, 0.0, 1.0]);
+        let f = super::frame(&look("screen"), 6, 0.0, 100, &a);
+        assert_eq!((f[0], f[5]), ([255, 0, 0], [0, 0, 255]));
+        assert_eq!(super::frame(&look("screen"), 1, 0.0, 50, &a), [[64, 0, 64]]);
     }
 
     #[test]

@@ -2,10 +2,7 @@
 //! output, heard as a loopback. Never a microphone, and nothing is kept but these few numbers.
 
 use std::{
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -14,9 +11,9 @@ use windows::Win32::{
     System::Com::CLSCTX_ALL,
 };
 
+use super::worker::Worker;
 use crate::{
     audio::com,
-    logf,
     rnnoise::{Cpx, FRAME, FREQ, WINDOW, Work, apply_window, forward},
     router::wasapi,
 };
@@ -154,8 +151,7 @@ impl Analyser {
 }
 
 static NOW: Mutex<Sound> = Mutex::new(Sound { bands: [0.0; BANDS], level: 0.0, beat: 0.0, beats: 0 });
-static WANTED: AtomicBool = AtomicBool::new(false);
-static RUNNING: AtomicBool = AtomicBool::new(false);
+static WORKER: Worker = Worker::new("rgb-sound");
 
 pub fn now() -> Sound {
     *NOW.lock().unwrap_or_else(|p| p.into_inner())
@@ -165,63 +161,26 @@ fn set(s: Sound) {
     *NOW.lock().unwrap_or_else(|p| p.into_inner()) = s;
 }
 
-/// Called all the time by the lights' thread: listens only while a look needs it.
+/// Listens only while a look needs it.
 pub fn want(on: bool) {
-    WANTED.store(on, Ordering::Release);
-    if on && !RUNNING.swap(true, Ordering::AcqRel) {
-        struct Over;
-        impl Drop for Over {
-            fn drop(&mut self) {
-                set(Sound::default());
-                RUNNING.store(false, Ordering::Release);
-            }
-        }
-        let over = Over; // dropped with the closure if the thread cannot start
-        let _ = std::thread::Builder::new().name("rgb-sound".into()).spawn(move || {
-            let _over = over;
-            crate::util::safely("rgb-sound", listen);
-        });
-    }
+    WORKER.want(on, listen, || set(Sound::default()));
 }
 
-fn wanted() -> bool {
-    WANTED.load(Ordering::Acquire)
-}
-
-fn listen() {
+fn listen() -> Result<(), String> {
     let _thread = wasapi::audio_thread();
     let mut en = com::Enum::default();
-    let mut told = String::new();
-    while wanted() {
-        let from = Instant::now();
-        let r = match en.get() {
-            Some(en) => {
-                let id = com::default_id(en, eRender);
-                let (mut check, mut same) = (Instant::now(), true);
-                hear(en, &id, &mut || {
-                    // another default output: start over with that one (`hear` asks more than once)
-                    if check.elapsed() > Duration::from_secs(1) {
-                        check = Instant::now();
-                        same &= com::default_id(en, eRender) == id;
-                    }
-                    same && wanted()
-                })
-            }
-            None => Err("no audio device enumerator".into()),
-        };
-        if let Err(e) = r {
-            set(Sound::default());
-            // the same error over and over is told once
-            if e != told || from.elapsed() > Duration::from_secs(60) {
-                logf!("rgb: cannot hear what plays: {e}");
-                told = e;
-            }
-            let from = Instant::now();
-            while wanted() && from.elapsed() < Duration::from_secs(3) {
-                std::thread::sleep(Duration::from_millis(100));
-            }
+    let en = en.get().ok_or("no audio device enumerator")?;
+    let id = com::default_id(en, eRender);
+    let (mut check, mut same) = (Instant::now(), true);
+    hear(en, &id, &mut || {
+        // another default output: start over with that one (`hear` asks more than once)
+        if check.elapsed() > Duration::from_secs(1) {
+            check = Instant::now();
+            same &= com::default_id(en, eRender) == id;
         }
-    }
+        same && WORKER.wanted()
+    })
+    .inspect_err(|_| set(Sound::default())) // no beat stays on
 }
 
 /// An open stream can keep the PC from sleeping: after this long without sound it is closed, and

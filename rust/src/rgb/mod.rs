@@ -1,14 +1,17 @@
 //! Lighting: one thread owns the hardware connection and draws the chosen looks on every device found.
 
 pub mod conflicts;
+mod display;
 mod effects;
 pub mod game;
 mod helper;
 mod lights;
 mod openrgb;
 pub mod service;
+mod screen;
 mod sound;
 mod usb;
+mod worker;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -19,7 +22,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub use effects::Look;
-use effects::{EFFECTS, frame, parse_color, period};
+use effects::{Around, EFFECTS, frame, parse_color, period};
 
 use crate::{config, logf, server};
 
@@ -97,11 +100,13 @@ pub struct RgbCfg {
     pub zones: BTreeMap<String, u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<RgbProfile>,
+    /// dark while Windows has the screens off
+    pub sleep: bool,
 }
 
 impl Default for RgbCfg {
     fn default() -> Self {
-        RgbCfg { on: false, sync: true, all: Look::default(), dev: BTreeMap::new(), brightness: 100, zones: BTreeMap::new(), profiles: Vec::new() }
+        RgbCfg { on: false, sync: true, all: Look::default(), dev: BTreeMap::new(), brightness: 100, zones: BTreeMap::new(), profiles: Vec::new(), sleep: true }
     }
 }
 
@@ -161,6 +166,7 @@ pub struct Patch {
     on: Option<bool>,
     sync: Option<bool>,
     brightness: Option<i32>,
+    sleep: Option<bool>,
     /// the device the look below is for ("" — all)
     dev: String,
     fx: Option<String>,
@@ -239,6 +245,9 @@ fn apply(c: &mut RgbCfg, p: Patch, zone_max: Option<u32>) {
     let look_changed = p.changes_look();
     if let Some(v) = p.sync {
         c.sync = v;
+    }
+    if let Some(v) = p.sleep {
+        c.sleep = v;
     }
     if let Some(v) = p.brightness {
         c.brightness = v.clamp(0, 100);
@@ -334,6 +343,7 @@ pub struct StateJson {
     on: bool,
     sync: bool,
     brightness: i32,
+    sleep: bool,
     all: Look,
     connected: bool,
     err: String,
@@ -386,6 +396,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         on: c.on,
         sync: c.sync,
         brightness: c.brightness,
+        sleep: c.sleep,
         all: c.all.clone(),
         connected: s.connected,
         err: s.err.clone(),
@@ -526,7 +537,7 @@ impl Session {
             self.tracks.clear();
             self.controlled = true;
         }
-        let heard = sound::now();
+        let around = Around { sound: sound::now(), screen: screen::now() };
         for (k, d) in &self.devs {
             let look = c.look(k);
             let t = self.tracks.entry(k.clone()).or_insert_with(|| Track { shown: Vec::new(), sent: now, at: now, phase: 0.0 });
@@ -536,7 +547,7 @@ impl Session {
             }
             t.at = now;
             t.phase = if look.animated() { (t.phase + past.as_secs_f64() / period(look.speed)) % ROUNDS } else { 0.0 };
-            let f = frame(look, d.leds, t.phase, c.brightness, &heard);
+            let f = frame(look, d.leds, t.phase, c.brightness, &around);
             if f != t.shown || now.duration_since(t.sent) >= RESEND {
                 self.b.write(d.id, &f)?;
                 (t.shown, t.sent) = (f, now);
@@ -571,6 +582,7 @@ pub fn start() {
     std::thread::Builder::new()
         .name("rgb".into())
         .spawn(|| {
+            display::watch();
             // a panic in a pass drops the connection and starts over
             while !STOP.load(Ordering::Acquire) {
                 crate::util::safely("rgb", run);
@@ -594,6 +606,7 @@ fn run() {
     // the look of a running game covers the chosen one
     let mut playing: Option<String> = None;
     let mut look_at = Instant::now();
+    let mut dark = false;
     let mut last = Instant::now();
     let mut woke = None;
     while !STOP.load(Ordering::Acquire) {
@@ -619,14 +632,19 @@ fn run() {
         let game = shared().playing.exe().map(str::to_string);
         let g = config::generation();
         let mut rescan = false;
-        if g != seen || game != playing {
+        let off = display::off();
+        if g != seen || game != playing || off != dark {
+            dark = off;
             if game != playing {
                 logf!("rgb: {}", game.as_deref().map_or("the look from before the game".into(), |e| format!("the look for {e}")));
                 playing = game;
                 server::notify_subs();
             }
             seen = g;
-            let n = config::with(|c| game::covered(&c.rgb, playing.as_deref()));
+            let mut n = config::with(|c| game::covered(&c.rgb, playing.as_deref()));
+            if dark && n.sleep {
+                (n.sync, n.all.fx) = (true, "off".into());
+            }
             rescan = n.zones != c.zones || n.on && !c.on; // off, the headers are left alone too
             c = n;
         }
@@ -646,9 +664,11 @@ fn run() {
                 session = None;
             }
         }
-        sound::want(session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| c.look(k).hears())));
+        let chosen = |f: fn(&Look) -> bool| session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| f(c.look(k))));
+        sound::want(chosen(Look::hears));
+        screen::want(chosen(Look::sees));
         // nothing moves: a few looks a second at the settings are enough
-        let moving = session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| c.look(k).animated()));
+        let moving = chosen(Look::animated);
         std::thread::sleep(Duration::from_millis(if moving { 20 } else { 60 }));
     }
 }
