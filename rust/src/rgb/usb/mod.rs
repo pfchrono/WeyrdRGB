@@ -4,6 +4,7 @@
 mod aura;
 mod corsair;
 mod corsair_models;
+mod lianli;
 mod logitech;
 mod nzxt;
 mod razer;
@@ -118,7 +119,7 @@ const MODELS: &[Model] = &[
 ];
 
 fn models() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model))
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model)).chain(lianli::MODELS)
 }
 
 fn model_of(h: &HidIface) -> Option<&'static Model> {
