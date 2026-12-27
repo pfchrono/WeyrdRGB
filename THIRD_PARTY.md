@@ -8,6 +8,36 @@ WeyrdRGB is a fork of [Arcmix](https://github.com/Fenderenko/Arcmix) by Fenderen
 and the module in the Windows audio engine are its code, changed since. Licensed under the GNU GPL v3, the same text as
 [LICENSE](LICENSE).
 
+## OpenChatMix — MIT
+
+`rust/src/voice.rs` (quiet voices, held notes and whispers under DeepFilterNet) is a port to Rust from
+[OpenChatMix](https://github.com/Swiftlyx/OpenChatMix) by Swiftlyx, 4.2; the place of the tray icon on a taskbar laid out from right to
+left (`rust/src/tray.rs`) follows it too.
+
+```
+MIT License
+
+Copyright (c) 2026 Swiftlyx
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## OpenRGB — GPL-2.0-or-later
 
 The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)

@@ -48,7 +48,7 @@ needed for the equalizer or the microphone.
 - Noise suppression, compressor, noise gate and limit inside Windows: every app that records the microphone gets the
   processed voice, without a virtual cable.
 - Two noise suppressors to choose from, both on any processor: RNNoise (light, +20 ms) and DeepFilterNet 3 (takes out
-  more typing and voices around you, +40 ms).
+  more typing and voices around you, +40 ms; quiet voices, held notes and whispers come through).
 - NVIDIA noise and echo removal (RTX cards) and VST plugins, through a virtual cable.
 - Mute hotkey, push-to-talk, "hear yourself".
 
