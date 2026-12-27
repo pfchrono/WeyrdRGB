@@ -11,7 +11,7 @@ and the module in the Windows audio engine are its code, changed since. Licensed
 ## OpenRGB — GPL-2.0-or-later
 
 The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to Rust of controllers from [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB)
-(commit 68d357c; Razer, SteelSeries, Corsair on USB and Logitech: commit be4e3c0), by these authors and other contributors:
+(commit 68d357c; Razer, SteelSeries, Corsair on USB, Logitech and the brands after it: commit be4e3c0), by these authors and other contributors:
 
 - `sony.rs`: SonyDualSenseController by Flora Aubry
 - `steelseries.rs`: SteelSeriesController by Eric Samuelson (Edbgon), Chris M (Dr_No), Paul K. Gerke, Filipe S. (filipesn), Joseph East (dripsnek),
@@ -20,6 +20,11 @@ The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to 
 - `corsair.rs`, `corsair_models.rs`: CorsairLightingNodeController and CorsairPeripheralController by Adam Honse (CalcProgrammer1), CorsairPeripheralV2Controller by Chris M (Dr_No),
   CorsairVoidController by Derek Ross
 - `logitech.rs`: LogitechController by TheRogueZeta, Eric Samuelson (Edbgon), Cheerpipe, Chris M (Dr_No) and Adam Honse (CalcProgrammer1)
+- `hyperx.rs`: HyperXKeyboardController, HyperXMouseController, HyperXMousematController and HyperXMicrophoneV2Controller by Adam Honse (CalcProgrammer1),
+  KundaPanda (vojdo), Derek Huber, Volodymyr Nazarchuk (Vavooon), Mike White (kamaaina), carlos jordao, Ricardo Amorim, Santeri Pikarinen (santeri3700),
+  Morgan Guimard (morg), Matt Silva (thesilvanator) and Logan Phillips (Eclipse)
+- `nzxt.rs`: NZXTHue1Controller, NZXTHue2Controller, NZXTKrakenController and NZXTMouseController by Adam Honse (CalcProgrammer1), Martin Hartl (inlart) and Ferrah Aiko
+- `lianli.rs`: LianLiController by Oliver P, Luca Lovisa, Will Kennedy, Simon McKenna, Chris M (Dr_No) and Michael Losert (not its LianLiUniHubSLController, GPL-2.0-only)
 - `aura.rs`: AsusAuraUSBController by Martin Hartl (inlart)
 - `drives.rs`: SeagateController by Adam Honse (CalcProgrammer1)
 - `memory.rs`: CorsairDRAMController by Adam Honse (CalcProgrammer1) and Erik Gilling (konkers)
