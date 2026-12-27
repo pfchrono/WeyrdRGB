@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.18.0 (2026-12-26)
+
+### New
+
+- The RGB tab in all nine languages, devices nobody tried yet are marked and can be reported
+- A split program keeps its sound when its output fails
+- Lights of NZXT devices, ported from OpenRGB
+- Lights of Lian Li devices, ported from OpenRGB
+- Lights of HyperX devices, ported from OpenRGB
+- Lights of Roccat devices, ported from OpenRGB
+- Lights of Cooler Master devices, ported from OpenRGB
+
+### Fixed
+
+- A device that fails again after a few frames is retried less and less
+
 ## 0.17.0 (2026-12-26)
 
 ### New
