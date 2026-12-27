@@ -149,6 +149,7 @@ struct Open {
     kind: u32,
     name: String,
     drv: Box<dyn Driver>,
+    since: Instant,
 }
 
 pub struct Usb {
@@ -163,6 +164,8 @@ pub struct Usb {
 const LOOK: Duration = Duration::from_secs(3);
 /// Seconds until the next try after one failure, two, more: each try takes every device over again.
 const RETRY: [u64; 3] = [10, 30, 300];
+/// A device that worked this long is given its failures back: some take a few frames before they fail again.
+const PROVEN: Duration = Duration::from_secs(60);
 
 fn note_failure(failed: &mut HashMap<String, (usize, Instant)>, path: String, now: Instant) {
     let e = failed.entry(path).or_insert((0, now));
@@ -195,7 +198,7 @@ impl Usb {
             match port.ok_or("cannot be opened".to_string()).and_then(|p| (m.open)(Box::new(p), &h)) {
                 Ok(drv) => {
                     logf!("rgb: own driver for {name}");
-                    self.open.push(Open { id: self.next_id, path: h.path, kind: m.kind, name, drv });
+                    self.open.push(Open { id: self.next_id, path: h.path, kind: m.kind, name, drv, since: now });
                     self.next_id += 1;
                     self.changed = true;
                 }
@@ -246,7 +249,7 @@ impl Backend for Usb {
 
     fn write(&mut self, id: u32, colors: &[Rgb]) -> Result<(), String> {
         self.on(id, |d| d.write(colors))?;
-        if let Some(o) = self.open.iter().find(|o| o.id == id) {
+        if let Some(o) = self.open.iter().find(|o| o.id == id && o.since.elapsed() >= PROVEN) {
             self.failed.remove(&o.path); // it works
         }
         Ok(())
@@ -319,7 +322,7 @@ mod tests {
 
     #[test]
     fn a_failing_device_is_tried_less_and_less() {
-        struct Broken;
+        struct Broken(bool);
         impl Driver for Broken {
             fn zones(&self) -> Vec<Zone> {
                 vec![fixed("z", 1)]
@@ -328,17 +331,24 @@ mod tests {
                 Ok(())
             }
             fn write(&mut self, _: &[Rgb]) -> Result<(), String> {
-                Err("stuck".into())
+                if std::mem::take(&mut self.0) { Ok(()) } else { Err("stuck".into()) }
             }
         }
         let mut u = Usb { open: Vec::new(), next_id: 0, failed: HashMap::new(), look: Instant::now(), changed: false };
         for wait in [10, 30, 300, 300] {
-            u.open.push(Open { id: 7, path: "p".into(), kind: 0, name: "x".into(), drv: Box::new(Broken) });
+            u.open.push(Open { id: 7, path: "p".into(), kind: 0, name: "x".into(), drv: Box::new(Broken(true)), since: Instant::now() });
             u.take_control(7).unwrap();
+            // the first frame goes well: that alone proves nothing
+            u.write(7, &[[0; 3]]).unwrap();
             u.write(7, &[[0; 3]]).unwrap();
             assert!(u.open.is_empty() && std::mem::take(&mut u.changed));
             let left = u.failed["p"].1 - Instant::now();
             assert!(left.as_secs().abs_diff(wait) <= 1, "{left:?}");
+        }
+        if let Some(long_ago) = Instant::now().checked_sub(PROVEN) {
+            u.open.push(Open { id: 7, path: "p".into(), kind: 0, name: "x".into(), drv: Box::new(Broken(true)), since: long_ago });
+            u.write(7, &[[0; 3]]).unwrap();
+            assert!(u.failed.is_empty(), "it worked for a while");
         }
     }
 

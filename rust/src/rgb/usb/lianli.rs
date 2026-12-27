@@ -270,8 +270,8 @@ impl Strimer {
             let (now, later) = rest.split_at(rest.len().min(strip(i)));
             rest = later;
             self.send(&[ID, 0x30 | i as u8], now)?;
-            // OpenRGB's Direct mode leaves speed, direction and brightness at 0, and this is what it makes of them
-            self.send(&[ID, 0x10 | i as u8, 0x01, 0x02, 0x01, 0x08], &[])?;
+            // the last one is the brightness, 100%. OpenRGB sends 0x08 here, which its own table calls 0% and its Off mode uses too
+            self.send(&[ID, 0x10 | i as u8, 0x01, 0x02, 0x01, 0x00], &[])?;
         }
         self.send(&[ID, 0x2c, 0x0f, 0xff], &[])?;
         self.sent = Some(Instant::now());
@@ -506,7 +506,7 @@ mod tests {
             let rbg: Vec<u8> = c[at..at + n].iter().flat_map(|c| [c[0], c[2], c[1]]).collect();
             at += n;
             assert_eq!(sent[2 * usize::from(z)], padded(&[&[0xe0, 0x30 + z], &rbg], 255));
-            assert_eq!(sent[2 * usize::from(z) + 1], padded(&[&[0xe0, 0x10 + z, 0x01, 0x02, 0x01, 0x08]], 255));
+            assert_eq!(sent[2 * usize::from(z) + 1], padded(&[&[0xe0, 0x10 + z, 0x01, 0x02, 0x01, 0x00]], 255));
         }
         assert_eq!((at, &sent[24]), (282, &padded(&[&[0xe0, 0x2c, 0x0f, 0xff]], 255)));
         // too early: it waits, and only the newest is shown
