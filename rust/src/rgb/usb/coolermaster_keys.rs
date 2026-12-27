@@ -49,19 +49,21 @@ pub enum Start {
 
 /// Milliseconds for an answer. OpenRGB waits for it without an end.
 const ANSWER: u32 = 100;
+/// So many missing answers, and it is let go for a while.
+const MISSED: u32 = 5;
 
 pub fn first(w: Link, keys: &'static Keys) -> Result<Box<dyn Driver>, String> {
-    let w = Talk::new(w, ANSWER);
+    let w = Talk::strict(w, ANSWER, MISSED);
     w.ask(&[0x41])?;
     w.ask(&[0x01, 0x02])?; // the firmware
     Ok(Box::new(First { w, keys, begun: false }))
 }
 
 pub fn second(w: Link, keys: &'static Keys, start: Start) -> Result<Box<dyn Driver>, String> {
-    let w = Talk::new(w, ANSWER);
+    let w = Talk::strict(w, ANSWER, MISSED);
     w.ask(&[0x41])?;
     w.ask(&[0x12, 0x20])?; // the firmware
-    Ok(Box::new(Second { w, keys, start, begun: false }))
+    Ok(Box::new(Second { w, keys, start, own: None, begun: false }))
 }
 
 struct First {
@@ -107,6 +109,8 @@ struct Second {
     w: Talk,
     keys: &'static Keys,
     start: Start,
+    /// the profile it had before us
+    own: Option<u8>,
     begun: bool,
 }
 
@@ -153,7 +157,11 @@ impl Driver for Second {
 
     fn take_control(&mut self) -> Result<(), String> {
         self.begun = true;
-        self.all(&[&[0x41, 0x80], &[0x52], &[0x56, 0x81, 0, 0, 0x01, 0, 0, 0, 0x01, 0, 0, 0, 0x88, 0x88, 0x88, 0x88], &[0x41, 0x80], APPLY])
+        self.all(&[&[0x41, 0x80]])?;
+        // which profile is on; not one of the user's five: ours, left on by a program that crashed
+        let now = self.w.ask(&[0x52])?.filter(|r| r.len() > 5 && r[1..3] == [0x52, 0]).map(|r| r[5]).filter(|p| (1..=5).contains(p));
+        self.own = self.own.or(now);
+        self.all(&[&[0x56, 0x81, 0, 0, 0x01, 0, 0, 0, 0x01, 0, 0, 0, 0x88, 0x88, 0x88, 0x88], &[0x41, 0x80], APPLY])
     }
 
     fn write(&mut self, colors: &[Rgb]) -> Result<(), String> {
@@ -169,7 +177,13 @@ impl Driver for Second {
     }
 
     fn release(&mut self) -> Result<(), String> {
-        if std::mem::take(&mut self.begun) { self.all(&[&[0x41]]) } else { Ok(()) }
+        if !std::mem::take(&mut self.begun) {
+            return Ok(());
+        }
+        if let (Some(p), Start::Profile(_) | Start::Fifth(_)) = (self.own, self.start) {
+            self.all(&[&[0x51, 0, 0, 0, p]])?;
+        }
+        self.all(&[&[0x41]])
     }
 }
 
@@ -327,6 +341,36 @@ pub static CK552: Keys = Keys { leds: &[
 mod tests {
     use super::{super::tests::Fake, *};
 
+    fn awake() -> Fake {
+        let w = Fake::default();
+        w.0.borrow_mut().awake = true;
+        w
+    }
+
+    #[test]
+    fn a_silent_keyboard_is_let_go() {
+        let w = awake();
+        let mut d = second(Box::new(w.clone()), &SK622, Start::Long(9)).unwrap();
+        d.take_control().unwrap();
+        w.0.borrow_mut().awake = false;
+        assert!(d.write(&[]).is_err());
+    }
+
+    #[test]
+    fn the_users_profile_comes_back() {
+        for (was, back) in [(2, Some(2)), (0x0c, None)] {
+            let w = awake();
+            let mut d = second(Box::new(w.clone()), &SK630, Start::Profile(0x0c)).unwrap();
+            w.0.borrow_mut().replies.push((vec![0, 0x52], vec![0, 0x52, 0, 0, 0, was]));
+            d.take_control().unwrap();
+            d.write(&[]).unwrap();
+            sent(&w);
+            d.release().unwrap();
+            let want = back.map(|p| vec![0, 0x51, 0, 0, 0, p]).into_iter().chain([vec![0, 0x41]]).collect::<Vec<_>>();
+            assert_eq!(sent(&w), want);
+        }
+    }
+
     fn sent(w: &Fake) -> Vec<Vec<u8>> {
         std::mem::take(&mut w.0.borrow_mut().sent)
     }
@@ -347,7 +391,7 @@ mod tests {
     #[test]
     fn first_generation() {
         for keys in [&PRO_S, &PRO_L] {
-            let w = Fake::default();
+            let w = awake();
             let mut d = first(Box::new(w.clone()), keys).unwrap();
             assert_eq!(sent(&w), [vec![0, 0x41], vec![0, 0x01, 0x02]]);
             d.take_control().unwrap();
@@ -384,7 +428,7 @@ mod tests {
             (&MK750, Start::Short, vec![layer(0x0a)[..15].to_vec()]),
         ];
         for (keys, start, want) in cases {
-            let w = Fake::default();
+            let w = awake();
             let mut d = second(Box::new(w.clone()), keys, start).unwrap();
             assert_eq!(sent(&w), [vec![0, 0x41], vec![0, 0x12, 0x20]]);
             d.take_control().unwrap();

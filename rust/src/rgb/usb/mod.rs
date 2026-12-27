@@ -294,6 +294,8 @@ mod tests {
         pub replies: Vec<(Vec<u8>, Vec<u8>)>,
         pub waiting: VecDeque<Vec<u8>>,
         pub feature: Option<Vec<u8>>,
+        /// something comes back whatever is sent
+        pub awake: bool,
     }
 
     #[derive(Clone, Default)]
@@ -313,7 +315,9 @@ mod tests {
             Wire::write(self, r)
         }
         fn read(&self, _: u32) -> Option<Vec<u8>> {
-            self.0.borrow_mut().waiting.pop_front()
+            let mut l = self.0.borrow_mut();
+            let awake = l.awake;
+            l.waiting.pop_front().or_else(|| awake.then(|| vec![0; 65]))
         }
         fn get_feature(&self) -> Option<Vec<u8>> {
             self.0.borrow_mut().feature.take()

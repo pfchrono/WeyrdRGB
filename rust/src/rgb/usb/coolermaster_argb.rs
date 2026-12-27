@@ -74,6 +74,8 @@ struct Target {
     /// None — first generation, the user says how many lights there are
     sub: Option<u8>,
     leds: u32,
+    /// the length the controller keeps for it
+    kept: u32,
 }
 
 const GEN1_MIN: u32 = 6;
@@ -105,13 +107,13 @@ impl A1 {
             match a.command(0x0b, 0x01, &[mask])?.map(|r| r[4]) {
                 Some(1) => {
                     let leds = a.command(0x06, 0x01, &[mask])?.map_or(0, |r| r[5]);
-                    a.targets.push(Target { port, sub: None, leds: u32::from(leds).clamp(GEN1_MIN, TARGET_MAX) });
+                    a.targets.push(Target { port, sub: None, leds: u32::from(leds).clamp(GEN1_MIN, TARGET_MAX), kept: leds.into() });
                 }
                 Some(0) => {
                     // an empty port may not answer
                     let r = a.command(0x07, 0x01, &[mask])?.unwrap_or_else(|| vec![0; 64]);
                     let found = r[5..].chunks_exact(2).take(r[4].min(5).into()).filter(|d| d[0] != 0 && d[1] != 0);
-                    a.targets.extend(found.map(|d| Target { port, sub: Some(d[0]), leds: u32::from(d[1]).min(TARGET_MAX) }));
+                    a.targets.extend(found.map(|d| Target { port, sub: Some(d[0]), leds: u32::from(d[1]).min(TARGET_MAX), kept: 0 }));
                 }
                 _ => continue,
             }
@@ -159,13 +161,14 @@ impl A1 {
     }
 
     fn cycle(&mut self) -> Result<(), String> {
-        self.sent = Instant::now();
         let mut rest = &self.shown[..];
         for t in &self.targets {
             let (now, later) = rest.split_at(rest.len().min(t.leds as usize));
             rest = later;
             self.frame(1 << t.port, t.sub.unwrap_or(0), now)?;
         }
+        // from its end: with many targets a round takes longer than KEEP
+        self.sent = Instant::now();
         Ok(())
     }
 }
@@ -184,10 +187,11 @@ impl Driver for A1 {
             return Ok(());
         }
         let refused = || "the controller does not switch to realtime".to_string();
-        let black = |n| (0..n).try_for_each(|_| self.frame(0xff, 0xff, &[]));
         if !self.realtime(true)? {
             return Err(refused());
         }
+        self.live = true; // whatever fails now, it is to leave realtime again
+        let black = |n| (0..n).try_for_each(|_| self.frame(0xff, 0xff, &[]));
         black(2)?;
         let second = Instant::now();
         if !self.realtime(true)? {
@@ -195,18 +199,25 @@ impl Driver for A1 {
         }
         black(5)?;
         std::thread::sleep(BEGIN.saturating_sub(second.elapsed()));
-        self.live = true;
         Ok(())
     }
 
     /// The controller takes the number as two factors of its 60 lights.
     fn resize(&mut self, zone: usize, leds: u32) {
-        let _ = self.release();
         let Some(t) = self.targets.get_mut(zone).filter(|t| t.sub.is_none()) else { return };
-        t.leds = leds.clamp(GEN1_MIN, TARGET_MAX);
-        let a = TARGET_MAX.div_ceil(t.leds);
-        let data = [1 << t.port, a as u8, (TARGET_MAX / a) as u8];
-        let _ = self.command(0x06, 0x02, &data);
+        let leds = leds.clamp(GEN1_MIN, TARGET_MAX);
+        let a = TARGET_MAX.div_ceil(leds);
+        let kept = t.kept == TARGET_MAX / a;
+        t.leds = leds;
+        let port = t.port;
+        // the controller stores it: only what is new, and never in the middle of colours
+        if kept || self.release().is_err() {
+            return;
+        }
+        let data = [1 << port, a as u8, (TARGET_MAX / a) as u8];
+        if let Ok(Some(_)) = self.command(0x06, 0x02, &data) {
+            self.targets[zone].kept = TARGET_MAX / a;
+        }
     }
 
     fn idle(&mut self) -> Result<(), String> {
@@ -220,12 +231,13 @@ impl Driver for A1 {
 
     fn release(&mut self) -> Result<(), String> {
         self.shown.clear();
-        if !std::mem::take(&mut self.live) {
+        if !self.live {
             return Ok(());
         }
         for _ in 0..2 {
             std::thread::sleep(QUIET);
             if self.realtime(false)? {
+                self.live = false;
                 return Ok(());
             }
         }
@@ -315,6 +327,10 @@ mod tests {
         assert!(sent(&w).iter().all(|r| r[3] == 0x01), "opening only asks");
         let z: Vec<_> = d.zones().into_iter().map(|z| (z.name, z.min, z.max, z.leds)).collect();
         assert_eq!(z, [("Port 1 (Gen1)".into(), 6, 60, 20), ("Port 2, Gen2 Subport 1".into(), 8, 8, 8), ("Port 2, Gen2 Subport 3".into(), 16, 16, 16)]);
+        d.resize(0, 25); // kept as 3 times 20 already
+        assert!(sent(&w).is_empty() && d.zones()[0].leds == 25);
+        d.resize(0, 30);
+        assert_eq!(sent(&w), [[0, 0x80, 0x06, 0x02, 1, 2, 30]]);
         d.resize(0, 25);
         assert_eq!(sent(&w), [[0, 0x80, 0x06, 0x02, 1, 3, 20]]);
 

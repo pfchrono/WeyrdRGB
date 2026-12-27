@@ -123,6 +123,8 @@ pub fn build(w: Link, family: Family) -> Result<Box<dyn Driver>, String> {
             let w = Talk::new(w, 250);
             w.ask(&[0x44, 0x81, 0x02])?;
             let own = w.ask(&[0x4c, 0x81, 0x07])?.filter(|r| r.len() > 4 && r[1..3] == [0x4c, 0x81]).map(|r| r[4]);
+            // 4: colours from software, left on by a program that crashed
+            let own = own.filter(|m| *m != 4);
             Box::new(Wireless { w, own, begun: false })
         }
         Gpu(two) => Box::new(Card { w: Talk::new(w, 250), two }),
@@ -159,22 +161,41 @@ pub fn say(w: &Link, body: &[u8]) -> Result<(), String> {
 /// Requests that are answered one by one.
 pub struct Talk {
     pub w: Link,
-    ms: u32,
+    ms: Cell<u32>,
     wait: Cell<u32>,
+    /// answers that did not come, less those that did
+    missed: Cell<u32>,
+    most: u32,
 }
 
-/// Milliseconds for an answer after there was none: all lights share one thread.
+/// Milliseconds for an answer after there was none, and after one that came again: all lights share one thread.
 const SILENT: u32 = 5;
+const AGAIN: u32 = 20;
 
 impl Talk {
     pub fn new(w: Link, ms: u32) -> Self {
-        Talk { w, ms, wait: Cell::new(ms) }
+        Talk { w, ms: Cell::new(ms), wait: Cell::new(ms), missed: Cell::new(0), most: u32::MAX }
+    }
+
+    /// A device that answers everything: without `most` answers it is let go.
+    pub fn strict(w: Link, ms: u32, most: u32) -> Self {
+        Talk { most, ..Talk::new(w, ms) }
     }
 
     pub fn ask(&self, body: &[u8]) -> Result<Option<Vec<u8>>, String> {
         say(&self.w, body)?;
         let r = self.w.read(self.wait.get());
-        self.wait.set(if r.is_some() { self.ms } else { SILENT });
+        if r.is_some() {
+            self.wait.set(self.ms.get());
+            self.missed.set(self.missed.get().saturating_sub(1));
+        } else {
+            self.ms.set(self.ms.get().min(AGAIN));
+            self.wait.set(SILENT);
+            self.missed.set(self.missed.get().saturating_add(1));
+            if self.missed.get() >= self.most {
+                return Err("no answer".into());
+            }
+        }
         Ok(r)
     }
 }
@@ -492,6 +513,7 @@ pub mod tests {
         // 50 55, 54 81 01
         for s in SPECS.iter().filter(|s| !matches!(s.family, Gen2(_))) {
             let w = Fake::default();
+            w.0.borrow_mut().awake = true;
             let mut d = build(Box::new(w.clone()), s.family).unwrap();
             d.take_control().unwrap();
             d.write(&colors(d.zones().iter().map(|z| z.leds as usize).sum())).unwrap();
