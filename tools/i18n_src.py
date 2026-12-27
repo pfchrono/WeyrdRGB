@@ -4,6 +4,8 @@ Each line: Ukrainian text → (en, de, fr, es, pt-BR, pl, it, tr), or (en,) alon
 other languages are added before a release (tools/check_i18n.py --release)."""
 import json, os
 
+import i18n_rgb
+
 LANGS = [
     ("uk", "Українська"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"),
     ("pt", "Português (Brasil)"), ("pl", "Polski"), ("it", "Italiano"), ("tr", "Türkçe"),
@@ -663,6 +665,9 @@ def main():
     for k, v in S.items():
         assert len(v) in (1, len(codes)), k
         out["strings"][k] = dict(zip(codes, v))
+    for k, v in i18n_rgb.S.items():
+        assert len(v) == len(i18n_rgb.CODES) and k not in S, k
+        out["strings"][k] = dict(zip(i18n_rgb.CODES, v))
     with open(os.path.join(root, "web/i18n.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.write("\n")

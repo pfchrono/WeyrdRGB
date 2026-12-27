@@ -1,6 +1,8 @@
 // The RGB tab: looks for every light found on this PC (/api/rgb, state.rgb).
 window.RgbTab = function (h) {
-  var $ = h.$, api = h.api, esc = h.esc, Slider = h.Slider, throttle = h.throttle;
+  var $ = h.$, api = h.api, esc = h.esc, Slider = h.Slider, throttle = h.throttle, T = h.tx;
+  // the text in the current language, with a name or a number put in
+  function X(s, v) { return T(s).replace(/%[sd]/, function () { return v; }); }
   var R = null, sel = '', slot = 'c1', sigDevs = '', sigProfs = '', sigGames = '', rows = [], restarting = false;
   // The app's last state, and what the user changed since (kept on top of it for a second: states sent
   // before the change arrive after it): looks by device ('' - all) and the rest. queue - not sent yet.
@@ -77,7 +79,7 @@ window.RgbTab = function (h) {
   var bri = Slider($('rgbBri'), { min: 0, max: 100, step: 1, key: 5, wheel: 5, onInput: function (v) { $('rgbBriV').textContent = v + '%'; sendBri(v); } });
 
   // those that follow sound and the screen have a row of their own
-  [false, true].forEach(function (snd) { $(snd ? 'rgbFxSnd' : 'rgbFx').innerHTML = FX.filter(function (f) { return HEARS.test(f[0]) === snd; }).map(function (f) { return '<button class="chip" data-v="' + f[0] + '">' + f[1] + '</button>'; }).join('');
+  [false, true].forEach(function (snd) { $(snd ? 'rgbFxSnd' : 'rgbFx').innerHTML = FX.filter(function (f) { return HEARS.test(f[0]) === snd; }).map(function (f) { return '<button class="chip" data-v="' + f[0] + '">' + esc(T(f[1])) + '</button>'; }).join('');
     $(snd ? 'rgbFxSnd' : 'rgbFx').querySelectorAll('button').forEach(function (b) { b.onclick = function () { change({ fx: b.dataset.v }); }; });
   });
   $('rgbSw').innerHTML = SW.map(function (c) { return '<button class="rgbsw" data-v="' + c + '" aria-label="' + c + '" title="' + c + '" style="background:' + c + '"></button>'; }).join('');
@@ -96,17 +98,18 @@ window.RgbTab = function (h) {
   }
   $('rgbAuraBtn').onclick = function () { this.disabled = true; send({ aura: 'stop' }); var b = this; setTimeout(function () { b.disabled = false; }, 4000); };
   $('rgbAuraBack').onclick = function () { send({ aura: 'start' }); };
+  $('rgbNewBtn').onclick = function () { api('/api/open', { url: 'https://github.com/pfchrono/WeyrdRGB/issues/new?template=device.yml' }); };
   function saveProfile() { var i = $('rgbProfName'); if (i.value.trim()) { flush(); send({ profile: 'save', name: i.value }); i.value = ''; } }
   $('rgbProfSave').onclick = saveProfile;
   $('rgbProfName').addEventListener('keydown', function (e) { if (e.key === 'Enter') saveProfile(); });
   $('swAudio').onclick = function () {
     var b = this, want = b.getAttribute('aria-checked') !== 'true';
     restarting = true; b.disabled = true;
-    $('audioSub').textContent = 'Restarting…';
+    $('audioSub').textContent = T('Restarting…');
     function failed(r) {
       if (r && !r.err) return;
       restarting = false; b.disabled = false;
-      $('audioSub').textContent = 'WeyrdRGB could not restart. Quit it from the tray and start it again.';
+      $('audioSub').textContent = T('WeyrdRGB could not restart. Quit it from the tray and start it again.');
     }
     api('/api/cfg', { audio: want }).then(function () { return api('/api/restart', {}); }).then(failed, function () { failed(); });
   };
@@ -124,9 +127,9 @@ window.RgbTab = function (h) {
     var v = R.service, port = !R.installed && v !== 'on' && v !== 'busy', ask = !port && (v === 'missing' || v === 'failed');
     if (!ask) svcOpen = false;
     hide('svcRow', !v); hide('svcBtn', v === 'busy'); hide('svcBox', !svcOpen);
-    $('svcSub').textContent = port && v ? 'Their light service comes with the installed version, not with this portable copy' : { missing: 'FireCuda drives and Corsair memory need a small service', on: 'Light service is running', old: 'The light service is from another version', stopped: 'The light service is stopped', busy: 'Working. Windows may ask for permission…',
-      failed: 'The service was not installed. Try again.' }[v] || '';
-    $('svcBtn').textContent = port ? 'Get installer' : v === 'on' ? 'Remove' : v === 'old' ? 'Update' : v === 'stopped' ? 'Start' : 'Set up';
+    $('svcSub').textContent = port && v ? T('Their light service comes with the installed version, not with this portable copy') : { missing: T('FireCuda drives and Corsair memory need a small service'), on: T('Light service is running'), old: T('The light service is from another version'), stopped: T('The light service is stopped'), busy: T('Working. Windows may ask for permission…'),
+      failed: T('The service was not installed. Try again.') }[v] || '';
+    $('svcBtn').textContent = port ? T('Get installer') : v === 'on' ? T('Remove') : v === 'old' ? T('Update') : v === 'stopped' ? T('Start') : T('Set up');
     if (ask) $('svcBtn').setAttribute('aria-expanded', String(svcOpen)); else $('svcBtn').removeAttribute('aria-expanded');
   }
 
@@ -143,8 +146,8 @@ window.RgbTab = function (h) {
     if (!ask || off) memOpen = false;
     hide('memBtn', !ask || off); hide('memBox', !memOpen);
     $('memBtn').setAttribute('aria-expanded', String(memOpen));
-    $('memSub').textContent = { missing: 'RGB memory needs a small driver', busy: 'Installing. Windows may ask for permission…',
-      failed: 'The driver was not installed. Try again, or get it from its website.' }[m] || '';
+    $('memSub').textContent = { missing: T('RGB memory needs a small driver'), busy: T('Installing. Windows may ask for permission…'),
+      failed: T('The driver was not installed. Try again, or get it from its website.') }[m] || '';
   }
 
   // Razer's library for games: offered while it is all that is missing
@@ -155,7 +158,7 @@ window.RgbTab = function (h) {
   $('razTerms').onclick = function () { api('/api/open', { url: 'https://www.razer.com/legal/razer-end-user-license-agreement' }); };
   $('razSite').onclick = function () { api('/api/open', { url: 'https://www.razer.com/synapse-4' }); };
   // games that tell how the player is doing, if they are on this PC
-  var FEED = { cs2: 'Health in the color of your team, the planted bomb, flashbangs and fire', dota2: 'Health, mana and death. Needs a launch option in Steam: ' }, feedSig = '';
+  var FEED = { cs2: 'Health in the color of your team, the planted bomb, flashbangs and fire', dota2: 'Health, mana and death. Needs a launch option in Steam:' }, feedSig = '';
   function drawFeeds() {
     var all = R.games.live ? R.feeds || [] : [], taken = R.feeds_taken, sig = JSON.stringify([all, taken]);
     if (sig === feedSig) return;
@@ -165,13 +168,13 @@ window.RgbTab = function (h) {
       var row = document.createElement('div'), text = document.createElement('div'), name = document.createElement('div'), sub = document.createElement('div'), b = document.createElement('button');
       row.className = 'row'; text.className = 'grow'; sub.className = 'sub'; b.className = 'chip';
       name.textContent = g.name;
-      sub.textContent = taken ? 'Another program holds port 47913, so this game is not heard' : g.failed ? 'The file in the game’s folder could not be changed. Try again.' : FEED[g.id];
+      sub.textContent = taken ? T('Another program holds port 47913, so this game is not heard') : g.failed ? T('The file in the game’s folder could not be changed. Try again.') : T(FEED[g.id]);
       if (!taken && !g.failed && g.id === 'dota2') {
         var opt = document.createElement('span'); // in one piece, to be copied
-        opt.style.cssText = 'white-space:nowrap;user-select:text'; opt.textContent = '-gamestateintegration'; sub.append(opt);
+        opt.style.cssText = 'white-space:nowrap;user-select:text'; opt.textContent = '-gamestateintegration'; sub.append(' ', opt);
       }
-      if (!taken && !g.failed && g.on) sub.append('. Restart the game if it is running');
-      b.textContent = g.on ? 'Disconnect' : 'Connect';
+      if (!taken && !g.failed && g.on) sub.append('. ' + T('Restart the game if it is running'));
+      b.textContent = g.on ? T('Disconnect') : T('Connect');
       b.setAttribute('aria-label', b.textContent + ' ' + g.name);
       b.onclick = function () { b.disabled = true; send({ feed: g.id, feed_on: !g.on }); setTimeout(function () { b.disabled = false; }, 4000); };
       text.append(name, sub); row.append(text, b); $('rgbFeeds').append(row);
@@ -188,21 +191,21 @@ window.RgbTab = function (h) {
     $('razBtn').setAttribute('aria-expanded', String(razOpen));
     var rz = R.razer;
     hide('razSvc', !rz || !(R.games.live || rz === 'stopped')); hide('razSvcBtn', rz === 'busy');
-    $('razSvcBtn').textContent = rz === 'stopped' ? 'Resume' : 'Pause';
-    $('razSvcSub').textContent = { busy: 'Just a moment. Windows may ask for permission…', failed: 'They could not be paused. Try again.',
-      stopped: R.games.live ? 'Paused. Games with Razer’s library speak to WeyrdRGB' : 'Paused' }[rz] || 'Running: games with Razer’s library speak to them, not to WeyrdRGB. Razer Synapse needs them for its lights';
-    $('razSub').textContent = { busy: 'Running Razer’s installer. Windows may ask for permission…',
-      unreachable: 'It could not be downloaded from Razer. Try again later, or install Razer Synapse, which brings it too.',
-      failed: 'Razer’s installer did not finish. Try again.' }[R.library] || 'RzChromaSDK64.dll is not on this PC';
+    $('razSvcBtn').textContent = rz === 'stopped' ? T('Resume') : T('Pause');
+    $('razSvcSub').textContent = { busy: T('Just a moment. Windows may ask for permission…'), failed: T('They could not be paused. Try again.'),
+      stopped: R.games.live ? T('Paused. Games with Razer’s library speak to WeyrdRGB') : T('Paused') }[rz] || T('Running: games with Razer’s library speak to them, not to WeyrdRGB. Razer Synapse needs them for its lights');
+    $('razSub').textContent = { busy: T('Running Razer’s installer. Windows may ask for permission…'),
+      unreachable: T('It could not be downloaded from Razer. Try again later, or install Razer Synapse, which brings it too.'),
+      failed: T('Razer’s installer did not finish. Try again.') }[R.library] || T('RzChromaSDK64.dll is not on this PC');
   }
 
   $('arcBtn').onclick = function () { this.disabled = true; api('/api/apo', { op: 'takeover' }); };
   function drawArcmix(s) {
     var m = s.apoMod, n = m.arcmix, busy = m.busy === 'takeover';
     hide('arcBox', !(n || busy));
-    $('arcText').textContent = busy ? 'Replacing the module. Sound stops for a few seconds…' :
-      "Arcmix's sound module is still on " + n + (n === 1 ? ' output' : ' outputs') + ', so its equalizer adds to yours. ' +
-      (s.arcmix ? 'Quit Arcmix first.' : !s.audioOn ? 'Turn on audio features to replace it.' : 'Replacing it stops sound for a few seconds. The old settings are backed up.');
+    $('arcText').textContent = busy ? T('Replacing the module. Sound stops for a few seconds…') :
+      X('Arcmix\'s sound module is still on some outputs (%d), so its equalizer adds to yours.', n) + ' ' +
+      (s.arcmix ? T('Quit Arcmix first.') : !s.audioOn ? T('Turn on audio features to replace it.') : T('Replacing it stops sound for a few seconds. The old settings are backed up.'));
     $('arcBtn').disabled = busy || !!m.busy || s.arcmix || !s.audioOn;
   }
 
@@ -223,7 +226,7 @@ window.RgbTab = function (h) {
       var r = rows[i];
       r.b.setAttribute('aria-pressed', String(!R.sync && d.key === sel));
       r.dot.style.cssText = paint(d.look);
-      r.sub.textContent = (KIND[d.kind] || 'Device') + ' · ' + d.leds + ' LEDs' + (d.own ? '' : ' · through OpenRGB');
+      r.sub.textContent = T(KIND[d.kind] || 'Device') + ' · ' + d.leds + ' LEDs' + (d.own ? d.seen ? '' : ' · ' + T('not tried yet') : ' · ' + T('through OpenRGB'));
       d.zones.forEach(function (z, k) { if (document.activeElement !== r.nums[k]) r.nums[k].value = z.leds; });
     });
   }
@@ -232,8 +235,8 @@ window.RgbTab = function (h) {
     box.innerHTML = R.devs.map(function (d) {
       return '<button class="row rgbdev"><i class="rgbdot"></i><div class="grow"><div class="rgbnm">' + esc(d.key) + '</div><div class="sub"></div></div></button>' +
         d.zones.map(function (z) {
-          return '<div class="row rgbzone"><div class="grow"><div>' + esc(z.name) + '</div><div class="sub">LEDs on this header. Raise it until a rainbow fills the fan.</div></div>' +
-            '<input class="tin rgbnum" type="number" min="0" max="' + z.max + '" aria-label="LEDs on ' + esc(z.name) + '"></div>';
+          return '<div class="row rgbzone"><div class="grow"><div>' + esc(named(z.name)) + '</div><div class="sub">' + T('LEDs on this header. Raise it until a rainbow fills the fan.') + '</div></div>' +
+            '<input class="tin rgbnum" type="number" min="0" max="' + z.max + '" aria-label="' + esc(X('LEDs on %s', named(z.name))) + '"></div>';
         }).join('');
     }).join('');
     var bs = box.querySelectorAll('.rgbdev'), ns = box.querySelectorAll('.rgbnum'), n = 0;
@@ -254,14 +257,16 @@ window.RgbTab = function (h) {
 
   // temperatures and fans: asked for only while this tab is on screen
   var senT = 0, senBusy = false, spun = {};
+  // names with a number, such as “Fan 2”
+  function named(s) { var m = s.match(/^(.*) (\d+)$/); return m && /^(Fan|Board sensor|Addressable RGB Header)$/.test(m[1]) ? X(m[1] + ' %d', m[2]) : T(s); }
   function senRow(name, val) { return '<div class="row"><div class="grow">' + esc(name) + '</div><b>' + val + '</b></div>'; }
   function drawSensors(o) {
-    var b = o.board || {}, deg = function (t) { return Math.round(t) + ' °C'; }, turns = function (n) { return n ? Math.round(n) + ' rpm' : 'stopped'; };
-    var h = (b.temps || []).map(function (t) { return senRow(t.name, deg(t.value)); });
-    o.cards.forEach(function (c) { h.push(senRow(c.name, deg(c.temp))); if (c.rpm) spun['card ' + c.name] = 1; if (c.rpm !== null && spun['card ' + c.name]) h.push(senRow(c.name + ' fan', turns(c.rpm))); });
+    var b = o.board || {}, deg = function (t) { return Math.round(t) + ' °C'; }, turns = function (n) { return n ? X('%d rpm', Math.round(n)) : T('stopped'); };
+    var h = (b.temps || []).map(function (t) { return senRow(named(t.name), deg(t.value)); });
+    o.cards.forEach(function (c) { h.push(senRow(c.name, deg(c.temp))); if (c.rpm) spun['card ' + c.name] = 1; if (c.rpm !== null && spun['card ' + c.name]) h.push(senRow(X('%s fan', c.name), turns(c.rpm))); });
     // a fan that has never turned is an empty socket, or a card that does not measure it
-    (b.fans || []).forEach(function (f) { if (f.value) spun[f.name] = 1; if (spun[f.name]) h.push(senRow(f.name, turns(f.value))); });
-    var note = !o.board ? 'CPU, motherboard and case fans need the light service, see below.' : b.err ? 'Nothing from the motherboard: ' + b.err : '';
+    (b.fans || []).forEach(function (f) { if (f.value) spun[f.name] = 1; if (spun[f.name]) h.push(senRow(named(f.name), turns(f.value))); });
+    var note = !o.board ? T('CPU, motherboard and case fans need the light service, see below.') : b.err ? X('Nothing from the motherboard: %s', b.err) : '';
     $('senList').innerHTML = h.join(''); $('senNote').textContent = note;
     hide('senNote', !note); hide('senCard', false);
   }
@@ -289,9 +294,9 @@ window.RgbTab = function (h) {
   function options(app, look) {
     var o = function (v, t) { return '<option value="' + esc(v) + '"' + (v === look ? ' selected' : '') + '>' + esc(t) + '</option>'; };
     // the names of the looks may not be here yet
-    return (/^s:|^auto$/.test(look) && !offer.moods.length ? o(look, '…') : '') + o('', 'Keep my look') + (app && isKnown(app) ? o('auto', 'Its own colors') : '') +
-      '<optgroup label="Moods">' + offer.moods.map(function (m) { return o('s:' + m[0], m[1]); }).join('') + '</optgroup>' +
-      (R.profiles.length ? '<optgroup label="My profiles">' + R.profiles.map(function (n) { return o('p:' + n, n); }).join('') + '</optgroup>' : '');
+    return (/^s:|^auto$/.test(look) && !offer.moods.length ? o(look, '…') : '') + o('', T('Keep my look')) + (app && isKnown(app) ? o('auto', T('Its own colors')) : '') +
+      '<optgroup label="' + esc(T('Moods')) + '">' + offer.moods.map(function (m) { return o('s:' + m[0], T(m[1])); }).join('') + '</optgroup>' +
+      (R.profiles.length ? '<optgroup label="' + esc(T('My profiles')) + '">' + R.profiles.map(function (n) { return o('p:' + n, n); }).join('') + '</optgroup>' : '');
   }
 
   // the look a game starts with in the list
@@ -299,16 +304,16 @@ window.RgbTab = function (h) {
   function drawAdd(ok) {
     $('rgbGameRun').innerHTML = (ok ? offer.running.filter(function (a) { return !gameList().some(function (g) { return g.app === a.exe; }); }).map(function (a) {
       return '<button class="chip" data-v="' + esc(a.exe) + '" title="' + esc(a.exe) + '">' + esc(a.name) + '</button>';
-    }).join('') : '<span>The list could not be read.</span>') + '<button class="chip acc" id="rgbGameRe">Refresh</button>';
+    }).join('') : '<span>' + T('The list could not be read.') + '</span>') + '<button class="chip acc" id="rgbGameRe">' + T('Refresh') + '</button>';
     $('rgbGameRun').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { addGame(b.dataset.v); }; });
     $('rgbGameRe').onclick = function () { openAdd(true); };
-    $('rgbGameKnown').innerHTML = '<option value="">Or choose a known game…</option>' + offer.known.filter(function (k) { return !gameList().some(function (g) { return g.app === k.exe; }); }).map(function (k) { return '<option value="' + esc(k.exe) + '">' + esc(k.name) + '</option>'; }).join('');
+    $('rgbGameKnown').innerHTML = '<option value="">' + T('Or choose a known game…') + '</option>' + offer.known.filter(function (k) { return !gameList().some(function (g) { return g.app === k.exe; }); }).map(function (k) { return '<option value="' + esc(k.exe) + '">' + esc(k.name) + '</option>'; }).join('');
   }
   function openAdd(v) {
     addOpen = v;
     hide('rgbGameBox', !v); $('rgbGameAdd').setAttribute('aria-expanded', String(v));
     if (!v) return;
-    $('rgbGameRun').textContent = 'Looking…';
+    $('rgbGameRun').textContent = T('Looking…');
     readGames(function (ok) { if (addOpen) drawAdd(ok); });
   }
   $('rgbGameAdd').onclick = function () { openAdd(!addOpen); };
@@ -319,29 +324,29 @@ window.RgbTab = function (h) {
 
   function drawGames() {
     on('swRgbLive', R.games.live);
-    $('rgbLiveSub').textContent = !R.games.live ? 'Those that send effects to SteelSeries GG or Razer Chroma'
-      : R.native_missing === 'taken' && R.razer !== 'running' ? 'Another program stands in for Razer’s Chroma service: games that use it send their effects there'
-      : R.native_missing === 'taken' ? 'Razer’s own Chroma service is running: games that use it send their effects there. Pause it below'
-      : R.chroma_taken ? 'Another program holds the Razer Chroma port: some Chroma games are not heard'
-      : R.native_missing === 'service' ? 'Games such as Warframe also need the light service: see Memory and drive lights below'
-      : R.native_missing === 'library' ? 'Listening. Games such as Warframe also need a file from Razer: see below'
-      : 'Listening for SteelSeries GG and Razer Chroma games';
+    $('rgbLiveSub').textContent = !R.games.live ? T('Those that send effects to SteelSeries GG or Razer Chroma')
+      : R.native_missing === 'taken' && R.razer !== 'running' ? T('Another program stands in for Razer’s Chroma service: games that use it send their effects there')
+      : R.native_missing === 'taken' ? T('Razer’s own Chroma service is running: games that use it send their effects there. Pause it below')
+      : R.chroma_taken ? T('Another program holds the Razer Chroma port: some Chroma games are not heard')
+      : R.native_missing === 'service' ? T('Games such as Warframe also need the light service: see Memory and drive lights below')
+      : R.native_missing === 'library' ? T('Listening. Games such as Warframe also need a file from Razer: see below')
+      : T('Listening for SteelSeries GG and Razer Chroma games');
     drawLibrary(); drawFeeds();
     hide('rgbPlaying', !R.playing && !R.live);
-    if (R.live) $('rgbPlaying').textContent = '“' + R.live + '” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.';
-    else if (R.playing) $('rgbPlaying').textContent = 'A game is running, so “' + R.playing + '” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.';
+    if (R.live) $('rgbPlaying').textContent = X('“%s” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.', R.live);
+    else if (R.playing) $('rgbPlaying').textContent = X('A game is running, so “%s” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.', T(R.playing));
     if (!offer.moods.length && Date.now() - triedAt > 5000) { triedAt = Date.now(); readGames(); }
     var sig = JSON.stringify([R.games, R.profiles]);
     if (sig === sigGames) return;
     sigGames = sig;
     on('swRgbKnown', R.games.known);
-    if (offer.known.length) $('rgbKnownSub').textContent = offer.known.length + ' known games get colors that suit them';
+    if (offer.known.length) $('rgbKnownSub').textContent = X('Known games with colors that suit them: %d', offer.known.length);
     $('rgbOther').innerHTML = options('', R.games.other || '');
     var box = $('rgbGameList'), act = document.activeElement, was = box.contains(act) ? act.dataset.app : '';
     box.innerHTML = gameList().map(function (g) {
       var n = esc(g.name), a = ' data-app="' + esc(g.app) + '"';
-      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm" title="' + esc(g.app) + '">' + n + '</div></div><select class="sel"' + a + ' aria-label="Look for ' + n + '">' + options(g.app, g.look) + '</select>' +
-        '<button class="chip"' + a + ' aria-label="Remove ' + n + '" title="Remove">×</button></div>';
+      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm" title="' + esc(g.app) + '">' + n + '</div></div><select class="sel"' + a + ' aria-label="' + esc(X('Look for %s', g.name)) + '">' + options(g.app, g.look) + '</select>' +
+        '<button class="chip"' + a + ' aria-label="' + esc(X('Remove %s', g.name)) + '" title="' + esc(T('Remove')) + '">×</button></div>';
     }).join('');
     box.querySelectorAll('select').forEach(function (s) { s.onchange = function () { setGame(s.dataset.app, s.value); }; if (s.dataset.app === was) s.focus(); });
     box.querySelectorAll('button').forEach(function (b) { b.onclick = function () { send({ game: { app: b.dataset.app, remove: true } }); $('rgbGameAdd').focus(); }; });
@@ -354,8 +359,8 @@ window.RgbTab = function (h) {
     var box = $('rgbProfs'), focused = box.contains(document.activeElement);
     box.innerHTML = R.profiles.map(function (p, i) {
       var n = esc(p);
-      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm">' + n + '</div></div><button class="chip" data-i="' + i + '" data-op="load" aria-label="Use ' + n + '">Use</button>' +
-        '<button class="chip" data-i="' + i + '" data-op="delete" aria-label="Delete ' + n + '" title="Delete">×</button></div>';
+      return '<div class="row rgbprof"><div class="grow"><div class="rgbnm">' + n + '</div></div><button class="chip" data-i="' + i + '" data-op="load" aria-label="' + esc(X('Use %s', p)) + '">' + T('Use') + '</button>' +
+        '<button class="chip" data-i="' + i + '" data-op="delete" aria-label="' + esc(X('Delete %s', p)) + '" title="' + esc(T('Delete')) + '">×</button></div>';
     }).join('');
     box.classList.toggle('hide', !R.profiles.length);
     box.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
@@ -374,15 +379,15 @@ window.RgbTab = function (h) {
     if (!TWO.test(l.fx)) slot = 'c1';
     var colored = !NONE.test(l.fx), c = l[slot] || l.c1;
     on('rgbOn', R.on); on('swRgbSleep', R.sleep);
-    $('rgbInfo').textContent = !R.devs.length ? 'Looking for lights…' : R.on ? R.devs.length + ' devices under control' : 'Off: WeyrdRGB leaves your lights alone';
+    $('rgbInfo').textContent = !R.devs.length ? T('Looking for lights…') : R.on ? X('Devices under control: %d', R.devs.length) : T('Off: WeyrdRGB leaves your lights alone');
     hide('rgbFree', !(R.connected && R.devs.length && R.devs.every(function (d) { return d.own; })));
     hide('rgbErr', R.connected || !R.err || R.devs.length);
     hide('rgbAura', R.aura !== 'running'); hide('rgbAuraOff', R.aura !== 'stopped');
     bri.set(R.brightness); if (!bri.busy()) $('rgbBriV').textContent = R.brightness + '%';
     press('rgbSync', R.sync ? 'all' : 'dev');
-    $('rgbFor').textContent = R.sync ? 'All devices' : (sel || 'Device');
+    $('rgbFor').textContent = R.sync ? T('All devices') : (sel || T('Device'));
     press('rgbFx', l.fx); press('rgbFxSnd', l.fx); hide('rgbHears', !HEARS.test(l.fx));
-    $('rgbHears').textContent = l.fx === 'screen' ? 'Copies the colors of the main screen, left to right. No picture is kept.' : 'Follows what this PC plays, never the microphone. Nothing is recorded.'; press('rgbSlot', slot); 
+    $('rgbHears').textContent = l.fx === 'screen' ? T('Copies the colors of the main screen, left to right. No picture is kept.') : T('Follows what this PC plays, never the microphone. Nothing is recorded.'); press('rgbSlot', slot); 
     hide('rgbColor', !colored); hide('rgbSlot', !TWO.test(l.fx));
     hide('rgbSpeedBox', /^(static|gradient|off)$/.test(l.fx) || HEARS.test(l.fx));
     // the sliders keep their own values while these still make this colour (a weak colour has no exact hue)
@@ -398,6 +403,7 @@ window.RgbTab = function (h) {
     sat.track.style.background = 'linear-gradient(90deg,#fff,' + toHex(hue.get(), 100, 100) + ')';
     val.track.style.background = 'linear-gradient(90deg,#000,' + toHex(hue.get(), sat.get(), 100) + ')';
     if (document.activeElement !== $('rgbHex')) $('rgbHex').value = c.toUpperCase();
+    hide('rgbNew', !R.devs.some(function (d) { return d.own && !d.seen; }));
     drawDevs(); drawProfiles(); drawGames(); drawService(); drawMemory();
   }
 
@@ -407,7 +413,7 @@ window.RgbTab = function (h) {
     if (!restarting) {
       on('swAudio', s.audioOn);
       $('swAudio').disabled = s.arcmix && !s.audioOn;
-      $('audioSub').textContent = s.arcmix ? 'Arcmix is running and owns your headset. Quit it before turning this on.' : 'Mixer, equalizer, microphone and headset settings. WeyrdRGB restarts to apply it.';
+      $('audioSub').textContent = s.arcmix ? T('Arcmix is running and owns your headset. Quit it before turning this on.') : T('Mixer, equalizer, microphone and headset settings. WeyrdRGB restarts to apply it.');
     }
     merge();
   };

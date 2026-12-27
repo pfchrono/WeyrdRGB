@@ -397,7 +397,7 @@
   $('updPage').onclick = function () { api('/api/open', { url: 'https://github.com/pfchrono/WeyrdRGB/releases/latest' }); };
   $('swUpd').onclick = function () { patch({ updates: this.getAttribute('aria-checked') !== 'true' }); };
 
-  var rgbDraw = window.RgbTab({ $: $, api: api, esc: esc, Slider: Slider, throttle: throttle });
+  var rgbDraw = window.RgbTab({ $: $, api: api, esc: esc, Slider: Slider, throttle: throttle, tx: tx });
 
   // ---------- навігація ----------
   var VIEWS = ['rgb', 'mix', 'sound', 'micTab', 'settings'];

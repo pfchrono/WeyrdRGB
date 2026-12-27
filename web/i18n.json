@@ -38,6 +38,26 @@
   }
  ],
  "strings": {
+  "%d rpm": {
+   "de": "%d U/min",
+   "es": "%d rpm",
+   "fr": "%d tr/min",
+   "it": "%d giri/min",
+   "pl": "%d obr./min",
+   "pt": "%d rpm",
+   "tr": "%d dev/dk",
+   "uk": "%d об/хв"
+  },
+  "%s fan": {
+   "de": "Lüfter %s",
+   "es": "Ventilador de %s",
+   "fr": "Ventilateur %s",
+   "it": "Ventola %s",
+   "pl": "Wentylator %s",
+   "pt": "Ventoinha da %s",
+   "tr": "%s fanı",
+   "uk": "Вентилятор %s"
+  },
   "%s бере мікрофон з «%s», але туди зараз нічого не йде: обробку мікрофона вимкнено.": {
    "de": "%s nimmt das Mikrofon von „%s“, aber dort kommt gerade nichts an: Die Mikrofonverarbeitung ist aus.",
    "en": "%s takes its microphone from “%s”, but nothing is going there now: microphone processing is off.",
@@ -88,6 +108,196 @@
    "pt": "Plugin de 32 bits — é necessária a versão de 64 bits",
    "tr": "32 bit eklenti — 64 bit sürüm gerekli"
   },
+  "A game is running, so “%s” is on now. Your own look comes back when the game ends, or as soon as you choose a color or effect yourself. Save keeps your own look, not this one.": {
+   "de": "Ein Spiel läuft, deshalb ist jetzt „%s“ an. Ihr eigener Look kommt zurück, wenn das Spiel endet oder sobald Sie selbst eine Farbe oder einen Effekt wählen. Speichern sichert Ihren Look, nicht diesen.",
+   "es": "Hay un juego en marcha, así que ahora está «%s». Tu estilo vuelve cuando termine el juego, o en cuanto elijas tú un color o efecto. Guardar conserva tu estilo, no este.",
+   "fr": "Un jeu est lancé, donc « %s » est actif. Votre propre rendu revient à la fin du jeu, ou dès que vous choisissez une couleur ou un effet. Enregistrer garde votre rendu, pas celui-ci.",
+   "it": "Un gioco è in esecuzione, quindi ora è attivo «%s». Il tuo stile torna alla fine del gioco, o appena scegli tu un colore o un effetto. Salva conserva il tuo stile, non questo.",
+   "pl": "Działa gra, więc teraz włączone jest „%s”. Twój wygląd wróci po zakończeniu gry albo gdy tylko wybierzesz kolor lub efekt. Zapisz zachowuje twój wygląd, nie ten.",
+   "pt": "Um jogo está aberto, então “%s” está ativo. Seu visual volta quando o jogo terminar, ou assim que você escolher uma cor ou um efeito. Salvar guarda o seu visual, não este.",
+   "tr": "Bir oyun çalıştığı için şimdi “%s” açık. Oyun bitince ya da siz bir renk veya efekt seçince kendi görünümünüz geri gelir. Kaydet, bunu değil kendi görünümünüzü saklar.",
+   "uk": "Запущено гру, тож зараз увімкнено «%s». Ваш вигляд повернеться, коли гра завершиться або щойно ви самі оберете колір чи ефект. «Зберегти» збереже ваш вигляд, а не цей."
+  },
+  "A signed Windows driver, separate from WeyrdRGB. WeyrdRGB's light service uses it to reach memory lights, such as Corsair Vengeance RGB. It lets programs with administrator rights access hardware directly. The official version is downloaded with Windows Package Manager. Windows asks for permission, and you can uninstall it in Windows Settings.": {
+   "de": "Ein signierter Windows-Treiber, unabhängig von WeyrdRGB. Der Lichtdienst von WeyrdRGB erreicht damit Speicherlicht wie Corsair Vengeance RGB. Er lässt Programme mit Administratorrechten direkt auf Hardware zugreifen. Die offizielle Version wird mit dem Windows-Paket-Manager geladen. Windows fragt um Erlaubnis, und Sie können ihn in den Windows-Einstellungen deinstallieren.",
+   "es": "Un controlador de Windows firmado, independiente de WeyrdRGB. El servicio de luces de WeyrdRGB lo usa para llegar a las luces de la memoria, como Corsair Vengeance RGB. Permite que los programas con derechos de administrador accedan directamente al hardware. La versión oficial se descarga con el Administrador de paquetes de Windows. Windows pide permiso, y puedes desinstalarlo en la Configuración de Windows.",
+   "fr": "Un pilote Windows signé, distinct de WeyrdRGB. Le service d'éclairage de WeyrdRGB s'en sert pour atteindre l'éclairage de la mémoire, comme Corsair Vengeance RGB. Il permet aux programmes avec droits d'administrateur d'accéder directement au matériel. La version officielle est téléchargée avec le Gestionnaire de package Windows. Windows demande l'autorisation, et vous pouvez le désinstaller dans les Paramètres Windows.",
+   "it": "Un driver di Windows firmato, separato da WeyrdRGB. Il servizio luci di WeyrdRGB lo usa per raggiungere le luci della memoria, come Corsair Vengeance RGB. Permette ai programmi con diritti di amministratore di accedere direttamente all'hardware. La versione ufficiale viene scaricata con Gestione pacchetti di Windows. Windows chiede il permesso e puoi disinstallarlo dalle Impostazioni di Windows.",
+   "pl": "Podpisany sterownik Windows, niezależny od WeyrdRGB. Usługa podświetlenia WeyrdRGB używa go, by dotrzeć do podświetlenia pamięci, np. Corsair Vengeance RGB. Pozwala programom z prawami administratora na bezpośredni dostęp do sprzętu. Oficjalna wersja jest pobierana przez Menedżera pakietów Windows. Windows pyta o zgodę, a sterownik można odinstalować w Ustawieniach Windows.",
+   "pt": "Um driver do Windows assinado, separado do WeyrdRGB. O serviço de luzes do WeyrdRGB o usa para chegar às luzes da memória, como Corsair Vengeance RGB. Ele permite que programas com direitos de administrador acessem o hardware diretamente. A versão oficial é baixada com o Gerenciador de Pacotes do Windows. O Windows pede permissão, e você pode desinstalá-lo nas Configurações do Windows.",
+   "tr": "WeyrdRGB'den ayrı, imzalı bir Windows sürücüsü. WeyrdRGB'nin ışık hizmeti Corsair Vengeance RGB gibi bellek ışıklarına onunla ulaşır. Yönetici haklarına sahip programların donanıma doğrudan erişmesini sağlar. Resmî sürüm Windows Paket Yöneticisi ile indirilir. Windows izin ister ve onu Windows Ayarları'ndan kaldırabilirsiniz.",
+   "uk": "Підписаний драйвер Windows, окремий від WeyrdRGB. Служба підсвітки WeyrdRGB користується ним, щоб дістатися підсвітки пам’яті, як-от Corsair Vengeance RGB. Він дає програмам із правами адміністратора прямий доступ до обладнання. Офіційна версія завантажується через Windows Package Manager. Windows запитає дозвіл, а видалити драйвер можна в налаштуваннях Windows."
+  },
+  "ASUS Aura is running and keeps repainting your motherboard and fans.": {
+   "de": "ASUS Aura läuft und färbt Mainboard und Lüfter ständig um.",
+   "es": "ASUS Aura está en marcha y repinta sin parar la placa base y los ventiladores.",
+   "fr": "ASUS Aura est lancé et repeint sans cesse la carte mère et les ventilateurs.",
+   "it": "ASUS Aura è in esecuzione e ridipinge di continuo scheda madre e ventole.",
+   "pl": "ASUS Aura działa i ciągle przemalowuje płytę główną i wentylatory.",
+   "pt": "O ASUS Aura está aberto e fica repintando a placa-mãe e as ventoinhas.",
+   "tr": "ASUS Aura çalışıyor ve anakartla fanları sürekli yeniden boyuyor.",
+   "uk": "ASUS Aura запущено, і вона постійно перефарбовує материнську плату й вентилятори."
+  },
+  "ASUS Aura is stopped": {
+   "de": "ASUS Aura ist angehalten",
+   "es": "ASUS Aura está detenido",
+   "fr": "ASUS Aura est arrêté",
+   "it": "ASUS Aura è fermo",
+   "pl": "ASUS Aura jest zatrzymana",
+   "pt": "O ASUS Aura está parado",
+   "tr": "ASUS Aura durduruldu",
+   "uk": "ASUS Aura зупинено"
+  },
+  "Accessory": {
+   "de": "Zubehör",
+   "es": "Accesorio",
+   "fr": "Accessoire",
+   "it": "Accessorio",
+   "pl": "Akcesorium",
+   "pt": "Acessório",
+   "tr": "Aksesuar",
+   "uk": "Аксесуар"
+  },
+  "Add": {
+   "de": "Hinzufügen",
+   "es": "Añadir",
+   "fr": "Ajouter",
+   "it": "Aggiungi",
+   "pl": "Dodaj",
+   "pt": "Adicionar",
+   "tr": "Ekle",
+   "uk": "Додати"
+  },
+  "Add a game": {
+   "de": "Spiel hinzufügen",
+   "es": "Añadir un juego",
+   "fr": "Ajouter un jeu",
+   "it": "Aggiungi un gioco",
+   "pl": "Dodaj grę",
+   "pt": "Adicionar um jogo",
+   "tr": "Oyun ekle",
+   "uk": "Додати гру"
+  },
+  "Addressable RGB Header %d": {
+   "de": "Adressierbarer RGB-Anschluss %d",
+   "es": "Conector RGB direccionable %d",
+   "fr": "Connecteur RGB adressable %d",
+   "it": "Connettore RGB indirizzabile %d",
+   "pl": "Adresowalne złącze RGB %d",
+   "pt": "Conector RGB endereçável %d",
+   "tr": "Adreslenebilir RGB bağlantısı %d",
+   "uk": "Адресний роз’єм RGB %d"
+  },
+  "All devices": {
+   "de": "Alle Geräte",
+   "es": "Todos los dispositivos",
+   "fr": "Tous les appareils",
+   "it": "Tutti i dispositivi",
+   "pl": "Wszystkie urządzenia",
+   "pt": "Todos os dispositivos",
+   "tr": "Tüm cihazlar",
+   "uk": "Усі пристрої"
+  },
+  "All together": {
+   "de": "Alle zusammen",
+   "es": "Todas juntas",
+   "fr": "Tous ensemble",
+   "it": "Tutte insieme",
+   "pl": "Wszystkie razem",
+   "pt": "Todas juntas",
+   "tr": "Hepsi birlikte",
+   "uk": "Усі разом"
+  },
+  "Another program holds port 47913, so this game is not heard": {
+   "de": "Ein anderes Programm belegt Port 47913, deshalb wird dieses Spiel nicht gehört",
+   "es": "Otro programa ocupa el puerto 47913, así que este juego no se oye",
+   "fr": "Un autre programme occupe le port 47913 : ce jeu n'est pas entendu",
+   "it": "Un altro programma occupa la porta 47913, quindi questo gioco non viene sentito",
+   "pl": "Inny program zajął port 47913, więc tej gry nie słychać",
+   "pt": "Outro programa ocupa a porta 47913, então este jogo não é ouvido",
+   "tr": "47913 bağlantı noktasını başka bir program tutuyor, bu yüzden bu oyun duyulmuyor",
+   "uk": "Порт 47913 зайняла інша програма, тож цієї гри не чути"
+  },
+  "Another program holds the Razer Chroma port: some Chroma games are not heard": {
+   "de": "Ein anderes Programm belegt den Razer-Chroma-Port: manche Chroma-Spiele werden nicht gehört",
+   "es": "Otro programa ocupa el puerto de Razer Chroma: algunos juegos Chroma no se oyen",
+   "fr": "Un autre programme occupe le port de Razer Chroma : certains jeux Chroma ne sont pas entendus",
+   "it": "Un altro programma occupa la porta di Razer Chroma: alcuni giochi Chroma non vengono sentiti",
+   "pl": "Inny program zajął port Razer Chroma: niektórych gier Chroma nie słychać",
+   "pt": "Outro programa ocupa a porta do Razer Chroma: alguns jogos Chroma não são ouvidos",
+   "tr": "Razer Chroma bağlantı noktasını başka bir program tutuyor: bazı Chroma oyunları duyulmuyor",
+   "uk": "Порт Razer Chroma зайняла інша програма: деяких ігор із Chroma не чути"
+  },
+  "Another program stands in for Razer’s Chroma service: games that use it send their effects there": {
+   "de": "Ein anderes Programm vertritt Razers Chroma-Dienst: Spiele, die ihn nutzen, senden ihre Effekte dorthin",
+   "es": "Otro programa sustituye al servicio Chroma de Razer: los juegos que lo usan le envían sus efectos",
+   "fr": "Un autre programme remplace le service Chroma de Razer : les jeux qui l'utilisent lui envoient leurs effets",
+   "it": "Un altro programma sostituisce il servizio Chroma di Razer: i giochi che lo usano inviano lì i loro effetti",
+   "pl": "Inny program zastępuje usługę Razer Chroma: gry, które z niej korzystają, wysyłają efekty tam",
+   "pt": "Outro programa substitui o serviço Chroma da Razer: os jogos que o usam enviam os efeitos para lá",
+   "tr": "Başka bir program Razer'ın Chroma hizmetinin yerini almış: onu kullanan oyunlar efektlerini oraya gönderiyor",
+   "uk": "Інша програма заступає службу Razer Chroma: ігри, що нею користуються, надсилають ефекти туди"
+  },
+  "Any other game": {
+   "de": "Jedes andere Spiel",
+   "es": "Cualquier otro juego",
+   "fr": "Tout autre jeu",
+   "it": "Qualsiasi altro gioco",
+   "pl": "Każda inna gra",
+   "pt": "Qualquer outro jogo",
+   "tr": "Diğer tüm oyunlar",
+   "uk": "Будь-яка інша гра"
+  },
+  "Arcmix is running and owns your headset. Quit it before turning this on.": {
+   "de": "Arcmix läuft und hält Ihr Headset. Beenden Sie es, bevor Sie dies einschalten.",
+   "es": "Arcmix está en marcha y ocupa tus auriculares. Ciérralo antes de activar esto.",
+   "fr": "Arcmix est lancé et occupe votre casque. Quittez-le avant d'activer ceci.",
+   "it": "Arcmix è in esecuzione e occupa le tue cuffie. Chiudilo prima di attivare.",
+   "pl": "Arcmix działa i zajmuje słuchawki. Zamknij go, zanim to włączysz.",
+   "pt": "O Arcmix está aberto e ocupa seu headset. Feche-o antes de ligar isto.",
+   "tr": "Arcmix çalışıyor ve kulaklığınızı tutuyor. Bunu açmadan önce ondan çıkın.",
+   "uk": "Запущено Arcmix, і гарнітура зайнята ним. Вийдіть з нього, перш ніж вмикати."
+  },
+  "Arcmix's sound module is still on some outputs (%d), so its equalizer adds to yours.": {
+   "de": "Arcmix' Soundmodul ist noch auf einigen Ausgängen (%d), sein Equalizer kommt also zu Ihrem hinzu.",
+   "es": "El módulo de sonido de Arcmix sigue en algunas salidas (%d), así que su ecualizador se suma al tuyo.",
+   "fr": "Le module audio d'Arcmix est encore sur certaines sorties (%d) : son égaliseur s'ajoute au vôtre.",
+   "it": "Il modulo audio di Arcmix è ancora su alcune uscite (%d), quindi il suo equalizzatore si somma al tuo.",
+   "pl": "Moduł dźwięku Arcmix nadal jest na niektórych wyjściach (%d), więc jego korektor dodaje się do twojego.",
+   "pt": "O módulo de som do Arcmix ainda está em algumas saídas (%d), então o equalizador dele se soma ao seu.",
+   "tr": "Arcmix'in ses modülü hâlâ bazı çıkışlarda (%d), bu yüzden ekolayzeri sizinkine ekleniyor.",
+   "uk": "Звуковий модуль Arcmix ще стоїть на деяких виходах (%d), тож його еквалайзер додається до вашого."
+  },
+  "Audio features": {
+   "de": "Audiofunktionen",
+   "es": "Funciones de audio",
+   "fr": "Fonctions audio",
+   "it": "Funzioni audio",
+   "pl": "Funkcje dźwięku",
+   "pt": "Recursos de áudio",
+   "tr": "Ses özellikleri",
+   "uk": "Функції звуку"
+  },
+  "Aurora": {
+   "de": "Polarlicht",
+   "es": "Aurora",
+   "fr": "Aurore",
+   "it": "Aurora",
+   "pl": "Zorza",
+   "pt": "Aurora",
+   "tr": "Kutup ışığı",
+   "uk": "Полярне сяйво"
+  },
+  "Blaze": {
+   "de": "Flammen",
+   "es": "Llamas",
+   "fr": "Brasier",
+   "it": "Fiamme",
+   "pl": "Płomienie",
+   "pt": "Chamas",
+   "tr": "Alev",
+   "uk": "Полум’я"
+  },
   "Bluetooth при ввімкненні": {
    "de": "Bluetooth beim Einschalten",
    "en": "Bluetooth on power-up",
@@ -97,6 +307,256 @@
    "pl": "Bluetooth po włączeniu",
    "pt": "Bluetooth ao ligar",
    "tr": "Açılışta Bluetooth"
+  },
+  "Board sensor %d": {
+   "de": "Mainboard-Sensor %d",
+   "es": "Sensor de la placa %d",
+   "fr": "Capteur de la carte %d",
+   "it": "Sensore della scheda %d",
+   "pl": "Czujnik płyty %d",
+   "pt": "Sensor da placa %d",
+   "tr": "Anakart sensörü %d",
+   "uk": "Датчик плати %d"
+  },
+  "Breathe": {
+   "de": "Atmen",
+   "es": "Respiración",
+   "fr": "Respiration",
+   "it": "Respiro",
+   "pl": "Oddech",
+   "pt": "Respiração",
+   "tr": "Nefes",
+   "uk": "Дихання"
+  },
+  "Brightness": {
+   "de": "Helligkeit",
+   "es": "Brillo",
+   "fr": "Luminosité",
+   "it": "Luminosità",
+   "pl": "Jasność",
+   "pt": "Brilho",
+   "tr": "Parlaklık",
+   "uk": "Яскравість"
+  },
+  "CPU": {
+   "de": "CPU",
+   "es": "CPU",
+   "fr": "Processeur",
+   "it": "CPU",
+   "pl": "Procesor",
+   "pt": "CPU",
+   "tr": "İşlemci",
+   "uk": "Процесор"
+  },
+  "CPU socket": {
+   "de": "CPU-Sockel",
+   "es": "Zócalo de la CPU",
+   "fr": "Socket du processeur",
+   "it": "Socket della CPU",
+   "pl": "Gniazdo procesora",
+   "pt": "Soquete da CPU",
+   "tr": "İşlemci soketi",
+   "uk": "Сокет процесора"
+  },
+  "CPU, motherboard and case fans need the light service, see below.": {
+   "de": "CPU, Mainboard und Gehäuselüfter brauchen den Lichtdienst, siehe unten.",
+   "es": "La CPU, la placa base y los ventiladores de la caja necesitan el servicio de luces, ver más abajo.",
+   "fr": "Le processeur, la carte mère et les ventilateurs du boîtier nécessitent le service d'éclairage, voir plus bas.",
+   "it": "CPU, scheda madre e ventole del case richiedono il servizio luci, vedi sotto.",
+   "pl": "Procesor, płyta główna i wentylatory obudowy wymagają usługi podświetlenia, patrz niżej.",
+   "pt": "CPU, placa-mãe e ventoinhas do gabinete precisam do serviço de luzes, veja abaixo.",
+   "tr": "İşlemci, anakart ve kasa fanları ışık hizmetini gerektirir, aşağıya bakın.",
+   "uk": "Для процесора, материнської плати й вентиляторів корпусу потрібна служба підсвітки, див. нижче."
+  },
+  "Case": {
+   "de": "Gehäuse",
+   "es": "Caja",
+   "fr": "Boîtier",
+   "it": "Case",
+   "pl": "Obudowa",
+   "pt": "Gabinete",
+   "tr": "Kasa",
+   "uk": "Корпус"
+  },
+  "Chase": {
+   "de": "Lauflicht",
+   "es": "Persecución",
+   "fr": "Poursuite",
+   "it": "Inseguimento",
+   "pl": "Pościg",
+   "pt": "Perseguição",
+   "tr": "Kovalama",
+   "uk": "Погоня"
+  },
+  "Color as #RRGGBB": {
+   "de": "Farbe als #RRGGBB",
+   "es": "Color como #RRGGBB",
+   "fr": "Couleur au format #RRGGBB",
+   "it": "Colore come #RRGGBB",
+   "pl": "Kolor jako #RRGGBB",
+   "pt": "Cor como #RRGGBB",
+   "tr": "#RRGGBB olarak renk",
+   "uk": "Колір як #RRGGBB"
+  },
+  "Color brightness": {
+   "de": "Farbhelligkeit",
+   "es": "Brillo del color",
+   "fr": "Luminosité de la couleur",
+   "it": "Luminosità del colore",
+   "pl": "Jasność koloru",
+   "pt": "Brilho da cor",
+   "tr": "Renk parlaklığı",
+   "uk": "Яскравість кольору"
+  },
+  "Color cycle": {
+   "de": "Farbwechsel",
+   "es": "Ciclo de colores",
+   "fr": "Cycle de couleurs",
+   "it": "Ciclo di colori",
+   "pl": "Cykl kolorów",
+   "pt": "Ciclo de cores",
+   "tr": "Renk döngüsü",
+   "uk": "Зміна кольорів"
+  },
+  "Color strength": {
+   "de": "Farbsättigung",
+   "es": "Saturación del color",
+   "fr": "Saturation de la couleur",
+   "it": "Saturazione del colore",
+   "pl": "Nasycenie koloru",
+   "pt": "Saturação da cor",
+   "tr": "Renk doygunluğu",
+   "uk": "Насиченість кольору"
+  },
+  "Comet": {
+   "de": "Komet",
+   "es": "Cometa",
+   "fr": "Comète",
+   "it": "Cometa",
+   "pl": "Kometa",
+   "pt": "Cometa",
+   "tr": "Kuyruklu yıldız",
+   "uk": "Комета"
+  },
+  "Connect": {
+   "de": "Verbinden",
+   "es": "Conectar",
+   "fr": "Connecter",
+   "it": "Collega",
+   "pl": "Połącz",
+   "pt": "Conectar",
+   "tr": "Bağla",
+   "uk": "Під’єднати"
+  },
+  "Cooler": {
+   "de": "Kühler",
+   "es": "Refrigeración",
+   "fr": "Refroidisseur",
+   "it": "Dissipatore",
+   "pl": "Chłodzenie",
+   "pt": "Cooler",
+   "tr": "Soğutucu",
+   "uk": "Охолодження"
+  },
+  "Copies the colors of the main screen, left to right. No picture is kept.": {
+   "de": "Übernimmt die Farben des Hauptbildschirms von links nach rechts. Es wird kein Bild gespeichert.",
+   "es": "Copia los colores de la pantalla principal, de izquierda a derecha. No se guarda ninguna imagen.",
+   "fr": "Reprend les couleurs de l'écran principal, de gauche à droite. Aucune image n'est conservée.",
+   "it": "Copia i colori dello schermo principale, da sinistra a destra. Nessuna immagine viene salvata.",
+   "pl": "Kopiuje kolory głównego ekranu od lewej do prawej. Żaden obraz nie jest zapisywany.",
+   "pt": "Copia as cores da tela principal, da esquerda para a direita. Nenhuma imagem é guardada.",
+   "tr": "Ana ekranın renklerini soldan sağa kopyalar. Hiçbir görüntü saklanmaz.",
+   "uk": "Повторює кольори головного екрана зліва направо. Зображення не зберігається."
+  },
+  "Cozy": {
+   "de": "Gemütlich",
+   "es": "Acogedor",
+   "fr": "Douillet",
+   "it": "Accogliente",
+   "pl": "Przytulnie",
+   "pt": "Aconchego",
+   "tr": "Sıcacık",
+   "uk": "Затишок"
+  },
+  "Dark": {
+   "de": "Dunkel",
+   "es": "Apagado",
+   "fr": "Éteint",
+   "it": "Spento",
+   "pl": "Zgaszone",
+   "pt": "Apagado",
+   "tr": "Karanlık",
+   "uk": "Темно"
+  },
+  "Dark while screens are off": {
+   "de": "Dunkel bei ausgeschalteten Bildschirmen",
+   "es": "Apagadas con las pantallas apagadas",
+   "fr": "Éteint quand les écrans le sont",
+   "it": "Spente quando gli schermi sono spenti",
+   "pl": "Zgaszone, gdy ekrany są wyłączone",
+   "pt": "Apagadas com as telas desligadas",
+   "tr": "Ekranlar kapalıyken karanlık",
+   "uk": "Темно, коли екрани вимкнено"
+  },
+  "Delete": {
+   "de": "Löschen",
+   "es": "Eliminar",
+   "fr": "Supprimer",
+   "it": "Elimina",
+   "pl": "Usuń",
+   "pt": "Excluir",
+   "tr": "Sil",
+   "uk": "Видалити"
+  },
+  "Delete %s": {
+   "de": "%s löschen",
+   "es": "Eliminar %s",
+   "fr": "Supprimer %s",
+   "it": "Elimina %s",
+   "pl": "Usuń %s",
+   "pt": "Excluir %s",
+   "tr": "%s sil",
+   "uk": "Видалити %s"
+  },
+  "Device": {
+   "de": "Gerät",
+   "es": "Dispositivo",
+   "fr": "Appareil",
+   "it": "Dispositivo",
+   "pl": "Urządzenie",
+   "pt": "Dispositivo",
+   "tr": "Cihaz",
+   "uk": "Пристрій"
+  },
+  "Devices under control: %d": {
+   "de": "Gesteuerte Geräte: %d",
+   "es": "Dispositivos controlados: %d",
+   "fr": "Appareils pilotés : %d",
+   "it": "Dispositivi controllati: %d",
+   "pl": "Sterowane urządzenia: %d",
+   "pt": "Dispositivos controlados: %d",
+   "tr": "Yönetilen cihaz: %d",
+   "uk": "Пристроїв під керуванням: %d"
+  },
+  "Disconnect": {
+   "de": "Trennen",
+   "es": "Desconectar",
+   "fr": "Déconnecter",
+   "it": "Scollega",
+   "pl": "Rozłącz",
+   "pt": "Desconectar",
+   "tr": "Bağlantıyı kes",
+   "uk": "Від’єднати"
+  },
+  "Drive": {
+   "de": "Laufwerk",
+   "es": "Unidad",
+   "fr": "Disque",
+   "it": "Unità",
+   "pl": "Dysk",
+   "pt": "Unidade",
+   "tr": "Sürücü",
+   "uk": "Накопичувач"
   },
   "EQ Windows на всіх пристроях": {
    "de": "EQ Windows auf allen Geräten",
@@ -148,6 +608,676 @@
    "pt": "O Equalizer APO ainda não funciona em “%s”. Na janela que abrir, marque este dispositivo, clique em OK e reinicie o PC.",
    "tr": "Equalizer APO henüz “%s” üzerinde çalışmıyor. Açılan pencerede bu aygıtı işaretleyin, Tamam'a basın ve bilgisayarı yeniden başlatın."
   },
+  "Exact color": {
+   "de": "Genaue Farbe",
+   "es": "Color exacto",
+   "fr": "Couleur exacte",
+   "it": "Colore esatto",
+   "pl": "Dokładny kolor",
+   "pt": "Cor exata",
+   "tr": "Tam renk",
+   "uk": "Точний колір"
+  },
+  "Fade": {
+   "de": "Überblenden",
+   "es": "Fundido",
+   "fr": "Fondu",
+   "it": "Dissolvenza",
+   "pl": "Przenikanie",
+   "pt": "Transição",
+   "tr": "Solma",
+   "uk": "Перехід"
+  },
+  "Fan %d": {
+   "de": "Lüfter %d",
+   "es": "Ventilador %d",
+   "fr": "Ventilateur %d",
+   "it": "Ventola %d",
+   "pl": "Wentylator %d",
+   "pt": "Ventoinha %d",
+   "tr": "Fan %d",
+   "uk": "Вентилятор %d"
+  },
+  "Fantasy": {
+   "de": "Fantasy",
+   "es": "Fantasía",
+   "fr": "Fantasy",
+   "it": "Fantasy",
+   "pl": "Fantasy",
+   "pt": "Fantasia",
+   "tr": "Fantastik",
+   "uk": "Фентезі"
+  },
+  "Fire": {
+   "de": "Feuer",
+   "es": "Fuego",
+   "fr": "Feu",
+   "it": "Fuoco",
+   "pl": "Ogień",
+   "pt": "Fogo",
+   "tr": "Ateş",
+   "uk": "Вогонь"
+  },
+  "FireCuda drives and Corsair memory need a small service": {
+   "de": "FireCuda-Laufwerke und Corsair-Speicher brauchen einen kleinen Dienst",
+   "es": "Las unidades FireCuda y la memoria Corsair necesitan un pequeño servicio",
+   "fr": "Les disques FireCuda et la mémoire Corsair nécessitent un petit service",
+   "it": "Le unità FireCuda e la memoria Corsair richiedono un piccolo servizio",
+   "pl": "Dyski FireCuda i pamięć Corsair wymagają małej usługi",
+   "pt": "Unidades FireCuda e memória Corsair precisam de um pequeno serviço",
+   "tr": "FireCuda sürücüler ve Corsair bellek küçük bir hizmet gerektirir",
+   "uk": "Накопичувачам FireCuda й пам’яті Corsair потрібна невелика служба"
+  },
+  "First color": {
+   "de": "Erste Farbe",
+   "es": "Primer color",
+   "fr": "Première couleur",
+   "it": "Primo colore",
+   "pl": "Pierwszy kolor",
+   "pt": "Primeira cor",
+   "tr": "Birinci renk",
+   "uk": "Перший колір"
+  },
+  "Follow the sound or the screen": {
+   "de": "Folgt dem Ton oder dem Bildschirm",
+   "es": "Seguir el sonido o la pantalla",
+   "fr": "Suivre le son ou l'écran",
+   "it": "Segui il suono o lo schermo",
+   "pl": "Podążaj za dźwiękiem lub ekranem",
+   "pt": "Seguir o som ou a tela",
+   "tr": "Sesi veya ekranı izle",
+   "uk": "За звуком чи екраном"
+  },
+  "Follows what this PC plays, never the microphone. Nothing is recorded.": {
+   "de": "Folgt dem, was dieser PC abspielt, nie dem Mikrofon. Nichts wird aufgenommen.",
+   "es": "Sigue lo que suena en este PC, nunca el micrófono. No se graba nada.",
+   "fr": "Suit ce que joue ce PC, jamais le micro. Rien n'est enregistré.",
+   "it": "Segue ciò che riproduce questo PC, mai il microfono. Non viene registrato nulla.",
+   "pl": "Podąża za tym, co odtwarza ten komputer, nigdy za mikrofonem. Nic nie jest nagrywane.",
+   "pt": "Segue o que este PC toca, nunca o microfone. Nada é gravado.",
+   "tr": "Bu bilgisayarın çaldığını izler, mikrofonu asla. Hiçbir şey kaydedilmez.",
+   "uk": "Слухає лише те, що грає цей ПК, а не мікрофон. Нічого не записується."
+  },
+  "Forest": {
+   "de": "Wald",
+   "es": "Bosque",
+   "fr": "Forêt",
+   "it": "Foresta",
+   "pl": "Las",
+   "pt": "Floresta",
+   "tr": "Orman",
+   "uk": "Ліс"
+  },
+  "From Steam, Epic, Xbox and other shops": {
+   "de": "Aus Steam, Epic, Xbox und anderen Shops",
+   "es": "De Steam, Epic, Xbox y otras tiendas",
+   "fr": "De Steam, Epic, Xbox et d'autres boutiques",
+   "it": "Da Steam, Epic, Xbox e altri negozi",
+   "pl": "Ze Steama, Epic, Xboxa i innych sklepów",
+   "pt": "Do Steam, Epic, Xbox e outras lojas",
+   "tr": "Steam, Epic, Xbox ve diğer mağazalardan",
+   "uk": "Зі Steam, Epic, Xbox та інших крамниць"
+  },
+  "Gamepad": {
+   "de": "Gamepad",
+   "es": "Mando",
+   "fr": "Manette",
+   "it": "Gamepad",
+   "pl": "Pad",
+   "pt": "Controle",
+   "tr": "Oyun kolu",
+   "uk": "Геймпад"
+  },
+  "Games": {
+   "de": "Spiele",
+   "es": "Juegos",
+   "fr": "Jeux",
+   "it": "Giochi",
+   "pl": "Gry",
+   "pt": "Jogos",
+   "tr": "Oyunlar",
+   "uk": "Ігри"
+  },
+  "Games such as Warframe also need the light service: see Memory and drive lights below": {
+   "de": "Spiele wie Warframe brauchen auch den Lichtdienst: siehe „Speicher- und Laufwerkslicht“ unten",
+   "es": "Juegos como Warframe también necesitan el servicio de luces: ver «Luces de memoria y unidades» abajo",
+   "fr": "Les jeux comme Warframe ont aussi besoin du service d'éclairage : voir « Éclairage de la mémoire et des disques » plus bas",
+   "it": "Giochi come Warframe richiedono anche il servizio luci: vedi «Luci di memoria e unità» sotto",
+   "pl": "Gry takie jak Warframe wymagają też usługi podświetlenia: patrz „Podświetlenie pamięci i dysków” niżej",
+   "pt": "Jogos como Warframe também precisam do serviço de luzes: veja “Luzes de memória e unidades” abaixo",
+   "tr": "Warframe gibi oyunlar ışık hizmetini de gerektirir: aşağıda “Bellek ve sürücü ışıkları”na bakın",
+   "uk": "Іграм на кшталт Warframe потрібна ще служба підсвітки: див. «Підсвітка пам’яті й накопичувачів» нижче"
+  },
+  "Games such as Warframe need a file that this installer brings. WeyrdRGB downloads it from Razer's server (5 MB), checks it and starts it; Windows asks for permission. It also adds three Razer services, which take over those games' lights: pause them here afterwards. To remove it all, use Windows' list of installed apps. Restart a game that is already running. Razer's license applies.": {
+   "de": "Spiele wie Warframe brauchen eine Datei, die dieses Installationsprogramm mitbringt. WeyrdRGB lädt es von Razers Server (5 MB), prüft und startet es; Windows fragt um Erlaubnis. Es fügt auch drei Razer-Dienste hinzu, die das Licht dieser Spiele übernehmen: Halten Sie sie danach hier an. Entfernen lässt sich alles über die Liste der installierten Apps in Windows. Starten Sie ein laufendes Spiel neu. Es gilt Razers Lizenz.",
+   "es": "Juegos como Warframe necesitan un archivo que trae este instalador. WeyrdRGB lo descarga del servidor de Razer (5 MB), lo comprueba y lo inicia; Windows pide permiso. También añade tres servicios de Razer que se quedan con las luces de esos juegos: páusalos aquí después. Para quitarlo todo, usa la lista de aplicaciones instaladas de Windows. Reinicia un juego que ya esté abierto. Se aplica la licencia de Razer.",
+   "fr": "Les jeux comme Warframe ont besoin d'un fichier apporté par cet installateur. WeyrdRGB le télécharge du serveur de Razer (5 Mo), le vérifie et le lance ; Windows demande l'autorisation. Il ajoute aussi trois services Razer, qui prennent la main sur l'éclairage de ces jeux : suspendez-les ici ensuite. Pour tout retirer, utilisez la liste des applications installées de Windows. Relancez un jeu déjà ouvert. La licence de Razer s'applique.",
+   "it": "Giochi come Warframe richiedono un file portato da questo programma di installazione. WeyrdRGB lo scarica dal server di Razer (5 MB), lo controlla e lo avvia; Windows chiede il permesso. Aggiunge anche tre servizi Razer, che prendono il controllo delle luci di quei giochi: dopo sospendili qui. Per rimuovere tutto, usa l'elenco delle app installate di Windows. Riavvia un gioco già aperto. Si applica la licenza di Razer.",
+   "pl": "Gry takie jak Warframe wymagają pliku, który przynosi ten instalator. WeyrdRGB pobiera go z serwera Razera (5 MB), sprawdza i uruchamia; Windows pyta o zgodę. Dodaje on też trzy usługi Razera, które przejmują światła tych gier: potem wstrzymaj je tutaj. Wszystko usuniesz z listy zainstalowanych aplikacji Windows. Uruchom ponownie grę, która już działa. Obowiązuje licencja Razera.",
+   "pt": "Jogos como Warframe precisam de um arquivo que este instalador traz. O WeyrdRGB o baixa do servidor da Razer (5 MB), verifica e inicia; o Windows pede permissão. Ele também adiciona três serviços da Razer, que assumem as luzes desses jogos: pause-os aqui depois. Para remover tudo, use a lista de aplicativos instalados do Windows. Reinicie um jogo que já esteja aberto. Vale a licença da Razer.",
+   "tr": "Warframe gibi oyunlar bu kurulum programının getirdiği bir dosyayı gerektirir. WeyrdRGB onu Razer'ın sunucusundan indirir (5 MB), denetler ve başlatır; Windows izin ister. Ayrıca o oyunların ışıklarını devralan üç Razer hizmeti ekler: sonra onları buradan duraklatın. Hepsini kaldırmak için Windows'un yüklü uygulamalar listesini kullanın. Çalışan bir oyunu yeniden başlatın. Razer'ın lisansı geçerlidir.",
+   "uk": "Іграм на кшталт Warframe потрібен файл, який приносить цей інсталятор. WeyrdRGB завантажує його із сервера Razer (5 МБ), перевіряє й запускає; Windows запитає дозвіл. Він також додає три служби Razer, які перебирають підсвітку цих ігор: потім призупиніть їх тут. Видалити все можна у списку встановлених програм Windows. Уже запущену гру перезапустіть. Діє ліцензія Razer."
+  },
+  "Get installer": {
+   "de": "Installer holen",
+   "es": "Obtener instalador",
+   "fr": "Obtenir l'installateur",
+   "it": "Scarica l'installer",
+   "pl": "Pobierz instalator",
+   "pt": "Obter instalador",
+   "tr": "Kurulumu edin",
+   "uk": "Завантажити інсталятор"
+  },
+  "Get it": {
+   "de": "Holen",
+   "es": "Obtener",
+   "fr": "L'obtenir",
+   "it": "Ottieni",
+   "pl": "Pobierz",
+   "pt": "Obter",
+   "tr": "Edin",
+   "uk": "Отримати"
+  },
+  "Gradient": {
+   "de": "Verlauf",
+   "es": "Degradado",
+   "fr": "Dégradé",
+   "it": "Sfumatura",
+   "pl": "Gradient",
+   "pt": "Gradiente",
+   "tr": "Geçişli",
+   "uk": "Градієнт"
+  },
+  "Graphics card": {
+   "de": "Grafikkarte",
+   "es": "Tarjeta gráfica",
+   "fr": "Carte graphique",
+   "it": "Scheda grafica",
+   "pl": "Karta graficzna",
+   "pt": "Placa de vídeo",
+   "tr": "Ekran kartı",
+   "uk": "Відеокарта"
+  },
+  "Headset": {
+   "de": "Headset",
+   "es": "Auriculares",
+   "fr": "Casque",
+   "it": "Cuffie",
+   "pl": "Słuchawki",
+   "pt": "Headset",
+   "tr": "Kulaklık",
+   "uk": "Гарнітура"
+  },
+  "Headset stand": {
+   "de": "Headset-Ständer",
+   "es": "Soporte de auriculares",
+   "fr": "Support de casque",
+   "it": "Supporto per cuffie",
+   "pl": "Stojak na słuchawki",
+   "pt": "Suporte de headset",
+   "tr": "Kulaklık standı",
+   "uk": "Підставка для гарнітури"
+  },
+  "Health in the color of your team, the planted bomb, flashbangs and fire": {
+   "de": "Leben in der Farbe Ihres Teams, die gelegte Bombe, Blendgranaten und Feuer",
+   "es": "La vida en el color de tu equipo, la bomba plantada, las cegadoras y el fuego",
+   "fr": "La vie à la couleur de votre équipe, la bombe posée, les flashs et le feu",
+   "it": "La salute nel colore della tua squadra, la bomba piazzata, le flashbang e il fuoco",
+   "pl": "Zdrowie w kolorze drużyny, podłożona bomba, granaty błyskowe i ogień",
+   "pt": "Vida na cor do seu time, a bomba plantada, granadas de luz e fogo",
+   "tr": "Takımınızın renginde can, kurulan bomba, flaş bombaları ve ateş",
+   "uk": "Здоров’я в кольорі команди, закладена бомба, світлошумові гранати й вогонь"
+  },
+  "Health, mana and death. Needs a launch option in Steam:": {
+   "de": "Leben, Mana und Tod. Braucht eine Startoption in Steam:",
+   "es": "Vida, maná y muerte. Necesita un parámetro de lanzamiento en Steam:",
+   "fr": "Vie, mana et mort. Nécessite une option de lancement dans Steam :",
+   "it": "Salute, mana e morte. Serve un'opzione di avvio in Steam:",
+   "pl": "Zdrowie, mana i śmierć. Wymaga opcji uruchamiania w Steam:",
+   "pt": "Vida, mana e morte. Precisa de uma opção de inicialização no Steam:",
+   "tr": "Can, mana ve ölüm. Steam'de bir başlatma seçeneği gerekir:",
+   "uk": "Здоров’я, мана і смерть. У Steam потрібен параметр запуску:"
+  },
+  "Heartbeat": {
+   "de": "Herzschlag",
+   "es": "Latido",
+   "fr": "Battement",
+   "it": "Battito",
+   "pl": "Bicie serca",
+   "pt": "Batimento",
+   "tr": "Kalp atışı",
+   "uk": "Серцебиття"
+  },
+  "Horror": {
+   "de": "Horror",
+   "es": "Terror",
+   "fr": "Horreur",
+   "it": "Horror",
+   "pl": "Horror",
+   "pt": "Terror",
+   "tr": "Korku",
+   "uk": "Жахи"
+  },
+  "Hue": {
+   "de": "Farbton",
+   "es": "Tono",
+   "fr": "Teinte",
+   "it": "Tonalità",
+   "pl": "Odcień",
+   "pt": "Matiz",
+   "tr": "Ton",
+   "uk": "Відтінок"
+  },
+  "Install PawnIO": {
+   "de": "PawnIO installieren",
+   "es": "Instalar PawnIO",
+   "fr": "Installer PawnIO",
+   "it": "Installa PawnIO",
+   "pl": "Zainstaluj PawnIO",
+   "pt": "Instalar PawnIO",
+   "tr": "PawnIO'yu kur",
+   "uk": "Встановити PawnIO"
+  },
+  "Install light service": {
+   "de": "Lichtdienst installieren",
+   "es": "Instalar el servicio de luces",
+   "fr": "Installer le service d'éclairage",
+   "it": "Installa il servizio luci",
+   "pl": "Zainstaluj usługę podświetlenia",
+   "pt": "Instalar o serviço de luzes",
+   "tr": "Işık hizmetini kur",
+   "uk": "Встановити службу підсвітки"
+  },
+  "Installing. Windows may ask for permission…": {
+   "de": "Installation läuft. Windows fragt vielleicht um Erlaubnis…",
+   "es": "Instalando. Windows puede pedir permiso…",
+   "fr": "Installation. Windows peut demander l'autorisation…",
+   "it": "Installazione. Windows potrebbe chiedere il permesso…",
+   "pl": "Instaluję. Windows może zapytać o zgodę…",
+   "pt": "Instalando. O Windows pode pedir permissão…",
+   "tr": "Kuruluyor. Windows izin isteyebilir…",
+   "uk": "Встановлюю. Windows може запитати дозвіл…"
+  },
+  "It comes back when Windows restarts": {
+   "de": "Kommt beim Neustart von Windows zurück",
+   "es": "Vuelve cuando se reinicie Windows",
+   "fr": "Il revient au redémarrage de Windows",
+   "it": "Torna al riavvio di Windows",
+   "pl": "Wróci po ponownym uruchomieniu Windows",
+   "pt": "Volta quando o Windows reiniciar",
+   "tr": "Windows yeniden başlayınca geri gelir",
+   "uk": "Повернеться після перезапуску Windows"
+  },
+  "It could not be downloaded from Razer. Try again later, or install Razer Synapse, which brings it too.": {
+   "de": "Es konnte nicht von Razer geladen werden. Versuchen Sie es später erneut oder installieren Sie Razer Synapse, das es auch mitbringt.",
+   "es": "No se pudo descargar de Razer. Inténtalo más tarde o instala Razer Synapse, que también lo trae.",
+   "fr": "Le téléchargement depuis Razer a échoué. Réessayez plus tard, ou installez Razer Synapse, qui l'apporte aussi.",
+   "it": "Impossibile scaricarlo da Razer. Riprova più tardi o installa Razer Synapse, che lo include.",
+   "pl": "Nie udało się pobrać go od Razera. Spróbuj później albo zainstaluj Razer Synapse, który też go zawiera.",
+   "pt": "Não foi possível baixar da Razer. Tente mais tarde ou instale o Razer Synapse, que também o traz.",
+   "tr": "Razer'dan indirilemedi. Daha sonra deneyin ya da onu da getiren Razer Synapse'i kurun.",
+   "uk": "Не вдалося завантажити його з Razer. Спробуйте пізніше або встановіть Razer Synapse, який теж його приносить."
+  },
+  "Its own colors": {
+   "de": "Eigene Farben",
+   "es": "Sus propios colores",
+   "fr": "Ses propres couleurs",
+   "it": "I suoi colori",
+   "pl": "Własne kolory gry",
+   "pt": "Cores próprias",
+   "tr": "Kendi renkleri",
+   "uk": "Власні кольори гри"
+  },
+  "Its website": {
+   "de": "Website",
+   "es": "Su sitio web",
+   "fr": "Son site",
+   "it": "Il suo sito",
+   "pl": "Jego strona",
+   "pt": "Site dele",
+   "tr": "Web sitesi",
+   "uk": "Його сайт"
+  },
+  "Just a moment. Windows may ask for permission…": {
+   "de": "Einen Moment. Windows fragt vielleicht um Erlaubnis…",
+   "es": "Un momento. Windows puede pedir permiso…",
+   "fr": "Un instant. Windows peut demander l'autorisation…",
+   "it": "Un momento. Windows potrebbe chiedere il permesso…",
+   "pl": "Chwileczkę. Windows może zapytać o zgodę…",
+   "pt": "Um momento. O Windows pode pedir permissão…",
+   "tr": "Bir dakika. Windows izin isteyebilir…",
+   "uk": "Хвилинку. Windows може запитати дозвіл…"
+  },
+  "Keep my look": {
+   "de": "Meinen Look behalten",
+   "es": "Mantener mi estilo",
+   "fr": "Garder mon rendu",
+   "it": "Mantieni il mio stile",
+   "pl": "Zostaw mój wygląd",
+   "pt": "Manter meu visual",
+   "tr": "Görünümüm kalsın",
+   "uk": "Залишити мій вигляд"
+  },
+  "Keyboard": {
+   "de": "Tastatur",
+   "es": "Teclado",
+   "fr": "Clavier",
+   "it": "Tastiera",
+   "pl": "Klawiatura",
+   "pt": "Teclado",
+   "tr": "Klavye",
+   "uk": "Клавіатура"
+  },
+  "Keypad": {
+   "de": "Keypad",
+   "es": "Teclado auxiliar",
+   "fr": "Pavé de touches",
+   "it": "Tastierino",
+   "pl": "Keypad",
+   "pt": "Keypad",
+   "tr": "Tuş takımı",
+   "uk": "Кейпад"
+  },
+  "Known games": {
+   "de": "Bekannte Spiele",
+   "es": "Juegos conocidos",
+   "fr": "Jeux connus",
+   "it": "Giochi noti",
+   "pl": "Znane gry",
+   "pt": "Jogos conhecidos",
+   "tr": "Bilinen oyunlar",
+   "uk": "Відомі ігри"
+  },
+  "Known games get colors that suit them": {
+   "de": "Bekannte Spiele bekommen passende Farben",
+   "es": "Los juegos conocidos reciben colores que les van",
+   "fr": "Les jeux connus reçoivent des couleurs qui leur vont",
+   "it": "I giochi noti ricevono colori adatti",
+   "pl": "Znane gry dostają pasujące kolory",
+   "pt": "Jogos conhecidos recebem cores que combinam com eles",
+   "tr": "Bilinen oyunlar kendilerine yakışan renkleri alır",
+   "uk": "Відомі ігри отримують кольори, що їм пасують"
+  },
+  "Known games with colors that suit them: %d": {
+   "de": "Bekannte Spiele mit passenden Farben: %d",
+   "es": "Juegos conocidos con colores que les van: %d",
+   "fr": "Jeux connus avec des couleurs qui leur vont : %d",
+   "it": "Giochi noti con colori adatti: %d",
+   "pl": "Znane gry z pasującymi kolorami: %d",
+   "pt": "Jogos conhecidos com cores que combinam: %d",
+   "tr": "Kendine yakışan renkleri olan bilinen oyun: %d",
+   "uk": "Відомих ігор із власними кольорами: %d"
+  },
+  "LED strip": {
+   "de": "LED-Streifen",
+   "es": "Tira LED",
+   "fr": "Bande LED",
+   "it": "Striscia LED",
+   "pl": "Pasek LED",
+   "pt": "Fita de LED",
+   "tr": "LED şerit",
+   "uk": "Світлодіодна стрічка"
+  },
+  "LEDs on %s": {
+   "de": "LEDs an %s",
+   "es": "LED en %s",
+   "fr": "LED sur %s",
+   "it": "LED su %s",
+   "pl": "Diody: %s",
+   "pt": "LEDs em %s",
+   "tr": "%s LED sayısı",
+   "uk": "Світлодіоди: %s"
+  },
+  "LEDs on this header. Raise it until a rainbow fills the fan.": {
+   "de": "LEDs an diesem Anschluss. Erhöhen, bis ein Regenbogen den Lüfter füllt.",
+   "es": "LED en este conector. Auméntalo hasta que un arcoíris llene el ventilador.",
+   "fr": "LED sur ce connecteur. Augmentez jusqu'à ce qu'un arc-en-ciel remplisse le ventilateur.",
+   "it": "LED su questo connettore. Aumenta finché un arcobaleno riempie la ventola.",
+   "pl": "Diody na tym złączu. Zwiększaj, aż tęcza wypełni wentylator.",
+   "pt": "LEDs neste conector. Aumente até um arco-íris preencher a ventoinha.",
+   "tr": "Bu bağlantıdaki LED'ler. Gökkuşağı fanı doldurana dek artırın.",
+   "uk": "Світлодіоди на цьому роз’ємі. Збільшуйте, доки веселка не заповнить вентилятор."
+  },
+  "Laptop": {
+   "de": "Laptop",
+   "es": "Portátil",
+   "fr": "Ordinateur portable",
+   "it": "Portatile",
+   "pl": "Laptop",
+   "pt": "Notebook",
+   "tr": "Dizüstü",
+   "uk": "Ноутбук"
+  },
+  "Let games set the lights": {
+   "de": "Spiele dürfen das Licht steuern",
+   "es": "Dejar que los juegos controlen las luces",
+   "fr": "Laisser les jeux régler l'éclairage",
+   "it": "Lascia che i giochi gestiscano le luci",
+   "pl": "Pozwól grom sterować światłem",
+   "pt": "Deixar os jogos controlarem as luzes",
+   "tr": "Işıkları oyunlar ayarlasın",
+   "uk": "Дозволити іграм керувати підсвіткою"
+  },
+  "Light": {
+   "de": "Leuchte",
+   "es": "Lámpara",
+   "fr": "Lampe",
+   "it": "Lampada",
+   "pl": "Lampa",
+   "pt": "Luminária",
+   "tr": "Lamba",
+   "uk": "Світильник"
+  },
+  "Light profiles": {
+   "de": "Lichtprofile",
+   "es": "Perfiles de luces",
+   "fr": "Profils d'éclairage",
+   "it": "Profili luci",
+   "pl": "Profile podświetlenia",
+   "pt": "Perfis de luzes",
+   "tr": "Işık profilleri",
+   "uk": "Профілі підсвітки"
+  },
+  "Light service is running": {
+   "de": "Der Lichtdienst läuft",
+   "es": "El servicio de luces está en marcha",
+   "fr": "Le service d'éclairage fonctionne",
+   "it": "Il servizio luci è in esecuzione",
+   "pl": "Usługa podświetlenia działa",
+   "pt": "O serviço de luzes está em execução",
+   "tr": "Işık hizmeti çalışıyor",
+   "uk": "Служба підсвітки працює"
+  },
+  "Lights": {
+   "de": "Beleuchtung",
+   "es": "Luces",
+   "fr": "Éclairage",
+   "it": "Luci",
+   "pl": "Podświetlenie",
+   "pt": "Luzes",
+   "tr": "Işıklar",
+   "uk": "Підсвітка"
+  },
+  "Lights on memory sticks": {
+   "de": "Licht auf Speicherriegeln",
+   "es": "Luces de los módulos de memoria",
+   "fr": "Éclairage des barrettes de mémoire",
+   "it": "Luci dei moduli di memoria",
+   "pl": "Podświetlenie modułów pamięci",
+   "pt": "Luzes dos módulos de memória",
+   "tr": "Bellek modülü ışıkları",
+   "uk": "Підсвітка модулів пам’яті"
+  },
+  "Listening for SteelSeries GG and Razer Chroma games": {
+   "de": "Hört auf Spiele für SteelSeries GG und Razer Chroma",
+   "es": "Escuchando juegos de SteelSeries GG y Razer Chroma",
+   "fr": "À l'écoute des jeux SteelSeries GG et Razer Chroma",
+   "it": "In ascolto dei giochi SteelSeries GG e Razer Chroma",
+   "pl": "Nasłuchuję gier SteelSeries GG i Razer Chroma",
+   "pt": "Ouvindo jogos do SteelSeries GG e Razer Chroma",
+   "tr": "SteelSeries GG ve Razer Chroma oyunları dinleniyor",
+   "uk": "Слухаю ігри для SteelSeries GG і Razer Chroma"
+  },
+  "Listening. Games such as Warframe also need a file from Razer: see below": {
+   "de": "Hört zu. Spiele wie Warframe brauchen auch eine Datei von Razer: siehe unten",
+   "es": "Escuchando. Juegos como Warframe también necesitan un archivo de Razer: ver abajo",
+   "fr": "À l'écoute. Les jeux comme Warframe ont aussi besoin d'un fichier de Razer : voir plus bas",
+   "it": "In ascolto. Giochi come Warframe richiedono anche un file di Razer: vedi sotto",
+   "pl": "Nasłuchuję. Gry takie jak Warframe wymagają też pliku od Razera: patrz niżej",
+   "pt": "Ouvindo. Jogos como Warframe também precisam de um arquivo da Razer: veja abaixo",
+   "tr": "Dinleniyor. Warframe gibi oyunlar Razer'dan bir dosya da gerektirir: aşağıya bakın",
+   "uk": "Слухаю. Іграм на кшталт Warframe потрібен ще файл від Razer: див. нижче"
+  },
+  "Look for %s": {
+   "de": "Look für %s",
+   "es": "Estilo para %s",
+   "fr": "Rendu pour %s",
+   "it": "Stile per %s",
+   "pl": "Wygląd dla %s",
+   "pt": "Visual para %s",
+   "tr": "%s için görünüm",
+   "uk": "Вигляд для %s"
+  },
+  "Look for any other game": {
+   "de": "Look für jedes andere Spiel",
+   "es": "Estilo para cualquier otro juego",
+   "fr": "Rendu pour tout autre jeu",
+   "it": "Stile per qualsiasi altro gioco",
+   "pl": "Wygląd dla każdej innej gry",
+   "pt": "Visual para qualquer outro jogo",
+   "tr": "Diğer tüm oyunlar için görünüm",
+   "uk": "Вигляд для будь-якої іншої гри"
+  },
+  "Looking for lights…": {
+   "de": "Suche Beleuchtung…",
+   "es": "Buscando luces…",
+   "fr": "Recherche des éclairages…",
+   "it": "Ricerca delle luci…",
+   "pl": "Szukam podświetlenia…",
+   "pt": "Procurando luzes…",
+   "tr": "Işıklar aranıyor…",
+   "uk": "Шукаю підсвітку…"
+  },
+  "Looking…": {
+   "de": "Suche…",
+   "es": "Buscando…",
+   "fr": "Recherche…",
+   "it": "Ricerca…",
+   "pl": "Szukam…",
+   "pt": "Procurando…",
+   "tr": "Aranıyor…",
+   "uk": "Шукаю…"
+  },
+  "Memory": {
+   "de": "Speicher",
+   "es": "Memoria",
+   "fr": "Mémoire",
+   "it": "Memoria",
+   "pl": "Pamięć",
+   "pt": "Memória",
+   "tr": "Bellek",
+   "uk": "Пам’ять"
+  },
+  "Memory and drive lights": {
+   "de": "Speicher- und Laufwerkslicht",
+   "es": "Luces de memoria y unidades",
+   "fr": "Éclairage de la mémoire et des disques",
+   "it": "Luci di memoria e unità",
+   "pl": "Podświetlenie pamięci i dysków",
+   "pt": "Luzes de memória e unidades",
+   "tr": "Bellek ve sürücü ışıkları",
+   "uk": "Підсвітка пам’яті й накопичувачів"
+  },
+  "Meter": {
+   "de": "Pegel",
+   "es": "Nivel",
+   "fr": "Niveau",
+   "it": "Livello",
+   "pl": "Poziom",
+   "pt": "Nível",
+   "tr": "Seviye",
+   "uk": "Рівень"
+  },
+  "Microphone": {
+   "de": "Mikrofon",
+   "es": "Micrófono",
+   "fr": "Micro",
+   "it": "Microfono",
+   "pl": "Mikrofon",
+   "pt": "Microfone",
+   "tr": "Mikrofon",
+   "uk": "Мікрофон"
+  },
+  "Mixer, equalizer, microphone and headset settings. WeyrdRGB restarts to apply it.": {
+   "de": "Mixer, Equalizer, Mikrofon und Headset-Einstellungen. WeyrdRGB startet dafür neu.",
+   "es": "Mezclador, ecualizador, micrófono y ajustes de los auriculares. WeyrdRGB se reinicia para aplicarlo.",
+   "fr": "Mixeur, égaliseur, micro et réglages du casque. WeyrdRGB redémarre pour l'appliquer.",
+   "it": "Mixer, equalizzatore, microfono e impostazioni delle cuffie. WeyrdRGB si riavvia per applicarle.",
+   "pl": "Mikser, korektor, mikrofon i ustawienia słuchawek. WeyrdRGB uruchomi się ponownie.",
+   "pt": "Mixer, equalizador, microfone e ajustes do headset. O WeyrdRGB reinicia para aplicar.",
+   "tr": "Mikser, ekolayzer, mikrofon ve kulaklık ayarları. Uygulamak için WeyrdRGB yeniden başlar.",
+   "uk": "Мікшер, еквалайзер, мікрофон і налаштування гарнітури. Щоб застосувати, WeyrdRGB перезапуститься."
+  },
+  "Monitor": {
+   "de": "Monitor",
+   "es": "Monitor",
+   "fr": "Moniteur",
+   "it": "Monitor",
+   "pl": "Monitor",
+   "pt": "Monitor",
+   "tr": "Monitör",
+   "uk": "Монітор"
+  },
+  "Moods": {
+   "de": "Stimmungen",
+   "es": "Ambientes",
+   "fr": "Ambiances",
+   "it": "Atmosfere",
+   "pl": "Nastroje",
+   "pt": "Climas",
+   "tr": "Havalar",
+   "uk": "Настрої"
+  },
+  "Motherboard": {
+   "de": "Mainboard",
+   "es": "Placa base",
+   "fr": "Carte mère",
+   "it": "Scheda madre",
+   "pl": "Płyta główna",
+   "pt": "Placa-mãe",
+   "tr": "Anakart",
+   "uk": "Материнська плата"
+  },
+  "Mouse": {
+   "de": "Maus",
+   "es": "Ratón",
+   "fr": "Souris",
+   "it": "Mouse",
+   "pl": "Mysz",
+   "pt": "Mouse",
+   "tr": "Fare",
+   "uk": "Миша"
+  },
+  "Mouse mat": {
+   "de": "Mauspad",
+   "es": "Alfombrilla",
+   "fr": "Tapis de souris",
+   "it": "Tappetino",
+   "pl": "Podkładka",
+   "pt": "Mousepad",
+   "tr": "Fare altlığı",
+   "uk": "Килимок"
+  },
+  "My profiles": {
+   "de": "Meine Profile",
+   "es": "Mis perfiles",
+   "fr": "Mes profils",
+   "it": "I miei profili",
+   "pl": "Moje profile",
+   "pt": "Meus perfis",
+   "tr": "Profillerim",
+   "uk": "Мої профілі"
+  },
   "NVIDIA RTX · найчистіший голос, на відеокарті. Вантажиться, лише коли мікрофон слухають; відтоді бібліотеки NVIDIA (~300 МБ пам’яті) лишаються до виходу з WeyrdRGB": {
    "de": "NVIDIA RTX · die klarste Stimme, auf der Grafikkarte. Wird nur geladen, wenn jemand das Mikrofon hört; danach bleiben die NVIDIA-Bibliotheken (~300 MB Speicher) bis zum Beenden von WeyrdRGB",
    "en": "NVIDIA RTX · the cleanest voice, on the graphics card. It loads only while someone listens to the microphone; from then on the NVIDIA libraries (~300 MB of memory) stay until WeyrdRGB exits",
@@ -158,6 +1288,216 @@
    "pt": "NVIDIA RTX · a voz mais limpa, na placa de vídeo. Só carrega quando alguém ouve o microfone; depois disso as bibliotecas da NVIDIA (~300 MB de memória) ficam até fechar o WeyrdRGB",
    "tr": "NVIDIA RTX · en temiz ses, ekran kartında. Yalnızca mikrofonu biri dinlerken yüklenir; o andan sonra NVIDIA kitaplıkları (~300 MB bellek) WeyrdRGB kapanana kadar kalır"
   },
+  "Name this look": {
+   "de": "Name für diesen Look",
+   "es": "Nombre para este estilo",
+   "fr": "Nommez ce rendu",
+   "it": "Dai un nome a questo stile",
+   "pl": "Nazwij ten wygląd",
+   "pt": "Dê um nome a este visual",
+   "tr": "Bu görünüme ad verin",
+   "uk": "Назвіть цей вигляд"
+  },
+  "Neon city": {
+   "de": "Neonstadt",
+   "es": "Ciudad de neón",
+   "fr": "Ville néon",
+   "it": "Città al neon",
+   "pl": "Neonowe miasto",
+   "pt": "Cidade neon",
+   "tr": "Neon şehir",
+   "uk": "Неонове місто"
+  },
+  "New to us": {
+   "de": "Neu für uns",
+   "es": "Nuevo para nosotros",
+   "fr": "Nouveau pour nous",
+   "it": "Nuovo per noi",
+   "pl": "Nowe dla nas",
+   "pt": "Novo para nós",
+   "tr": "Bizim için yeni",
+   "uk": "Нове для нас"
+  },
+  "No lights found. Some brands still need OpenRGB, and it is not running.": {
+   "de": "Keine Beleuchtung gefunden. Manche Marken brauchen noch OpenRGB, und es läuft nicht.",
+   "es": "No se encontraron luces. Algunas marcas aún necesitan OpenRGB y no está en marcha.",
+   "fr": "Aucun éclairage trouvé. Certaines marques ont encore besoin d'OpenRGB, qui n'est pas lancé.",
+   "it": "Nessuna luce trovata. Alcune marche richiedono ancora OpenRGB, che non è in esecuzione.",
+   "pl": "Nie znaleziono podświetlenia. Niektóre marki nadal wymagają OpenRGB, a nie jest uruchomiony.",
+   "pt": "Nenhuma luz encontrada. Algumas marcas ainda precisam do OpenRGB, e ele não está aberto.",
+   "tr": "Işık bulunamadı. Bazı markalar hâlâ OpenRGB gerektiriyor ve o çalışmıyor.",
+   "uk": "Підсвітки не знайдено. Деяким брендам ще потрібен OpenRGB, а він не запущений."
+  },
+  "Nobody has told us yet whether the devices marked “not tried yet” work. Both answers help.": {
+   "de": "Niemand hat uns bisher gesagt, ob die Geräte mit „noch nicht erprobt“ funktionieren. Beide Antworten helfen.",
+   "es": "Nadie nos ha dicho aún si funcionan los dispositivos marcados «aún sin probar». Ambas respuestas ayudan.",
+   "fr": "Personne ne nous a encore dit si les appareils marqués « pas encore essayé » fonctionnent. Les deux réponses sont utiles.",
+   "it": "Nessuno ci ha ancora detto se i dispositivi «non ancora provato» funzionano. Entrambe le risposte aiutano.",
+   "pl": "Nikt nam jeszcze nie powiedział, czy urządzenia oznaczone „jeszcze niesprawdzone” działają. Obie odpowiedzi pomagają.",
+   "pt": "Ninguém nos contou ainda se os dispositivos marcados “ainda não testado” funcionam. As duas respostas ajudam.",
+   "tr": "“Henüz denenmedi” işaretli cihazların çalışıp çalışmadığını bize henüz kimse söylemedi. İki yanıt da işe yarar.",
+   "uk": "Ніхто ще не розповів нам, чи працюють пристрої з позначкою «ще не перевірено». Корисні обидві відповіді."
+  },
+  "Not here? Start the game, then press Refresh.": {
+   "de": "Nicht dabei? Starten Sie das Spiel und drücken Sie Aktualisieren.",
+   "es": "¿No está? Inicia el juego y pulsa Actualizar.",
+   "fr": "Absent ? Lancez le jeu, puis appuyez sur Actualiser.",
+   "it": "Non c'è? Avvia il gioco, poi premi Aggiorna.",
+   "pl": "Nie ma jej tu? Uruchom grę i naciśnij Odśwież.",
+   "pt": "Não está aqui? Abra o jogo e clique em Atualizar.",
+   "tr": "Burada yok mu? Oyunu başlatıp Yenile'ye basın.",
+   "uk": "Немає в списку? Запустіть гру й натисніть «Оновити»."
+  },
+  "Nothing from the motherboard: %s": {
+   "de": "Keine Werte vom Mainboard: %s",
+   "es": "Nada de la placa base: %s",
+   "fr": "Rien de la carte mère : %s",
+   "it": "Nessun dato dalla scheda madre: %s",
+   "pl": "Brak danych z płyty głównej: %s",
+   "pt": "Nada da placa-mãe: %s",
+   "tr": "Anakarttan veri yok: %s",
+   "uk": "Материнська плата не відповідає: %s"
+  },
+  "Ocean": {
+   "de": "Ozean",
+   "es": "Océano",
+   "fr": "Océan",
+   "it": "Oceano",
+   "pl": "Ocean",
+   "pt": "Oceano",
+   "tr": "Okyanus",
+   "uk": "Океан"
+  },
+  "Off: WeyrdRGB leaves your lights alone": {
+   "de": "Aus: WeyrdRGB lässt die Beleuchtung in Ruhe",
+   "es": "Desactivado: WeyrdRGB no toca tus luces",
+   "fr": "Désactivé : WeyrdRGB ne touche pas à vos éclairages",
+   "it": "Disattivato: WeyrdRGB non tocca le tue luci",
+   "pl": "Wyłączone: WeyrdRGB nie rusza podświetlenia",
+   "pt": "Desligado: o WeyrdRGB não mexe nas suas luzes",
+   "tr": "Kapalı: WeyrdRGB ışıklarınıza dokunmaz",
+   "uk": "Вимкнено: WeyrdRGB не чіпає підсвітку"
+  },
+  "OpenRGB is running, but none of these lights need it: WeyrdRGB drives them all itself. You can uninstall OpenRGB. Keep PawnIO if you have RGB memory.": {
+   "de": "OpenRGB läuft, aber keines dieser Geräte braucht es: WeyrdRGB steuert alle selbst. Sie können OpenRGB deinstallieren. Behalten Sie PawnIO, wenn Sie RGB-Speicher haben.",
+   "es": "OpenRGB está en marcha, pero ninguna de estas luces lo necesita: WeyrdRGB las controla todas. Puedes desinstalar OpenRGB. Conserva PawnIO si tienes memoria RGB.",
+   "fr": "OpenRGB est lancé, mais aucun de ces appareils n'en a besoin : WeyrdRGB les pilote tous lui-même. Vous pouvez désinstaller OpenRGB. Gardez PawnIO si vous avez de la mémoire RGB.",
+   "it": "OpenRGB è in esecuzione, ma nessuna di queste luci ne ha bisogno: WeyrdRGB le gestisce tutte da solo. Puoi disinstallare OpenRGB. Tieni PawnIO se hai memoria RGB.",
+   "pl": "OpenRGB działa, ale żadne z tych urządzeń go nie potrzebuje: WeyrdRGB steruje wszystkimi sam. Możesz odinstalować OpenRGB. Zostaw PawnIO, jeśli masz pamięć RGB.",
+   "pt": "O OpenRGB está aberto, mas nenhuma destas luzes precisa dele: o WeyrdRGB controla todas sozinho. Você pode desinstalar o OpenRGB. Mantenha o PawnIO se tiver memória RGB.",
+   "tr": "OpenRGB çalışıyor ama bu ışıkların hiçbiri ona ihtiyaç duymuyor: WeyrdRGB hepsini kendisi yönetiyor. OpenRGB'yi kaldırabilirsiniz. RGB belleğiniz varsa PawnIO kalsın.",
+   "uk": "OpenRGB запущено, але жодному з цих пристроїв він не потрібен: WeyrdRGB керує всіма сам. OpenRGB можна видалити. PawnIO залиште, якщо маєте пам’ять із підсвіткою."
+  },
+  "Or choose a known game…": {
+   "de": "Oder ein bekanntes Spiel wählen…",
+   "es": "O elige un juego conocido…",
+   "fr": "Ou choisissez un jeu connu…",
+   "it": "Oppure scegli un gioco noto…",
+   "pl": "Albo wybierz znaną grę…",
+   "pt": "Ou escolha um jogo conhecido…",
+   "tr": "Ya da bilinen bir oyun seçin…",
+   "uk": "Або оберіть відому гру…"
+  },
+  "Overall brightness": {
+   "de": "Gesamthelligkeit",
+   "es": "Brillo general",
+   "fr": "Luminosité générale",
+   "it": "Luminosità generale",
+   "pl": "Jasność ogólna",
+   "pt": "Brilho geral",
+   "tr": "Genel parlaklık",
+   "uk": "Загальна яскравість"
+  },
+  "Party": {
+   "de": "Party",
+   "es": "Fiesta",
+   "fr": "Fête",
+   "it": "Festa",
+   "pl": "Impreza",
+   "pt": "Festa",
+   "tr": "Parti",
+   "uk": "Вечірка"
+  },
+  "Pause": {
+   "de": "Anhalten",
+   "es": "Pausar",
+   "fr": "Suspendre",
+   "it": "Sospendi",
+   "pl": "Wstrzymaj",
+   "pt": "Pausar",
+   "tr": "Duraklat",
+   "uk": "Призупинити"
+  },
+  "Pause Aura": {
+   "de": "Aura anhalten",
+   "es": "Pausar Aura",
+   "fr": "Suspendre Aura",
+   "it": "Sospendi Aura",
+   "pl": "Wstrzymaj Aura",
+   "pt": "Pausar o Aura",
+   "tr": "Aura'yı duraklat",
+   "uk": "Призупинити Aura"
+  },
+  "Paused": {
+   "de": "Angehalten",
+   "es": "En pausa",
+   "fr": "Suspendus",
+   "it": "Sospesi",
+   "pl": "Wstrzymane",
+   "pt": "Pausados",
+   "tr": "Duraklatıldı",
+   "uk": "Призупинено"
+  },
+  "Paused. Games with Razer’s library speak to WeyrdRGB": {
+   "de": "Angehalten. Spiele mit Razers Bibliothek sprechen mit WeyrdRGB",
+   "es": "En pausa. Los juegos con la biblioteca de Razer hablan con WeyrdRGB",
+   "fr": "Suspendus. Les jeux avec la bibliothèque de Razer parlent à WeyrdRGB",
+   "it": "Sospesi. I giochi con la libreria di Razer parlano con WeyrdRGB",
+   "pl": "Wstrzymane. Gry z biblioteką Razera łączą się z WeyrdRGB",
+   "pt": "Pausados. Jogos com a biblioteca da Razer falam com o WeyrdRGB",
+   "tr": "Duraklatıldı. Razer kitaplığını kullanan oyunlar WeyrdRGB ile konuşur",
+   "uk": "Призупинено. Ігри з бібліотекою Razer звертаються до WeyrdRGB"
+  },
+  "Per device": {
+   "de": "Pro Gerät",
+   "es": "Por dispositivo",
+   "fr": "Par appareil",
+   "it": "Per dispositivo",
+   "pl": "Osobno",
+   "pt": "Por dispositivo",
+   "tr": "Cihaz başına",
+   "uk": "Окремо"
+  },
+  "Pulse": {
+   "de": "Puls",
+   "es": "Pulso",
+   "fr": "Pulsation",
+   "it": "Impulso",
+   "pl": "Puls",
+   "pt": "Pulso",
+   "tr": "Nabız",
+   "uk": "Пульс"
+  },
+  "Quit Arcmix first.": {
+   "de": "Beenden Sie zuerst Arcmix.",
+   "es": "Cierra primero Arcmix.",
+   "fr": "Quittez d'abord Arcmix.",
+   "it": "Chiudi prima Arcmix.",
+   "pl": "Najpierw zamknij Arcmix.",
+   "pt": "Feche o Arcmix primeiro.",
+   "tr": "Önce Arcmix'ten çıkın.",
+   "uk": "Спершу вийдіть з Arcmix."
+  },
+  "RGB memory needs a small driver": {
+   "de": "RGB-Speicher braucht einen kleinen Treiber",
+   "es": "La memoria RGB necesita un pequeño controlador",
+   "fr": "La mémoire RGB nécessite un petit pilote",
+   "it": "La memoria RGB richiede un piccolo driver",
+   "pl": "Pamięć RGB wymaga małego sterownika",
+   "pt": "Memória RGB precisa de um pequeno driver",
+   "tr": "RGB bellek küçük bir sürücü gerektirir",
+   "uk": "Пам’яті з підсвіткою потрібен невеликий драйвер"
+  },
   "RNNoise · найменша затримка, +20 мс": {
    "de": "RNNoise · geringste Verzögerung, +20 ms",
    "en": "RNNoise · the lowest delay, +20 ms",
@@ -167,6 +1507,536 @@
    "pl": "RNNoise · najmniejsze opóźnienie, +20 ms",
    "pt": "RNNoise · o menor atraso, +20 ms",
    "tr": "RNNoise · en düşük gecikme, +20 ms"
+  },
+  "Racing": {
+   "de": "Rennen",
+   "es": "Carreras",
+   "fr": "Course",
+   "it": "Corse",
+   "pl": "Wyścigi",
+   "pt": "Corrida",
+   "tr": "Yarış",
+   "uk": "Перегони"
+  },
+  "Rainbow": {
+   "de": "Regenbogen",
+   "es": "Arcoíris",
+   "fr": "Arc-en-ciel",
+   "it": "Arcobaleno",
+   "pl": "Tęcza",
+   "pt": "Arco-íris",
+   "tr": "Gökkuşağı",
+   "uk": "Веселка"
+  },
+  "Razer's Chroma services": {
+   "de": "Razers Chroma-Dienste",
+   "es": "Servicios Chroma de Razer",
+   "fr": "Services Chroma de Razer",
+   "it": "Servizi Chroma di Razer",
+   "pl": "Usługi Razer Chroma",
+   "pt": "Serviços Chroma da Razer",
+   "tr": "Razer'ın Chroma hizmetleri",
+   "uk": "Служби Razer Chroma"
+  },
+  "Razer's file for games": {
+   "de": "Razers Datei für Spiele",
+   "es": "Archivo de Razer para juegos",
+   "fr": "Le fichier de Razer pour les jeux",
+   "it": "Il file di Razer per i giochi",
+   "pl": "Plik Razera do gier",
+   "pt": "Arquivo da Razer para jogos",
+   "tr": "Razer'ın oyun dosyası",
+   "uk": "Файл Razer для ігор"
+  },
+  "Razer's license": {
+   "de": "Razers Lizenz",
+   "es": "Licencia de Razer",
+   "fr": "Licence de Razer",
+   "it": "Licenza di Razer",
+   "pl": "Licencja Razera",
+   "pt": "Licença da Razer",
+   "tr": "Razer'ın lisansı",
+   "uk": "Ліцензія Razer"
+  },
+  "Razer’s installer did not finish. Try again.": {
+   "de": "Razers Installationsprogramm wurde nicht fertig. Versuchen Sie es erneut.",
+   "es": "El instalador de Razer no terminó. Inténtalo de nuevo.",
+   "fr": "L'installateur de Razer n'a pas abouti. Réessayez.",
+   "it": "L'installazione di Razer non è terminata. Riprova.",
+   "pl": "Instalator Razera nie dokończył pracy. Spróbuj ponownie.",
+   "pt": "O instalador da Razer não terminou. Tente de novo.",
+   "tr": "Razer'ın kurulumu tamamlanmadı. Yeniden deneyin.",
+   "uk": "Інсталятор Razer не завершив роботу. Спробуйте ще раз."
+  },
+  "Razer’s own Chroma service is running: games that use it send their effects there. Pause it below": {
+   "de": "Razers eigener Chroma-Dienst läuft: Spiele, die ihn nutzen, senden ihre Effekte dorthin. Unten anhalten",
+   "es": "El servicio Chroma de Razer está en marcha: los juegos que lo usan le envían sus efectos. Páusalo abajo",
+   "fr": "Le service Chroma de Razer est lancé : les jeux qui l'utilisent lui envoient leurs effets. Suspendez-le ci-dessous",
+   "it": "Il servizio Chroma di Razer è in esecuzione: i giochi che lo usano inviano lì i loro effetti. Sospendilo qui sotto",
+   "pl": "Działa własna usługa Razer Chroma: gry, które z niej korzystają, wysyłają efekty tam. Wstrzymaj ją poniżej",
+   "pt": "O serviço Chroma da própria Razer está em execução: os jogos que o usam enviam os efeitos para lá. Pause-o abaixo",
+   "tr": "Razer'ın kendi Chroma hizmeti çalışıyor: onu kullanan oyunlar efektlerini oraya gönderiyor. Aşağıdan duraklatın",
+   "uk": "Працює власна служба Razer Chroma: ігри, що нею користуються, надсилають ефекти туди. Призупиніть її нижче"
+  },
+  "Ready-made game colors": {
+   "de": "Fertige Spielfarben",
+   "es": "Colores listos para juegos",
+   "fr": "Couleurs prêtes pour les jeux",
+   "it": "Colori pronti per i giochi",
+   "pl": "Gotowe kolory do gier",
+   "pt": "Cores prontas para jogos",
+   "tr": "Hazır oyun renkleri",
+   "uk": "Готові кольори для ігор"
+  },
+  "Refresh": {
+   "de": "Aktualisieren",
+   "es": "Actualizar",
+   "fr": "Actualiser",
+   "it": "Aggiorna",
+   "pl": "Odśwież",
+   "pt": "Atualizar",
+   "tr": "Yenile",
+   "uk": "Оновити"
+  },
+  "Remove": {
+   "de": "Entfernen",
+   "es": "Quitar",
+   "fr": "Retirer",
+   "it": "Rimuovi",
+   "pl": "Usuń",
+   "pt": "Remover",
+   "tr": "Kaldır",
+   "uk": "Прибрати"
+  },
+  "Remove %s": {
+   "de": "%s entfernen",
+   "es": "Quitar %s",
+   "fr": "Retirer %s",
+   "it": "Rimuovi %s",
+   "pl": "Usuń %s",
+   "pt": "Remover %s",
+   "tr": "%s kaldır",
+   "uk": "Прибрати %s"
+  },
+  "Replace Arcmix's module": {
+   "de": "Arcmix-Modul ersetzen",
+   "es": "Reemplazar el módulo de Arcmix",
+   "fr": "Remplacer le module d'Arcmix",
+   "it": "Sostituisci il modulo di Arcmix",
+   "pl": "Zastąp moduł Arcmix",
+   "pt": "Substituir o módulo do Arcmix",
+   "tr": "Arcmix modülünü değiştir",
+   "uk": "Замінити модуль Arcmix"
+  },
+  "Replacing it stops sound for a few seconds. The old settings are backed up.": {
+   "de": "Beim Ersetzen setzt der Ton einige Sekunden aus. Die alten Einstellungen werden gesichert.",
+   "es": "Al reemplazarlo, el sonido se detiene unos segundos. Se guarda copia de los ajustes anteriores.",
+   "fr": "Le remplacement coupe le son quelques secondes. Les anciens réglages sont sauvegardés.",
+   "it": "La sostituzione ferma l'audio per qualche secondo. Le vecchie impostazioni vengono salvate.",
+   "pl": "Podczas zastępowania dźwięk zniknie na kilka sekund. Stare ustawienia trafią do kopii.",
+   "pt": "A substituição para o som por alguns segundos. É feito backup das configurações antigas.",
+   "tr": "Değiştirirken ses birkaç saniye kesilir. Eski ayarlar yedeklenir.",
+   "uk": "Під час заміни звук зникне на кілька секунд. Старі налаштування збережуться в копії."
+  },
+  "Replacing the module. Sound stops for a few seconds…": {
+   "de": "Modul wird ersetzt. Der Ton setzt einige Sekunden aus…",
+   "es": "Reemplazando el módulo. El sonido se detiene unos segundos…",
+   "fr": "Remplacement du module. Le son s'arrête quelques secondes…",
+   "it": "Sostituzione del modulo. L'audio si ferma per qualche secondo…",
+   "pl": "Zastępuję moduł. Dźwięk zniknie na kilka sekund…",
+   "pt": "Substituindo o módulo. O som para por alguns segundos…",
+   "tr": "Modül değiştiriliyor. Ses birkaç saniye kesilir…",
+   "uk": "Замінюю модуль. Звук зникне на кілька секунд…"
+  },
+  "Restart the game if it is running": {
+   "de": "Starten Sie das Spiel neu, falls es läuft",
+   "es": "Reinicia el juego si está abierto",
+   "fr": "Relancez le jeu s'il est ouvert",
+   "it": "Riavvia il gioco se è in esecuzione",
+   "pl": "Uruchom grę ponownie, jeśli działa",
+   "pt": "Reinicie o jogo se estiver aberto",
+   "tr": "Oyun çalışıyorsa yeniden başlatın",
+   "uk": "Перезапустіть гру, якщо її запущено"
+  },
+  "Restarting…": {
+   "de": "Neustart…",
+   "es": "Reiniciando…",
+   "fr": "Redémarrage…",
+   "it": "Riavvio…",
+   "pl": "Ponowne uruchamianie…",
+   "pt": "Reiniciando…",
+   "tr": "Yeniden başlatılıyor…",
+   "uk": "Перезапуск…"
+  },
+  "Resume": {
+   "de": "Fortsetzen",
+   "es": "Reanudar",
+   "fr": "Reprendre",
+   "it": "Riprendi",
+   "pl": "Wznów",
+   "pt": "Retomar",
+   "tr": "Sürdür",
+   "uk": "Відновити"
+  },
+  "Run Razer's installer": {
+   "de": "Razers Installationsprogramm starten",
+   "es": "Ejecutar el instalador de Razer",
+   "fr": "Lancer l'installateur de Razer",
+   "it": "Avvia l'installazione di Razer",
+   "pl": "Uruchom instalator Razera",
+   "pt": "Executar o instalador da Razer",
+   "tr": "Razer'ın kurulumunu çalıştır",
+   "uk": "Запустити інсталятор Razer"
+  },
+  "Running Razer’s installer. Windows may ask for permission…": {
+   "de": "Razers Installationsprogramm läuft. Windows fragt vielleicht um Erlaubnis…",
+   "es": "Ejecutando el instalador de Razer. Windows puede pedir permiso…",
+   "fr": "Installateur de Razer en cours. Windows peut demander l'autorisation…",
+   "it": "Installazione di Razer in corso. Windows potrebbe chiedere il permesso…",
+   "pl": "Działa instalator Razera. Windows może zapytać o zgodę…",
+   "pt": "Executando o instalador da Razer. O Windows pode pedir permissão…",
+   "tr": "Razer'ın kurulumu çalışıyor. Windows izin isteyebilir…",
+   "uk": "Запускаю інсталятор Razer. Windows може запитати дозвіл…"
+  },
+  "Running now": {
+   "de": "Läuft gerade",
+   "es": "En marcha ahora",
+   "fr": "En cours",
+   "it": "In esecuzione",
+   "pl": "Teraz uruchomione",
+   "pt": "Abertos agora",
+   "tr": "Şu anda çalışan",
+   "uk": "Зараз запущено"
+  },
+  "Running: games with Razer’s library speak to them, not to WeyrdRGB. Razer Synapse needs them for its lights": {
+   "de": "Laufen: Spiele mit Razers Bibliothek sprechen mit ihnen, nicht mit WeyrdRGB. Razer Synapse braucht sie für seine Beleuchtung",
+   "es": "En marcha: los juegos con la biblioteca de Razer hablan con ellos, no con WeyrdRGB. Razer Synapse los necesita para sus luces",
+   "fr": "Actifs : les jeux avec la bibliothèque de Razer leur parlent, pas à WeyrdRGB. Razer Synapse en a besoin pour ses éclairages",
+   "it": "In esecuzione: i giochi con la libreria di Razer parlano con loro, non con WeyrdRGB. Razer Synapse ne ha bisogno per le sue luci",
+   "pl": "Działają: gry z biblioteką Razera łączą się z nimi, a nie z WeyrdRGB. Razer Synapse potrzebuje ich do swojego podświetlenia",
+   "pt": "Em execução: jogos com a biblioteca da Razer falam com eles, não com o WeyrdRGB. O Razer Synapse precisa deles para suas luzes",
+   "tr": "Çalışıyor: Razer kitaplığını kullanan oyunlar WeyrdRGB ile değil, onlarla konuşur. Razer Synapse kendi ışıkları için onlara ihtiyaç duyar",
+   "uk": "Працюють: ігри з бібліотекою Razer звертаються до них, а не до WeyrdRGB. Razer Synapse потребує їх для своєї підсвітки"
+  },
+  "RzChromaSDK64.dll is not on this PC": {
+   "de": "RzChromaSDK64.dll fehlt auf diesem PC",
+   "es": "RzChromaSDK64.dll no está en este PC",
+   "fr": "RzChromaSDK64.dll n'est pas sur ce PC",
+   "it": "RzChromaSDK64.dll non è su questo PC",
+   "pl": "Na tym komputerze nie ma RzChromaSDK64.dll",
+   "pt": "RzChromaSDK64.dll não está neste PC",
+   "tr": "RzChromaSDK64.dll bu bilgisayarda yok",
+   "uk": "На цьому ПК немає RzChromaSDK64.dll"
+  },
+  "Save": {
+   "de": "Speichern",
+   "es": "Guardar",
+   "fr": "Enregistrer",
+   "it": "Salva",
+   "pl": "Zapisz",
+   "pt": "Salvar",
+   "tr": "Kaydet",
+   "uk": "Зберегти"
+  },
+  "Scanner": {
+   "de": "Scanner",
+   "es": "Escáner",
+   "fr": "Scanner",
+   "it": "Scanner",
+   "pl": "Skaner",
+   "pt": "Scanner",
+   "tr": "Tarayıcı",
+   "uk": "Сканер"
+  },
+  "Screen": {
+   "de": "Bildschirm",
+   "es": "Pantalla",
+   "fr": "Écran",
+   "it": "Schermo",
+   "pl": "Ekran",
+   "pt": "Tela",
+   "tr": "Ekran",
+   "uk": "Екран"
+  },
+  "Sea": {
+   "de": "Meer",
+   "es": "Mar",
+   "fr": "Mer",
+   "it": "Mare",
+   "pl": "Morze",
+   "pt": "Mar",
+   "tr": "Deniz",
+   "uk": "Море"
+  },
+  "Second color": {
+   "de": "Zweite Farbe",
+   "es": "Segundo color",
+   "fr": "Deuxième couleur",
+   "it": "Secondo colore",
+   "pl": "Drugi kolor",
+   "pt": "Segunda cor",
+   "tr": "İkinci renk",
+   "uk": "Другий колір"
+  },
+  "Set up": {
+   "de": "Einrichten",
+   "es": "Configurar",
+   "fr": "Configurer",
+   "it": "Configura",
+   "pl": "Skonfiguruj",
+   "pt": "Configurar",
+   "tr": "Ayarla",
+   "uk": "Налаштувати"
+  },
+  "Shooter": {
+   "de": "Shooter",
+   "es": "Disparos",
+   "fr": "Tir",
+   "it": "Sparatutto",
+   "pl": "Strzelanka",
+   "pt": "Tiro",
+   "tr": "Nişancı",
+   "uk": "Шутер"
+  },
+  "Space": {
+   "de": "Weltraum",
+   "es": "Espacio",
+   "fr": "Espace",
+   "it": "Spazio",
+   "pl": "Kosmos",
+   "pt": "Espaço",
+   "tr": "Uzay",
+   "uk": "Космос"
+  },
+  "Speaker": {
+   "de": "Lautsprecher",
+   "es": "Altavoz",
+   "fr": "Enceinte",
+   "it": "Altoparlante",
+   "pl": "Głośnik",
+   "pt": "Caixa de som",
+   "tr": "Hoparlör",
+   "uk": "Колонки"
+  },
+  "Spectrum": {
+   "de": "Spektrum",
+   "es": "Espectro",
+   "fr": "Spectre",
+   "it": "Spettro",
+   "pl": "Widmo",
+   "pt": "Espectro",
+   "tr": "Spektrum",
+   "uk": "Спектр"
+  },
+  "Speed": {
+   "de": "Tempo",
+   "es": "Velocidad",
+   "fr": "Vitesse",
+   "it": "Velocità",
+   "pl": "Szybkość",
+   "pt": "Velocidade",
+   "tr": "Hız",
+   "uk": "Швидкість"
+  },
+  "Start": {
+   "de": "Starten",
+   "es": "Iniciar",
+   "fr": "Démarrer",
+   "it": "Avvia",
+   "pl": "Uruchom",
+   "pt": "Iniciar",
+   "tr": "Başlat",
+   "uk": "Запустити"
+  },
+  "Start it": {
+   "de": "Starten",
+   "es": "Iniciar",
+   "fr": "Le démarrer",
+   "it": "Avvia",
+   "pl": "Uruchom",
+   "pt": "Iniciar",
+   "tr": "Başlat",
+   "uk": "Запустити"
+  },
+  "Static": {
+   "de": "Statisch",
+   "es": "Fijo",
+   "fr": "Fixe",
+   "it": "Fisso",
+   "pl": "Stały",
+   "pt": "Fixo",
+   "tr": "Sabit",
+   "uk": "Сталий"
+  },
+  "Strength": {
+   "de": "Sättigung",
+   "es": "Saturación",
+   "fr": "Saturation",
+   "it": "Saturazione",
+   "pl": "Nasycenie",
+   "pt": "Saturação",
+   "tr": "Doygunluk",
+   "uk": "Насиченість"
+  },
+  "Tell us": {
+   "de": "Mitteilen",
+   "es": "Contarlo",
+   "fr": "Nous le dire",
+   "it": "Faccelo sapere",
+   "pl": "Powiedz nam",
+   "pt": "Contar",
+   "tr": "Bize bildirin",
+   "uk": "Розповісти"
+  },
+  "Temperatures and fans": {
+   "de": "Temperaturen und Lüfter",
+   "es": "Temperaturas y ventiladores",
+   "fr": "Températures et ventilateurs",
+   "it": "Temperature e ventole",
+   "pl": "Temperatury i wentylatory",
+   "pt": "Temperaturas e ventoinhas",
+   "tr": "Sıcaklıklar ve fanlar",
+   "uk": "Температури й вентилятори"
+  },
+  "The driver was not installed. Try again, or get it from its website.": {
+   "de": "Der Treiber wurde nicht installiert. Versuchen Sie es erneut oder holen Sie ihn von der Website.",
+   "es": "El controlador no se instaló. Inténtalo de nuevo o descárgalo de su sitio web.",
+   "fr": "Le pilote n'a pas été installé. Réessayez, ou prenez-le sur son site.",
+   "it": "Il driver non è stato installato. Riprova o scaricalo dal suo sito.",
+   "pl": "Sterownik nie został zainstalowany. Spróbuj ponownie albo pobierz go ze strony.",
+   "pt": "O driver não foi instalado. Tente de novo ou baixe-o do site dele.",
+   "tr": "Sürücü kurulmadı. Yeniden deneyin ya da web sitesinden alın.",
+   "uk": "Драйвер не встановлено. Спробуйте ще раз або візьміть його з сайту."
+  },
+  "The file in the game’s folder could not be changed. Try again.": {
+   "de": "Die Datei im Spielordner konnte nicht geändert werden. Versuchen Sie es erneut.",
+   "es": "No se pudo cambiar el archivo en la carpeta del juego. Inténtalo de nuevo.",
+   "fr": "Le fichier dans le dossier du jeu n'a pas pu être modifié. Réessayez.",
+   "it": "Impossibile modificare il file nella cartella del gioco. Riprova.",
+   "pl": "Nie udało się zmienić pliku w folderze gry. Spróbuj ponownie.",
+   "pt": "Não foi possível alterar o arquivo na pasta do jogo. Tente de novo.",
+   "tr": "Oyunun klasöründeki dosya değiştirilemedi. Yeniden deneyin.",
+   "uk": "Не вдалося змінити файл у папці гри. Спробуйте ще раз."
+  },
+  "The light service is from another version": {
+   "de": "Der Lichtdienst stammt aus einer anderen Version",
+   "es": "El servicio de luces es de otra versión",
+   "fr": "Le service d'éclairage vient d'une autre version",
+   "it": "Il servizio luci è di un'altra versione",
+   "pl": "Usługa podświetlenia jest z innej wersji",
+   "pt": "O serviço de luzes é de outra versão",
+   "tr": "Işık hizmeti başka bir sürümden",
+   "uk": "Служба підсвітки з іншої версії"
+  },
+  "The light service is stopped": {
+   "de": "Der Lichtdienst ist angehalten",
+   "es": "El servicio de luces está detenido",
+   "fr": "Le service d'éclairage est arrêté",
+   "it": "Il servizio luci è fermo",
+   "pl": "Usługa podświetlenia jest zatrzymana",
+   "pt": "O serviço de luzes está parado",
+   "tr": "Işık hizmeti durdu",
+   "uk": "Службу підсвітки зупинено"
+  },
+  "The list could not be read.": {
+   "de": "Die Liste konnte nicht gelesen werden.",
+   "es": "No se pudo leer la lista.",
+   "fr": "La liste n'a pas pu être lue.",
+   "it": "Impossibile leggere l'elenco.",
+   "pl": "Nie udało się odczytać listy.",
+   "pt": "Não foi possível ler a lista.",
+   "tr": "Liste okunamadı.",
+   "uk": "Не вдалося прочитати список."
+  },
+  "The service was not installed. Try again.": {
+   "de": "Der Dienst wurde nicht installiert. Versuchen Sie es erneut.",
+   "es": "El servicio no se instaló. Inténtalo de nuevo.",
+   "fr": "Le service n'a pas été installé. Réessayez.",
+   "it": "Il servizio non è stato installato. Riprova.",
+   "pl": "Usługa nie została zainstalowana. Spróbuj ponownie.",
+   "pt": "O serviço não foi instalado. Tente de novo.",
+   "tr": "Hizmet kurulmadı. Yeniden deneyin.",
+   "uk": "Службу не встановлено. Спробуйте ще раз."
+  },
+  "Their light service comes with the installed version, not with this portable copy": {
+   "de": "Den Lichtdienst gibt es mit der installierten Version, nicht mit dieser portablen Kopie",
+   "es": "El servicio de luces viene con la versión instalada, no con esta copia portátil",
+   "fr": "Le service d'éclairage vient avec la version installée, pas avec cette copie portable",
+   "it": "Il servizio luci è nella versione installata, non in questa copia portatile",
+   "pl": "Usługa podświetlenia jest w wersji instalowanej, nie w tej przenośnej",
+   "pt": "O serviço de luzes vem com a versão instalada, não com esta cópia portátil",
+   "tr": "Işık hizmeti bu taşınabilir kopyayla değil, kurulan sürümle gelir",
+   "uk": "Служба підсвітки є у встановленій версії, а не в цій портативній"
+  },
+  "They could not be paused. Try again.": {
+   "de": "Sie konnten nicht angehalten werden. Versuchen Sie es erneut.",
+   "es": "No se pudieron pausar. Inténtalo de nuevo.",
+   "fr": "Ils n'ont pas pu être suspendus. Réessayez.",
+   "it": "Impossibile sospenderli. Riprova.",
+   "pl": "Nie udało się ich wstrzymać. Spróbuj ponownie.",
+   "pt": "Não foi possível pausá-los. Tente de novo.",
+   "tr": "Duraklatılamadılar. Yeniden deneyin.",
+   "uk": "Не вдалося їх призупинити. Спробуйте ще раз."
+  },
+  "Those that send effects to SteelSeries GG or Razer Chroma": {
+   "de": "Solche, die Effekte an SteelSeries GG oder Razer Chroma senden",
+   "es": "Los que envían efectos a SteelSeries GG o Razer Chroma",
+   "fr": "Ceux qui envoient des effets à SteelSeries GG ou Razer Chroma",
+   "it": "Quelli che inviano effetti a SteelSeries GG o Razer Chroma",
+   "pl": "Te, które wysyłają efekty do SteelSeries GG lub Razer Chroma",
+   "pt": "Os que enviam efeitos ao SteelSeries GG ou Razer Chroma",
+   "tr": "SteelSeries GG veya Razer Chroma'ya efekt gönderenler",
+   "uk": "Ті, що надсилають ефекти до SteelSeries GG або Razer Chroma"
+  },
+  "Turn on audio features to replace it.": {
+   "de": "Schalten Sie die Audiofunktionen ein, um es zu ersetzen.",
+   "es": "Activa las funciones de audio para reemplazarlo.",
+   "fr": "Activez les fonctions audio pour le remplacer.",
+   "it": "Attiva le funzioni audio per sostituirlo.",
+   "pl": "Włącz funkcje dźwięku, aby go zastąpić.",
+   "pt": "Ligue os recursos de áudio para substituí-lo.",
+   "tr": "Değiştirmek için ses özelliklerini açın.",
+   "uk": "Увімкніть функції звуку, щоб замінити його."
+  },
+  "Twinkle": {
+   "de": "Funkeln",
+   "es": "Centelleo",
+   "fr": "Scintillement",
+   "it": "Scintillio",
+   "pl": "Migotanie",
+   "pt": "Cintilar",
+   "tr": "Işıltı",
+   "uk": "Мерехтіння"
+  },
+  "Update": {
+   "de": "Aktualisieren",
+   "es": "Actualizar",
+   "fr": "Mettre à jour",
+   "it": "Aggiorna",
+   "pl": "Zaktualizuj",
+   "pt": "Atualizar",
+   "tr": "Güncelle",
+   "uk": "Оновити службу"
+  },
+  "Use": {
+   "de": "Verwenden",
+   "es": "Usar",
+   "fr": "Utiliser",
+   "it": "Usa",
+   "pl": "Użyj",
+   "pt": "Usar",
+   "tr": "Kullan",
+   "uk": "Увімкнути"
+  },
+  "Use %s": {
+   "de": "%s verwenden",
+   "es": "Usar %s",
+   "fr": "Utiliser %s",
+   "it": "Usa %s",
+   "pl": "Użyj %s",
+   "pt": "Usar %s",
+   "tr": "%s kullan",
+   "uk": "Увімкнути %s"
   },
   "VST-плагіни": {
    "de": "VST-Plugins",
@@ -188,6 +2058,96 @@
    "pt": "Plugins VST para o microfone",
    "tr": "Mikrofon için VST eklentileri"
   },
+  "Virtual": {
+   "de": "Virtuell",
+   "es": "Virtual",
+   "fr": "Virtuel",
+   "it": "Virtuale",
+   "pl": "Wirtualne",
+   "pt": "Virtual",
+   "tr": "Sanal",
+   "uk": "Віртуальний"
+  },
+  "Wave": {
+   "de": "Welle",
+   "es": "Ola",
+   "fr": "Vague",
+   "it": "Onda",
+   "pl": "Fala",
+   "pt": "Onda",
+   "tr": "Dalga",
+   "uk": "Хвиля"
+  },
+  "WeyrdRGB could not restart. Quit it from the tray and start it again.": {
+   "de": "WeyrdRGB konnte nicht neu starten. Beenden Sie es über das Symbol im Infobereich und starten Sie es wieder.",
+   "es": "WeyrdRGB no pudo reiniciarse. Ciérralo desde la bandeja e inícialo de nuevo.",
+   "fr": "WeyrdRGB n'a pas pu redémarrer. Quittez-le depuis la zone de notification et relancez-le.",
+   "it": "WeyrdRGB non è riuscito a riavviarsi. Chiudilo dall'area di notifica e riaprilo.",
+   "pl": "WeyrdRGB nie mógł uruchomić się ponownie. Zamknij go z zasobnika i uruchom jeszcze raz.",
+   "pt": "O WeyrdRGB não conseguiu reiniciar. Feche-o pela bandeja e abra de novo.",
+   "tr": "WeyrdRGB yeniden başlatılamadı. Tepsiden çıkıp yeniden açın.",
+   "uk": "WeyrdRGB не вдалося перезапустити. Вийдіть із нього через трей і запустіть знову."
+  },
+  "When Windows turns the screens off to save power": {
+   "de": "Wenn Windows die Bildschirme zum Stromsparen ausschaltet",
+   "es": "Cuando Windows apaga las pantallas para ahorrar energía",
+   "fr": "Quand Windows éteint les écrans pour économiser l'énergie",
+   "it": "Quando Windows spegne gli schermi per risparmiare energia",
+   "pl": "Gdy Windows wyłącza ekrany, by oszczędzać energię",
+   "pt": "Quando o Windows desliga as telas para economizar energia",
+   "tr": "Windows güç tasarrufu için ekranları kapattığında",
+   "uk": "Коли Windows вимикає екрани, щоб заощадити енергію"
+  },
+  "Windows lets only administrators reach these lights, and WeyrdRGB does not run as one. A small part of it would run as a Windows service instead. It only paints Seagate FireCuda drives and Corsair DDR4 memory. Windows asks for permission once.": {
+   "de": "Windows lässt nur Administratoren an diese Beleuchtung, und WeyrdRGB läuft nicht als solcher. Stattdessen würde ein kleiner Teil davon als Windows-Dienst laufen. Er färbt nur Seagate-FireCuda-Laufwerke und Corsair-DDR4-Speicher. Windows fragt einmal um Erlaubnis.",
+   "es": "Windows solo deja que los administradores accedan a estas luces, y WeyrdRGB no se ejecuta como tal. En su lugar, una pequeña parte funcionaría como servicio de Windows. Solo pinta unidades Seagate FireCuda y memoria Corsair DDR4. Windows pide permiso una vez.",
+   "fr": "Windows ne laisse que les administrateurs accéder à ces éclairages, et WeyrdRGB n'en est pas un. Une petite partie de l'application fonctionnerait donc comme service Windows. Il ne colore que les disques Seagate FireCuda et la mémoire Corsair DDR4. Windows demande l'autorisation une fois.",
+   "it": "Windows permette solo agli amministratori di raggiungere queste luci, e WeyrdRGB non viene eseguito come tale. Una sua piccola parte funzionerebbe invece come servizio di Windows. Colora solo le unità Seagate FireCuda e la memoria Corsair DDR4. Windows chiede il permesso una volta.",
+   "pl": "Windows dopuszcza do tego podświetlenia tylko administratorów, a WeyrdRGB nie działa z takimi prawami. Zamiast tego jego mała część działałaby jako usługa Windows. Maluje tylko dyski Seagate FireCuda i pamięć Corsair DDR4. Windows zapyta o zgodę raz.",
+   "pt": "O Windows só deixa administradores acessarem estas luzes, e o WeyrdRGB não roda como um. Em vez disso, uma pequena parte dele rodaria como serviço do Windows. Ela só pinta unidades Seagate FireCuda e memória Corsair DDR4. O Windows pede permissão uma vez.",
+   "tr": "Windows bu ışıklara yalnızca yöneticilerin erişmesine izin verir ve WeyrdRGB yönetici olarak çalışmaz. Bunun yerine küçük bir parçası Windows hizmeti olarak çalışır. Yalnızca Seagate FireCuda sürücüleri ve Corsair DDR4 belleği boyar. Windows bir kez izin ister.",
+   "uk": "Windows пускає до цієї підсвітки лише адміністраторів, а WeyrdRGB працює без таких прав. Замість цього невелика його частина працюватиме як служба Windows. Вона фарбує лише накопичувачі Seagate FireCuda й пам’ять Corsair DDR4. Windows запитає дозвіл один раз."
+  },
+  "Wipe": {
+   "de": "Wischen",
+   "es": "Barrido",
+   "fr": "Balayage",
+   "it": "Passata",
+   "pl": "Wycieranie",
+   "pt": "Varredura",
+   "tr": "Silme",
+   "uk": "Витирання"
+  },
+  "Working. Windows may ask for permission…": {
+   "de": "In Arbeit. Windows fragt vielleicht um Erlaubnis…",
+   "es": "En proceso. Windows puede pedir permiso…",
+   "fr": "En cours. Windows peut demander l'autorisation…",
+   "it": "In corso. Windows potrebbe chiedere il permesso…",
+   "pl": "Pracuję. Windows może zapytać o zgodę…",
+   "pt": "Trabalhando. O Windows pode pedir permissão…",
+   "tr": "Çalışılıyor. Windows izin isteyebilir…",
+   "uk": "Працюю. Windows може запитати дозвіл…"
+  },
+  "by Razer. Not free software, and not part of WeyrdRGB.": {
+   "de": "von Razer. Keine freie Software und kein Teil von WeyrdRGB.",
+   "es": "de Razer. No es software libre ni forma parte de WeyrdRGB.",
+   "fr": "de Razer. Ce n'est pas un logiciel libre et il ne fait pas partie de WeyrdRGB.",
+   "it": "di Razer. Non è software libero e non fa parte di WeyrdRGB.",
+   "pl": "od Razera. To nie jest wolne oprogramowanie ani część WeyrdRGB.",
+   "pt": "da Razer. Não é software livre e não faz parte do WeyrdRGB.",
+   "tr": "Razer'dan. Özgür yazılım değildir ve WeyrdRGB'nin parçası değildir.",
+   "uk": "від Razer. Це не вільне ПЗ і не частина WeyrdRGB."
+  },
+  "by namazso. Free software: GPL-2.0 or later.": {
+   "de": "von namazso. Freie Software: GPL-2.0 oder neuer.",
+   "es": "de namazso. Software libre: GPL-2.0 o posterior.",
+   "fr": "de namazso. Logiciel libre : GPL-2.0 ou ultérieure.",
+   "it": "di namazso. Software libero: GPL-2.0 o successiva.",
+   "pl": "od namazso. Wolne oprogramowanie: GPL-2.0 lub nowsza.",
+   "pt": "de namazso. Software livre: GPL-2.0 ou posterior.",
+   "tr": "namazso'dan. Özgür yazılım: GPL-2.0 veya sonrası.",
+   "uk": "від namazso. Вільне ПЗ: GPL-2.0 або новіша."
+  },
   "config.json і решта — у теці програми, а не в %APPDATA%: для переносної копії": {
    "de": "config.json und der Rest im Ordner der App statt in %APPDATA%: für eine portable Kopie",
    "en": "config.json and the rest in the app's folder, not in %APPDATA%: for a portable copy",
@@ -197,6 +2157,36 @@
    "pl": "config.json i reszta w folderze aplikacji, nie w %APPDATA%: dla kopii przenośnej",
    "pt": "config.json e o resto na pasta do app, não em %APPDATA%: para uma cópia portátil",
    "tr": "config.json ve diğerleri %APPDATA% yerine uygulamanın klasöründe: taşınabilir kopya için"
+  },
+  "not tried yet": {
+   "de": "noch nicht erprobt",
+   "es": "aún sin probar",
+   "fr": "pas encore essayé",
+   "it": "non ancora provato",
+   "pl": "jeszcze niesprawdzone",
+   "pt": "ainda não testado",
+   "tr": "henüz denenmedi",
+   "uk": "ще не перевірено"
+  },
+  "stopped": {
+   "de": "steht",
+   "es": "parado",
+   "fr": "à l'arrêt",
+   "it": "ferma",
+   "pl": "stoi",
+   "pt": "parada",
+   "tr": "durdu",
+   "uk": "зупинено"
+  },
+  "through OpenRGB": {
+   "de": "über OpenRGB",
+   "es": "mediante OpenRGB",
+   "fr": "via OpenRGB",
+   "it": "tramite OpenRGB",
+   "pl": "przez OpenRGB",
+   "pt": "pelo OpenRGB",
+   "tr": "OpenRGB üzerinden",
+   "uk": "через OpenRGB"
   },
   "«%s» передає мікрофон з обробкою, тому для гри, чату й медіа не підходить: інакше співрозмовники чули б ваш звук. Кожній категорії потрібен свій кабель.": {
    "de": "„%s“ überträgt das bearbeitete Mikrofon und eignet sich daher nicht für Spiel, Chat oder Medien: Deine Gesprächspartner würden deinen Sound hören. Jede Kategorie braucht ein eigenes Kabel.",
@@ -5647,6 +7637,16 @@
    "pl": "— wybierz kabel —",
    "pt": "— escolha um cabo —",
    "tr": "— kablo seçin —"
+  },
+  "“%s” sets the lights itself now. Your own look comes back when it stops, or as soon as you choose a color or effect yourself.": {
+   "de": "„%s“ steuert das Licht jetzt selbst. Ihr eigener Look kommt zurück, wenn es aufhört oder sobald Sie selbst eine Farbe oder einen Effekt wählen.",
+   "es": "«%s» controla ahora las luces. Tu estilo vuelve cuando pare, o en cuanto elijas tú un color o efecto.",
+   "fr": "« %s » règle maintenant l'éclairage. Votre propre rendu revient quand il s'arrête, ou dès que vous choisissez une couleur ou un effet.",
+   "it": "Ora «%s» gestisce le luci. Il tuo stile torna quando smette, o appena scegli tu un colore o un effetto.",
+   "pl": "„%s” teraz samo steruje światłem. Twój wygląd wróci, gdy przestanie albo gdy tylko wybierzesz kolor lub efekt.",
+   "pt": "“%s” controla as luzes agora. Seu visual volta quando ele parar, ou assim que você escolher uma cor ou um efeito.",
+   "tr": "Işıkları şimdi “%s” ayarlıyor. O durunca ya da siz bir renk veya efekt seçince kendi görünümünüz geri gelir.",
+   "uk": "Зараз підсвіткою керує «%s». Ваш вигляд повернеться, коли вона зупиниться або щойно ви самі оберете колір чи ефект."
   }
  }
 }

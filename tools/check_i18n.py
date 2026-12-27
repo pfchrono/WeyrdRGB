@@ -48,6 +48,29 @@ def html_keys():
         keys.add(m.group(1))
     return {k for k in keys if CYR.search(k)}
 
+def rgb_keys():
+    """English texts of the RGB tab: its part of index.html, rgb.js, and names it gets from the app."""
+    read = lambda p: open(os.path.join(ROOT, p), encoding='utf-8').read()
+    names = {'Razer Chroma SDK', 'PawnIO', 'Razer Synapse', 'RGB'}
+    keys, letters = set(), re.compile('[A-Za-z]{2}')
+    class P(HTMLParser):
+        def handle_data(self, d):
+            m = WORD.match(d)
+            if m and letters.search(m.group(2)):
+                keys.add(m.group(2))
+        def handle_starttag(self, tag, attrs):
+            keys.update(v for k, v in attrs if k in ('aria-label', 'title', 'placeholder') and v and letters.search(v))
+    P(convert_charrefs=True).feed(read('web/index.html').split('<section class="view" id="rgb">')[1].split('</section>')[0])
+    code = re.sub(r'(^|[^:])//[^\n]*', r'\1', read('web/rgb.js'))
+    texts = lambda s: {m.replace("\\'", "'") for m in re.findall(r"'((?:[^'\\]|\\.)*)'", s)}
+    keys |= {m.replace("\\'", "'") for m in re.findall(r"\b[TX]\('((?:[^'\\]|\\.)*)'", code)}
+    keys |= {m for m in re.findall(r"\['\w+', '([^']+)'\]", re.search(r'var FX = (.*?);', code, re.S).group(1))}
+    keys |= texts(re.search(r'var KIND = \{(.*?)\};', code).group(1)) | texts(re.search(r'var FEED = \{(.*?)\}', code).group(1))
+    keys |= set(re.findall(r'^    \("\w+", "([^"]+)", \(', read('rust/src/rgb/known.rs'), re.M))
+    keys |= {n for n in re.findall(r'=> "([^"]+)"', read('rust/src/rgb/service/board.rs').split('#[cfg(test)]')[0]) if not re.search(r'\d$', n)}
+    keys |= {'Fan %d', 'Board sensor %d', 'Addressable RGB Header %d'}
+    return keys - names
+
 def rust_keys():
     # Cyrillic string literals of rust/src outside comments and test modules; format strings
     # ("{} хв") are composed at run time and skipped
@@ -84,10 +107,16 @@ def main():
             print('немає перекладу:', repr(k), miss)
         elif miss:
             later += 1
-    unused = sorted(set(data['strings']) - keys - {'хв'})
+    rgb = rgb_keys()
+    for k in sorted(rgb):
+        miss = [l['code'] for l in data['langs'] if l['code'] != 'en' and not data['strings'].get(k, {}).get(l['code'])]
+        if miss:
+            bad += 1
+            print('no translation:', repr(k), miss)
+    unused = sorted(set(data['strings']) - keys - rgb - {'хв'})
     for k in unused:
         print('зайвий ключ:', repr(k))
-    print(f'ключів: {len(keys)}, мов: {len(langs) + 1}, проблем: {bad}' + (f', перекласти до релізу: {later}' if later else ''))
+    print(f'ключів: {len(keys) + len(rgb)}, мов: {len(langs) + 1}, проблем: {bad}' + (f', перекласти до релізу: {later}' if later else ''))
     sys.exit(1 if bad else 0)
 
 main()

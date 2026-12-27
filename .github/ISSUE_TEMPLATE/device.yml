@@ -1,0 +1,44 @@
+name: My lights
+description: A device marked "not tried yet" works, or it does not. Both help.
+title: "Lights: "
+labels: [device]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Its name as shown on the RGB tab.
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options:
+        - "Yes, colors and effects are right"
+        - Partly
+        - "No"
+        - It is not listed at all
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What do you see?
+      description: For example wrong colors, some LEDs stay dark, wrong order, flicker, or it stops after a while.
+  - type: dropdown
+    id: other
+    attributes:
+      label: Was another light program running?
+      description: Such as the maker's own app, or OpenRGB.
+      options:
+        - "No"
+        - "Yes"
+        - I don't know
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostic report
+      description: >-
+        Optional, and most useful when something is wrong. Settings, Backup and help, Diagnostic report. It blanks out
+        names, serial numbers and addresses; still, look through it before you post it, because issues are public.

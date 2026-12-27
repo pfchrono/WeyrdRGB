@@ -451,6 +451,8 @@ struct DevJson {
     leds: usize,
     /// driven by us, not through OpenRGB
     own: bool,
+    /// its lights were seen working
+    seen: bool,
     look: Look,
     zones: Vec<ZoneJson>,
 }
@@ -461,6 +463,14 @@ struct ZoneJson {
     name: String,
     leds: u32,
     max: u32,
+}
+
+/// The devices somebody saw working. All others follow what is known of their protocol; the page says so and
+/// asks for a report. A new line here follows such a report.
+const SEEN: [&str; 4] = ["Sony DualSense", "SteelSeries Apex 3", "Razer Nommo Chroma", "ASUS PRIME X570-PRO"];
+
+fn seen(name: &str) -> bool {
+    SEEN.contains(&name)
 }
 
 pub fn state(c: &RgbCfg) -> StateJson {
@@ -491,7 +501,7 @@ pub fn state(c: &RgbCfg) -> StateJson {
         native_missing: if c.games.live { live::native_missing() } else { "" },
         feeds: live::feeds::found(),
         feeds_taken: live::feeds_taken(),
-        devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
+        devs: s.devs.iter().map(|(k, d)| DevJson { key: k.clone(), name: d.name.clone(), kind: d.kind, leds: d.leds, own: lights::own(d.id), seen: seen(&d.name), look: c.look(k).clone(), zones: zones(k, d) }).collect(),
     }
 }
 
