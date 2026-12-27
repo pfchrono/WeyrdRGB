@@ -10,6 +10,8 @@ mod logitech;
 mod nzxt;
 mod razer;
 mod razer_models;
+mod roccat;
+mod roccat_keys;
 mod sony;
 mod steelseries;
 mod turn;
@@ -121,7 +123,7 @@ const MODELS: &[Model] = &[
 ];
 
 fn models() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model)).chain(lianli::MODELS).chain(hyperx::SPECS.iter().map(|s| &s.model))
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model)).chain(lianli::MODELS).chain(hyperx::SPECS.iter().map(|s| &s.model)).chain(roccat::SPECS.iter().map(|s| &s.model))
 }
 
 fn model_of(h: &HidIface) -> Option<&'static Model> {
