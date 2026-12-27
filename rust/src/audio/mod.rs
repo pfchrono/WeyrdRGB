@@ -1773,6 +1773,22 @@ mod split_tests {
         listen(&mut e, 2500);
         com::set_mute(&en, &id, muted);
         let after_mute: Vec<_> = runs.iter().map(|r| r.state().3).collect();
+        // the output of Media fails: a new one takes over while the program still whispers
+        let media = t.iter().position(|t| t.cat == "media");
+        let mut new_output = None;
+        if let Some(i) = media {
+            runs[i].cut();
+            let (mut tmp, mut left, t0) = (Vec::new(), Vec::new(), Instant::now());
+            while t0.elapsed() < Duration::from_millis(700) {
+                std::thread::sleep(Duration::from_millis(5));
+                ear.capture_all(&mut tmp, |b, n| left.extend(b.chunks(ch).take(n).map(|f| f[0]))).unwrap();
+                e.apply(false);
+            }
+            let low = left.chunks(rate / 200).filter(|w| w.iter().fold(0f32, |m, v| m.max(v.abs())) < 0.15).count() * 5;
+            let top = left.iter().fold(0f32, |m, v| m.max(v.abs()));
+            new_output = Some((low, top, listen(&mut e, 1000), runs[i].state().3, volume_of(&en, t[i].pid)));
+        }
+        println!("Media after its output failed: quieter for ms, loudest, levels, error, volume {new_output:.3?}");
         // one of them fails: only that one plays directly again
         if let Some(i) = chat {
             runs[i].stop();
@@ -1795,6 +1811,8 @@ mod split_tests {
         assert!(near(equalized[0], direct[0]) && near(equalized[1], direct[1] * 10f64.powf(-0.6)), "the equalizer of Chat only");
         assert!(levels.iter().all(|(_, l)| l.is_some_and(|l| l > -20.0)), "ducking hears the program, not its whisper");
         assert!(after_mute.iter().all(|e| e.is_empty()));
+        let (low, top, levels, err, vol) = new_output.unwrap();
+        assert!(err.is_empty() && low < 400 && top < 1.0 && near(levels[0], direct[0]) && vol.unwrap() < 0.002, "a new output took over");
         assert!(near(one_left[0], direct[0]) && near(one_left[1], direct[1]));
         assert!(vols[0].unwrap() < 0.002 && vols[1].unwrap() > 0.5);
     }

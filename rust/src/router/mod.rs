@@ -180,6 +180,9 @@ struct Pipeline {
     lat_ms: AtomicU64,
     started: Instant,
     handle: Mutex<Option<JoinHandle<()>>>,
+    /// (tests) the output fails now
+    #[cfg(test)]
+    cut: AtomicBool,
 }
 
 impl Pipeline {
@@ -214,6 +217,8 @@ impl Pipeline {
             lat_ms: AtomicU64::new(0),
             started: Instant::now(),
             handle: Mutex::new(None),
+            #[cfg(test)]
+            cut: AtomicBool::new(false),
         }
     }
 
@@ -354,7 +359,7 @@ fn output_main(p: &Arc<Pipeline>) {
         p.fail("output device is also an input (feedback loop)");
         return;
     }
-    let out = match wasapi::open_with(&enm, &out_id, true, false, p.want_raw, wasapi::STREAM_NO_PERSIST) {
+    let mut out = match wasapi::open_with(&enm, &out_id, true, false, p.want_raw, wasapi::STREAM_NO_PERSIST) {
         Ok(c) => c,
         Err(e) => {
             p.fail(&format!("output: {e}"));
@@ -374,15 +379,62 @@ fn output_main(p: &Arc<Pipeline>) {
                 }
             });
         }
-        if util::safely_value(p.kind, || render_loop(p, &out)).is_none() {
-            p.fail("internal error");
-            panicked(p);
+        let mut spare = Spare::default();
+        loop {
+            let e = match util::safely_value(p.kind, || render_loop(p, &out)) {
+                Some(Ok(())) => break,
+                Some(Err(e)) => e,
+                None => {
+                    p.fail("internal error");
+                    panicked(p);
+                    break;
+                }
+            };
+            // the program still whispers and its copy still comes: a new output keeps it heard, equalized and at
+            // its volume. Without one the pipeline fails, and Windows plays the program itself, as loud as the user set it
+            let new = if p.kind == "split" && !p.stopped() && spare.take(Instant::now()) { spare_output(p, &enm, &out_id, of) } else { None };
+            match new {
+                Some(o) => {
+                    logf!("{}: {e}; its sound goes on through a new output", p.tag);
+                    out = o;
+                }
+                None => {
+                    p.fail(&e);
+                    break;
+                }
+            }
         }
         p.halt();
     });
 }
 
-fn render_loop(p: &Pipeline, out: &wasapi::Client) {
+/// Limits the second outputs of a pipeline: one that keeps failing has to let its program go.
+#[derive(Default)]
+struct Spare(Option<Instant>);
+
+impl Spare {
+    const EVERY: Duration = Duration::from_secs(30);
+
+    fn take(&mut self, now: Instant) -> bool {
+        let ok = self.0.is_none_or(|t| now.duration_since(t) >= Self::EVERY);
+        if ok {
+            self.0 = Some(now);
+        }
+        ok
+    }
+}
+
+/// The same device opened anew: past the equalizer module as before, else as any other sound. Only in the old
+/// format: what was captured is in it.
+fn spare_output(p: &Pipeline, enm: &windows::Win32::Media::Audio::IMMDeviceEnumerator, id: &str, of: SampleFmt) -> Option<wasapi::Client> {
+    let open = |raw| wasapi::open_with(enm, id, true, false, raw, wasapi::STREAM_NO_PERSIST).ok().filter(|o| o.fmt == of);
+    let o = open(p.want_raw).or_else(|| if p.want_raw { open(false) } else { None })?;
+    p.raw.store(o.raw, Ordering::Relaxed);
+    Some(o)
+}
+
+/// Plays until the pipeline is stopped; an error — the output failed.
+fn render_loop(p: &Pipeline, out: &wasapi::Client) -> Result<(), String> {
     let kind = p.kind;
     let of = out.fmt;
     // Minimal latency: the output buffer holds one Windows engine period and a small margin (not
@@ -403,10 +455,7 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
     if !pipe_log_quiet(tag) {
         logf!("{tag}: output {} ch, {} Hz, {} bit, buffer {} frames, period {}, keep {target_pad}", of.channels, of.rate, of.bits, out.buf_frames, out.period);
     }
-    if let Err(e) = out.start(target_pad) {
-        p.fail(&e);
-        return;
-    }
+    out.start(target_pad)?;
     p.running.store(true, Ordering::Relaxed);
     if kind == "route" {
         // apps may be sent into the cables now
@@ -446,13 +495,11 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
         if split {
             p.beat.store(split::now_ms(), Ordering::Relaxed);
         }
-        let pad = match out.padding() {
-            Ok(v) => v,
-            Err(e) => {
-                p.fail(&wasapi::hr_err("output", &e));
-                return;
-            }
-        };
+        #[cfg(test)]
+        if p.cut.swap(false, Ordering::Relaxed) {
+            return Err("output cut by a test".into());
+        }
+        let pad = out.padding().map_err(|e| wasapi::hr_err("output", &e))?;
         if pad == 0 && started.elapsed() > WARMUP {
             p.dry.fetch_add(1, Ordering::Relaxed);
         }
@@ -528,10 +575,7 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
             }
             soft_clip(buf);
         });
-        if let Err(e) = r {
-            p.fail(&wasapi::hr_err("output", &e));
-            return;
-        }
+        r.map_err(|e| wasapi::hr_err("output", &e))?;
         if last_lat.elapsed() > Duration::from_millis(500) {
             last_lat = Instant::now();
             let lat = pad as f64 / of.rate as f64 * 1000.0;
@@ -564,10 +608,11 @@ fn render_loop(p: &Pipeline, out: &wasapi::Client) {
                 p.restart.store(true, Ordering::Relaxed);
                 p.halt();
                 wake();
-                return;
+                return Ok(());
             }
         }
     }
+    Ok(())
 }
 
 fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
@@ -1195,8 +1240,27 @@ impl TestSplit {
         (f64::from_bits(p.lat_ms.load(Ordering::Relaxed)), p.dry.load(Ordering::Relaxed), p.gaps.load(Ordering::Relaxed), lock(&p.err).clone())
     }
 
+    /// The output fails now.
+    pub fn cut(&self) {
+        self.0.cut.store(true, Ordering::Relaxed);
+    }
+
     pub fn stop(&self) {
         self.0.halt();
         assert!(self.0.join(JOIN_MAX));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_output_only_now_and_then() {
+        let (mut s, t) = (Spare::default(), Instant::now());
+        assert!(s.take(t));
+        assert!(!s.take(t + Duration::from_secs(1)), "fails right away again: the program is let go");
+        assert!(s.take(t + Spare::EVERY));
+        assert!(!s.take(t + Spare::EVERY + Duration::from_secs(29)));
     }
 }
