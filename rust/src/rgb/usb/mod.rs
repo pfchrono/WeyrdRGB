@@ -2,6 +2,9 @@
 //! MODELS; a new protocol is a file with a `Driver`.
 
 mod aura;
+mod coolermaster;
+mod coolermaster_argb;
+mod coolermaster_keys;
 mod corsair;
 mod corsair_models;
 mod lianli;
@@ -98,6 +101,7 @@ const ANY: u16 = 0xffff;
 
 const BOARD: u32 = 0;
 const COOLER: u32 = 3;
+const GPU: u32 = 2;
 const LEDSTRIP: u32 = 4;
 const KEYBOARD: u32 = 5;
 const MOUSE: u32 = 6;
@@ -105,8 +109,10 @@ const MOUSEMAT: u32 = 7;
 const HEADSET: u32 = 8;
 const GAMEPAD: u32 = 10;
 const MICROPHONE: u32 = 16;
+const ACCESSORY: u32 = 17;
 const KEYPAD: u32 = 18;
 const LAPTOP: u32 = 19;
+const MONITOR: u32 = 20;
 
 const fn model(vid: u16, pid: u16, kind: u32, name: &'static str, open: fn(Link, &HidIface) -> Result<Box<dyn Driver>, String>) -> Model {
     Model { vid, pid, mi: None, usage: None, out: 0, feat: 0, kind, name, open }
@@ -123,7 +129,7 @@ const MODELS: &[Model] = &[
 ];
 
 fn models() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model)).chain(lianli::MODELS).chain(hyperx::SPECS.iter().map(|s| &s.model)).chain(roccat::SPECS.iter().map(|s| &s.model))
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model)).chain(lianli::MODELS).chain(hyperx::SPECS.iter().map(|s| &s.model)).chain(roccat::SPECS.iter().map(|s| &s.model)).chain(coolermaster::SPECS.iter().map(|s| &s.model))
 }
 
 fn model_of(h: &HidIface) -> Option<&'static Model> {
