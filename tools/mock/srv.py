@@ -99,8 +99,9 @@ class H(http.server.BaseHTTPRequestHandler):
             time.sleep(4); self.send_response(204); self.end_headers()
         elif p=='/sheet':
             # several views side by side, for tools/shots.py: ?h=<height>&v=<query of a view>|<the next one>…
+            from html import escape
             from urllib.parse import parse_qs, urlsplit
-            q=parse_qs(urlsplit(self.path).query); f=''.join('<iframe src="/?%s"></iframe>' % v.replace(',','&amp;') for v in q['v'][0].split('|'))
+            q=parse_qs(urlsplit(self.path).query); f=''.join('<iframe src="/?%s"></iframe>' % escape(v).replace(',','&amp;') for v in q['v'][0].split('|'))
             self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.end_headers()
             self.wfile.write(('<!DOCTYPE html><style>body{margin:0;padding:20px;display:flex;gap:20px;background:#0b0911}iframe{border:0;width:400px;height:%dpx;border-radius:12px;flex:none}</style>%s<img src="/wait" hidden>' % (int(q['h'][0]),f)).encode())
         elif p in ('/app.css','/app.js','/rgb.js'):
@@ -149,9 +150,12 @@ class H(http.server.BaseHTTPRequestHandler):
             q=self.path
             # real icons, if extracted (rust: appinfo icon_dump test); not in git
             from urllib.parse import parse_qs, urlsplit
-            f=os.path.join(os.path.dirname(os.path.abspath(__file__)),'icons',(parse_qs(urlsplit(q).query).get('exe',[''])[0])+'.png')
-            if os.path.basename(f)!='.png' and os.path.isfile(f):
-                self.send_response(200); self.send_header('Content-Type','image/png'); self.end_headers(); self.wfile.write(open(f,'rb').read()); return
+            d=os.path.join(os.path.dirname(os.path.abspath(__file__)),'icons'); want=parse_qs(urlsplit(q).query).get('exe',[''])[0].lower()+'.png'
+            # the name comes from the folder's own list, never from the request: no way out of the folder
+            f=next((n for n in (os.listdir(d) if os.path.isdir(d) else []) if n.lower()==want),None)
+            if f:
+                with open(os.path.join(d,f),'rb') as h: data=h.read()
+                self.send_response(200); self.send_header('Content-Type','image/png'); self.end_headers(); self.wfile.write(data); return
             if 'Discord' in q: c=(88,101,242)
             elif 'Spotify' in q: c=(30,215,96)
             elif 'steam' in q: c=(60,80,110)
