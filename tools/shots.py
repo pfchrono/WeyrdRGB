@@ -44,13 +44,13 @@ def sample():
     s = json.load(urllib.request.urlopen(SITE + "/api/state"))
     version = re.search(r'^version = "(.+?)"', open(os.path.join(ROOT, "rust", "Cargo.toml"), encoding="utf-8").read(), re.M)[1]
     devs = [
-        ("ASUS PRIME X570-PRO", 0, 126, [{"i": 1, "name": "Addressable header 1", "leds": 120, "max": 500}], RAINBOW),
+        ("ASUS PRIME X570-PRO", 0, 126, [{"i": 1, "name": "Addressable RGB Header 1", "leds": 120, "max": 500}], RAINBOW),
         ("Corsair Vengeance RGB Pro", 1, 40, [], RAINBOW),
         ("SteelSeries Apex 3", 5, 10, [], RAINBOW),
         ("Razer Nommo Chroma", 12, 48, [], look("breathe", "#00D0FF")),
         ("Sony DualSense", 10, 6, [], look("static", "#8A2BFF")),
     ]
-    s["rgb"].update(connected=False, devs=[{"key": n, "name": n, "kind": k, "leds": l, "own": True, "zones": z, "look": o} for n, k, l, z, o in devs], profiles=["Night", "Raid"], games={"known": True, "live": True, "other": "s:shooter", "list": [{"app": "destiny2.exe", "name": "Destiny 2", "look": "auto"}, {"app": "factorio.exe", "name": "Factorio", "look": "p:Night"}]}, playing="", aura="missing", memory="on", service="on", all=RAINBOW)
+    s["rgb"].update(connected=False, devs=[{"key": n, "name": n, "kind": k, "leds": l, "own": True, "seen": "Corsair" not in n, "zones": z, "look": o} for n, k, l, z, o in devs], profiles=["Night", "Raid"], games={"known": True, "live": True, "other": "s:shooter", "list": [{"app": "destiny2.exe", "name": "Destiny 2", "look": "auto"}, {"app": "factorio.exe", "name": "Factorio", "look": "p:Night"}]}, playing="", aura="missing", memory="on", service="on", all=RAINBOW)
     s["cfg"].update(theme="hole", profiles=["Counter-Strike 2", "Music"], lang="en")
     s["cfg"]["micFx"].update(on=True, denoise=True, denoiseKind="dfn", comp=True, cable=False)
     s["micMod"].update(inst=True, live=True, free=False)
