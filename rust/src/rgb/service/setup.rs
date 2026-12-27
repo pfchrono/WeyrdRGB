@@ -72,6 +72,7 @@ pub fn install() -> i32 {
     }
     let (Some(to), Ok(from)) = (exe(), std::env::current_exe()) else { return 3 };
     if light_service() && turn(NAME, false) != 0 {
+        turn(NAME, true); // stopped after all, only late: the old one goes on
         return 5;
     }
     if to.parent().is_none_or(|d| std::fs::create_dir_all(d).is_err()) || !patiently(|| std::fs::copy(&from, &to)) {

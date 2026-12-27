@@ -4,7 +4,7 @@
 use windows::{
     Win32::System::Services::{
         ChangeServiceConfigW, CloseServiceHandle, ControlService, ENUM_SERVICE_TYPE, OpenSCManagerW, OpenServiceW, QueryServiceStatus, QueryServiceStatusEx, SC_HANDLE, SC_MANAGER_CONNECT, SC_STATUS_PROCESS_INFO, SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG, SERVICE_CONTROL_STOP, SERVICE_DEMAND_START, SERVICE_ERROR, SERVICE_NO_CHANGE, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
-        SERVICE_START, SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STATUS_PROCESS, SERVICE_STOP, SERVICE_STOPPED, StartServiceW,
+        SERVICE_START, SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STATUS_PROCESS, SERVICE_STOP, SERVICE_STOP_PENDING, SERVICE_STOPPED, StartServiceW,
     },
     core::{HSTRING, PCWSTR},
 };
@@ -161,7 +161,8 @@ pub(super) fn turn(name: &str, run: bool) -> i32 {
         return 0;
     }
     let r = unsafe { if run { StartServiceW(s.0, None) } else { ControlService(s.0, SERVICE_CONTROL_STOP, &mut SERVICE_STATUS::default()) } };
-    if r.is_err() {
+    // a service that ends quickly can be gone before its answer to "stop" is: then the call fails, but it stops
+    if r.is_err() && (run || !matches!(state(&s), Some(SERVICE_STOP_PENDING | SERVICE_STOPPED))) {
         return 4;
     }
     for _ in 0..60 {

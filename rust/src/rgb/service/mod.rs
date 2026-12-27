@@ -482,6 +482,8 @@ unsafe extern "system" fn service_main(_: u32, _: *mut PWSTR) {
     }
     let _hw = HARDWARE.write();
     report(SERVICE_STOPPED);
+    // whoever asked for the stop gets the answer of `control` first
+    std::thread::sleep(Duration::from_millis(100));
     // the process ends here, with the lock held: nothing more goes to the hardware
     std::process::exit(0);
 }
