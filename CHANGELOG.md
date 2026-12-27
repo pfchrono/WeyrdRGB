@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.19.0 (2026-12-27)
+
+### New
+
+- DeepFilterNet keeps quiet voices, held notes and whispers
+- Volume hotkeys for Game, Chat, Media and the microphone; a device that connects does not take the sound; the tray on right-to-left Windows
+- An app's sound in the microphone, without a cable
+
+### Fixed
+
+- Corsair Vengeance RGB Pro memory and the Seagate FireCuda are marked as working
+- The microphone level comes back after the audio service restarts
+
 ## 0.18.0 (2026-12-26)
 
 ### New
