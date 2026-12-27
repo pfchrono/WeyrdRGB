@@ -5,6 +5,7 @@ mod aura;
 mod corsair;
 mod corsair_models;
 mod logitech;
+mod nzxt;
 mod razer;
 mod razer_models;
 mod sony;
@@ -92,6 +93,7 @@ struct Model {
 const ANY: u16 = 0xffff;
 
 const BOARD: u32 = 0;
+const COOLER: u32 = 3;
 const LEDSTRIP: u32 = 4;
 const KEYBOARD: u32 = 5;
 const MOUSE: u32 = 6;
@@ -116,7 +118,7 @@ const MODELS: &[Model] = &[
 ];
 
 fn models() -> impl Iterator<Item = &'static Model> {
-    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS)
+    MODELS.iter().chain(razer_models::SPECS.iter().map(|s| &s.model)).chain(steelseries::SPECS.iter().map(|s| &s.model)).chain(corsair::SPECS.iter().chain(corsair_models::SPECS).map(|s| &s.model)).chain(logitech::MODELS).chain(nzxt::SPECS.iter().map(|s| &s.model))
 }
 
 fn model_of(h: &HidIface) -> Option<&'static Model> {
