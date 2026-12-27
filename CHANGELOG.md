@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.2 (2026-12-27)
+
+### Fixed
+
+- An update no longer leaves the light service stopped
+
 ## 0.19.1 (2026-12-27)
 
 ### Fixed
