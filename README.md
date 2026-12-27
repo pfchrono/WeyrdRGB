@@ -108,8 +108,8 @@ WeyrdRGB has drivers of its own for these; nothing else has to be installed:
 | Roccat keyboards, mice and the Elo 7.1 headset: Vulcan, Pyro, Magma, Horde Aimo, Burst, Kone and their relatives, 24 models | no |
 | Cooler Master keyboards, mice, ARGB controllers, two monitors, the GD160 desk and Radeon RX 6000 and 6900 cards: MasterKeys, SK, MK, CK, MM and their relatives, 30 models | no |
 | ASUS motherboards with Aura USB, and what hangs on their addressable headers | PRIME X570-PRO |
-| Seagate FireCuda HDD, external (light service) | taken over by our driver, colours not confirmed |
-| Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | Vengeance RGB Pro taken over by our driver, colours not confirmed |
+| Seagate FireCuda HDD, external (light service) | yes |
+| Corsair DDR4 memory: Vengeance RGB Pro, Pro SL, RS, Dominator Platinum, on AMD chipsets (light service + PawnIO) | Vengeance RGB Pro |
 
 Everything else goes through [OpenRGB](https://openrgb.org) while it runs on `127.0.0.1:6742`: other memory and drives, graphics cards, and the other [devices it supports](https://openrgb.org/devices.html). The aim is to need it for less and less. A device we drive ourselves is never driven through OpenRGB too.
 

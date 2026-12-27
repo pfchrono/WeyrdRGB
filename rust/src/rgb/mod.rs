@@ -467,7 +467,7 @@ struct ZoneJson {
 
 /// The devices somebody saw working. All others follow what is known of their protocol; the page says so and
 /// asks for a report. A new line here follows such a report.
-const SEEN: [&str; 4] = ["Sony DualSense", "SteelSeries Apex 3", "Razer Nommo Chroma", "ASUS PRIME X570-PRO"];
+const SEEN: [&str; 6] = ["Sony DualSense", "SteelSeries Apex 3", "Razer Nommo Chroma", "ASUS PRIME X570-PRO", "Corsair Vengeance RGB Pro DDR4", "Seagate Device"];
 
 fn seen(name: &str) -> bool {
     SEEN.contains(&name)
@@ -845,6 +845,15 @@ mod tests {
         taken: Vec<u32>,
         released: Vec<u32>,
         writes: Vec<(u32, Vec<Rgb>)>,
+    }
+
+    /// The names the light service gives them, or the page would go on asking about them.
+    #[test]
+    fn the_light_services_devices_were_seen() {
+        for (name, source) in [("Corsair Vengeance RGB Pro DDR4", include_str!("service/memory.rs")), ("Seagate Device", include_str!("service/drives.rs"))] {
+            assert!(seen(name) && source.contains(&format!("\"{name}\"")), "{name}");
+        }
+        assert!(!seen("Corsair Vengeance RGB Pro SL DDR4"));
     }
 
     struct Fake(Rc<RefCell<Log>>);
