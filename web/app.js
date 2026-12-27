@@ -195,6 +195,7 @@
   function wtx(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
   // ---------- icons (Lucide, ISC) for card labels and setting rows ----------
   var IC = {
+    apps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     chev: '<path d="m9 6 6 6-6 6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -1882,7 +1883,33 @@
     if (!md.inst) return [tx('Module not installed yet'), ''];
     return md.live ? [tx('Працює'), 'st-ok'] : [tx('Пауза: мікрофон зараз ніхто не слухає'), ''];
   }
+  // an app's sound for the others in the microphone
+  var MIC_APP = {
+    live: 'The others hear it', wait: 'Waiting: the app makes no sound now', failed: 'Windows gives no copy of this app’s sound',
+    noway: 'Needs microphone processing: the WeyrdRGB module on this microphone or a virtual cable', none: 'Choose an app first', old: 'Update the WeyrdRGB module above first: the installed one cannot do this'
+  };
+  var micAppSl = Slider($('micAppLv'), { min: 0, max: 200, step: 5, value: 50, onInput: function (v) { $('micAppV').textContent = v + '%'; micAppSend({ level: v }); }, onChange: function (v) { micAppSend({ level: v }, true); } });
+  var micAppSend = throttle(function (o) { api('/api/micapp', o); }, 120);
+  $('swMicApp').onclick = function () { api('/api/micapp', { on: !(S.micApp || {}).on }); };
+  $('swMicAppDuck').onclick = function () { api('/api/micapp', { duck: !(S.cfg.micApp || {}).duck }); };
+  $('micAppSel').onchange = function () { api('/api/micapp', { exe: this.value }); };
+  function renderMicApp(s) {
+    var a = s.cfg.micApp || {}, st = s.micApp || {}, cur = a.exe || '', on = !!st.on && !!cur;
+    // chat apps would send the others their own voices back
+    var l = (s.apps || []).filter(function (x) { return x.cat !== 'chat' || x.exe.toLowerCase() === cur; });
+    var items = l.map(function (x) { return opt(x.exe.toLowerCase(), x.name, cur); });
+    if (cur && !l.some(function (x) { return x.exe.toLowerCase() === cur; })) items.push(opt(cur, cur.replace(/\.exe$/, ''), cur));
+    fillSel('micAppSel', [opt('', tx('— choose an app —'), cur)].concat(items), cur);
+    var old = on && micInWin(s.cfg.micFx || {}) && (s.micMod || {}).inst && (s.micMod || {}).old;
+    var k = !cur ? 'none' : !on ? 'off' : old ? 'old' : st.state || 'off';
+    // the module works only while an app records
+    if (k === 'live' && micInWin(s.cfg.micFx || {}) && !(s.micMod || {}).live) k = 'idle';
+    $('micAppSt').textContent = tx(k === 'idle' ? 'Пауза: мікрофон зараз ніхто не слухає' : MIC_APP[k] || 'Вимкнено'); $('micAppSt').className = 'sub' + (k === 'live' ? ' st-ok' : k === 'failed' || k === 'noway' || k === 'old' ? ' st-err' : '');
+    $('swMicApp').disabled = !cur; setSw('swMicApp', on); setSw('swMicAppDuck', a.duck !== false);
+    micAppSl.set(a.level == null ? 50 : a.level); if (!micAppSl.busy()) $('micAppV').textContent = (a.level == null ? 50 : a.level) + '%';
+  }
   function renderAudioFx(s) {
+    renderMicApp(s);
     var c = s.cfg, mf = c.micFx || {}, rc = c.route || {}, vs = virt(), have = DEVS !== null, noCable = have && !vs.length;
     var win = micInWin(mf), micNoCable = noCable && !win, md = s.micMod || {};
     renderMicWin(s, win);
@@ -2215,7 +2242,7 @@
     if (!on && capKind === 'ptt') capEnd();
   };
   var HK = [['game', 'Більше гри'], ['chat', 'Більше чату'], ['balance', 'Порівну'], ['mic', 'Вимкнути / увімкнути мікрофон'], ['out', 'Наступний пристрій виводу'], ['outPrev', 'Попередній пристрій виводу'], ['in', 'Наступний пристрій вводу'], ['inPrev', 'Попередній пристрій вводу'],
-    ['gameUp', 'Game louder'], ['gameDown', 'Game quieter'], ['chatUp', 'Chat louder'], ['chatDown', 'Chat quieter'], ['mediaUp', 'Media louder'], ['mediaDown', 'Media quieter'], ['micUp', 'Microphone louder'], ['micDown', 'Microphone quieter']];
+    ['gameUp', 'Game louder'], ['gameDown', 'Game quieter'], ['chatUp', 'Chat louder'], ['chatDown', 'Chat quieter'], ['mediaUp', 'Media louder'], ['mediaDown', 'Media quieter'], ['micUp', 'Microphone louder'], ['micDown', 'Microphone quieter'], ['micApp', 'App sound in the microphone on / off']];
   // these have no combination of their own: a picked one can be taken away
   var HK_FREE = HK.slice(8).map(function (h) { return h[0]; });
   var keysSig = '';

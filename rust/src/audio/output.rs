@@ -454,6 +454,8 @@ impl Engine {
             f
         } else if out_on_new == "order" && taken {
             logf!("output priority: a device that just connected took the sound");
+            // once: taken again, it is the user who wants it
+            self.devs.arrived.retain(|a| a.0 != def);
             last
         } else if out_on_new == "order" && top != self.devs.top {
             top.clone()

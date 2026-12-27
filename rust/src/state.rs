@@ -60,6 +60,8 @@ pub struct CfgJson {
     /// the microphone whose own processing settings are in micFx ("" — the shared ones)
     #[serde(rename = "micFxFor")]
     pub mic_fx_for: String,
+    #[serde(rename = "micApp")]
+    pub mic_app: crate::config::MicAppCfg,
     #[serde(rename = "softEq")]
     pub soft_eq: BTreeMap<String, SoftEq>,
     #[serde(rename = "micDev")]
@@ -190,6 +192,8 @@ pub struct StateJson {
     #[serde(rename = "apoMod")]
     pub apo_mod: crate::apomod::ModStatus,
     /// and on the microphone in use
+    #[serde(rename = "micApp")]
+    pub mic_app: router::appmic::Status,
     #[serde(rename = "micMod")]
     pub mic_mod: crate::apomod::MicStatus,
     /// output devices by priority
@@ -300,6 +304,7 @@ pub fn build() -> StateJson {
             route: c.route.clone(),
             mic_fx: c.mic_fx.clone(),
             mic_fx_for: c.mic_fx_for.clone(),
+            mic_app: c.mic_app.clone(),
             soft_eq: c.soft_eq.clone(),
             mic_dev: c.mic_dev.clone(),
             auto_switch: c.auto_switch,
@@ -362,6 +367,7 @@ pub fn build() -> StateJson {
         win_call: audio::win_call_state(),
         apo: crate::apo::status(&c, &out.id, &out.name),
         apo_mod: crate::apomod::status(&out.id, &out.name),
+        mic_app: router::appmic::status(),
         mic_mod: crate::apomod::mic_status(),
         out,
         outs: audio::outs_state(),

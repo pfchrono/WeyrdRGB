@@ -50,6 +50,8 @@ needed for the equalizer or the microphone.
 - Two noise suppressors to choose from, both on any processor: RNNoise (light, +20 ms) and DeepFilterNet 3 (takes out
   more typing and voices around you, +40 ms; quiet voices, held notes and whispers come through).
 - NVIDIA noise and echo removal (RTX cards) and VST plugins, through a virtual cable.
+- An app's sound in the microphone: the others hear your music or a clip, with its own loudness, quieter while you speak. No
+  virtual cable needed; off again after every start.
 - Mute hotkey, push-to-talk, "hear yourself".
 
 **SteelSeries Arctis headsets**: battery with hints when it runs low, begins to charge and is full, ChatMix dial, sidetone, power-off time, the headset's own equalizer.

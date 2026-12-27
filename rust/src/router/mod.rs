@@ -9,6 +9,7 @@
 //!
 //! "split": the sound of one Chat or Media program without a cable (see split.rs), a pipeline for each.
 
+pub mod appmic;
 mod monitor;
 pub mod split;
 pub mod wasapi;
@@ -677,6 +678,7 @@ fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
         p.fail(&e);
         return;
     }
+    let mut mix = crate::appmix::Mixer::new(cf.rate as f64);
     let (mut tmp, mut mapped) = (Vec::new(), Vec::new());
     let mut tap = monitor::TapCache::default();
     let evented = c.evented();
@@ -693,6 +695,11 @@ fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
                 if let Some(t) = tap.get() {
                     // "listen to yourself" — what the others hear
                     t.feed(buf, frames, cf.channels, cf.rate);
+                }
+                // an app's sound for the others, after what is the voice's own
+                let app = appmic::cable_ring();
+                if app.key.load(Ordering::Relaxed) != 0 {
+                    mix.add(app, buf, cf.channels);
                 }
             }
             let mo = scratch(&mut mapped, frames * of.channels);
@@ -1086,6 +1093,8 @@ pub fn sync(c: &Config) {
             ctl.set_order(order);
         }
     }
+
+    appmic::sync(c, Some(want_mic));
 
     // ----- "listen to yourself" -----
     // the processed sound as soon as processing starts (it may have just woken for this): not the bare

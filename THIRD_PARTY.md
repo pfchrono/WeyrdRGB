@@ -12,7 +12,7 @@ and the module in the Windows audio engine are its code, changed since. Licensed
 
 `rust/src/voice.rs` (quiet voices, held notes and whispers under DeepFilterNet) is a port to Rust from
 [OpenChatMix](https://github.com/Swiftlyx/OpenChatMix) by Swiftlyx, 4.2; the place of the tray icon on a taskbar laid out from right to
-left (`rust/src/tray.rs`) follows it too.
+left (`rust/src/tray.rs`) and an app's sound in the microphone (`rust/src/appmix.rs`, `rust/src/router/appmic.rs`) follow it too.
 
 ```
 MIT License

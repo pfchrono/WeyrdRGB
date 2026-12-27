@@ -7,6 +7,7 @@ mod adopt;
 mod apo;
 mod apomod;
 mod appinfo;
+mod appmix;
 mod audio;
 mod autostart;
 mod cfgpatch;
@@ -303,6 +304,7 @@ fn shutdown() {
         devices::shutdown();
         audio::restore_and_stop(); // puts back apps sent into cables too
         router::shutdown();
+        router::appmic::shutdown();
         apomod::shutdown();
         vst::shutdown();
     }
@@ -466,6 +468,10 @@ fn handle(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             hotkeys::HK_OUT_PREV => audio::next_device(false, -1),
             hotkeys::HK_IN => audio::next_device(true, 1),
             hotkeys::HK_IN_PREV => audio::next_device(true, -1),
+            hotkeys::HK_MIC_APP => match router::appmic::toggle() {
+                Some(on) => osd::show(Some(if on { osd::ICON_MIC } else { osd::ICON_MIC_OFF }), &i18n::t(if on { "App sound in the microphone: on" } else { "App sound in the microphone: off" })),
+                None => osd::show(Some(osd::ICON_MIC_OFF), &i18n::t("No app chosen on the Microphone tab")),
+            },
             id => match hotkeys::volume(id) {
                 Some(("mic", step)) => audio::step_mic(step),
                 Some((group, step)) => audio::step_group(group, step),

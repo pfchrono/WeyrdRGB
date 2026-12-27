@@ -394,14 +394,14 @@ impl Gate {
 }
 
 /// Windows' copy of what one program plays.
-struct Tap {
+pub(super) struct Tap {
     client: IAudioClient,
     cc: IAudioCaptureClient,
     event: HANDLE,
 }
 
 impl Tap {
-    fn open(pid: u32) -> Result<Tap, String> {
+    pub(super) fn open(pid: u32) -> Result<Tap, String> {
         let client = procmeter::activate(pid).map_err(|hr| format!("capture of the program: 0x{:08x}", hr.0 as u32))?;
         // 32-bit float: the whisper keeps its full precision
         let block = (CH * 4) as u16;
@@ -419,7 +419,7 @@ impl Tap {
     }
 
     /// Waits for sound (up to 20 ms) and hands out the packets that are ready; returns the gaps before them.
-    fn read(&self, tmp: &mut Vec<f32>, mut f: impl FnMut(&mut [f32])) -> windows::core::Result<u32> {
+    pub(super) fn read(&self, tmp: &mut Vec<f32>, mut f: impl FnMut(&mut [f32])) -> windows::core::Result<u32> {
         let mut gaps = 0;
         unsafe {
             WaitForSingleObject(self.event, 20);

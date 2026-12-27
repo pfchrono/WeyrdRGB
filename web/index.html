@@ -270,6 +270,22 @@
     <div class="chips" style="margin-top:12px"><button class="chip" id="ordReset">Як за замовчуванням</button></div>
   </div>
 
+  <div class="card" data-pg="" id="micAppCard">
+    <div class="ttl" data-ic="apps">App sound in the microphone</div>
+    <div class="row">
+      <div class="grow"><div>Let the others hear an app</div><div class="sub" id="micAppSt"></div></div>
+      <button class="sw" id="swMicApp" role="switch" aria-label="Let the others hear an app"><i></i></button>
+    </div>
+    <select class="sel wide" id="micAppSel" aria-label="App sound in the microphone"></select>
+    <div class="slv" style="margin-top:8px"><span>Loudness for the others</span><b id="micAppV"></b></div>
+    <div id="micAppLv" aria-label="Loudness for the others"></div>
+    <div class="row">
+      <div class="grow"><div>Quieter while you speak</div><div class="sub">the app steps back as soon as your voice is heard</div></div>
+      <button class="sw" id="swMicAppDuck" role="switch" aria-label="Quieter while you speak"><i></i></button>
+    </div>
+    <div class="sub">Its own volume in your headphones does not change this. A muted microphone mutes the app too. Off again after every start of WeyrdRGB.</div>
+  </div>
+
   <div class="card" data-pg="" id="monCard">
     <div class="ttl" data-ic="ear">Послухати себе</div>
     <div class="chips">

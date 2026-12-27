@@ -229,7 +229,8 @@ struct MicFxReq {
 }
 
 /// Requests that open the microphone, route apps, install or load audio modules or set hotkeys.
-const AUDIO_ONLY: [&str; 20] = [
+const AUDIO_ONLY: [&str; 21] = [
+    "/api/micapp",
     "/api/meters",
     "/api/pos",
     "/api/app",
@@ -556,6 +557,35 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                 if changed {
                     util::post_ui(crate::WM_CFG_CHG, 0);
                 }
+            }
+            Reply::NoContent
+        }
+        "/api/micapp" => {
+            #[derive(Deserialize, Default)]
+            #[serde(default)]
+            struct Req {
+                on: Option<bool>,
+                exe: Option<String>,
+                level: Option<i32>,
+                duck: Option<bool>,
+            }
+            if let Some(v) = r.json::<Req>() {
+                let apply = |c: &mut Config| {
+                    let m = &mut c.mic_app;
+                    if let Some(x) = &v.exe {
+                        m.exe = x.to_lowercase();
+                    }
+                    if let Some(x) = v.level {
+                        m.level = x.clamp(0, 200);
+                    }
+                    if let Some(x) = v.duck {
+                        m.duck = x;
+                    }
+                };
+                // the slider alone (dragged): written to disk once, later
+                if v.exe.is_none() && v.duck.is_none() { config::set_later(apply) } else { config::set(apply) };
+                let on = v.on.unwrap_or_else(|| crate::router::appmic::status().on);
+                crate::router::appmic::set_on(on);
             }
             Reply::NoContent
         }

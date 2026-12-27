@@ -19,6 +19,8 @@ pub const DIR: &str = "WeyrdRGB";
 pub const CURVES: &str = "curves.bin";
 pub const LIVE: &str = "live.bin";
 pub const MIC: &str = "mic.bin";
+/// app.bin — an appmix::Ring both sides map: the sound of an app for a microphone, written by the app.
+pub const APP: &str = "app.bin";
 /// wrap.txt — written by the installer (elevated, so users cannot change it): per line an endpoint GUID
 /// and the effect the module took the slot from; the module runs that effect inside itself.
 pub const WRAP: &str = "wrap.txt";

@@ -22,6 +22,8 @@ mod dfnet;
 #[path = "../../src/rnnoise.rs"]
 mod rnnoise;
 #[allow(dead_code)]
+#[path = "../../src/appmix.rs"]
+mod appmix;
 #[path = "../../src/voice.rs"]
 mod voice;
 mod shared;
@@ -69,10 +71,10 @@ use std::{
 use shared::{BANDS, ENTRIES, Entry, GUID_LEN, MicEntry, Shared};
 use windows::{
     Win32::{
-        Foundation::{CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, HANDLE, S_FALSE, S_OK, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT},
+        Foundation::{CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, CloseHandle, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, HANDLE, S_FALSE, S_OK, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT},
         Media::Audio::{
             Apo::{
-                APO_CONNECTION_DESCRIPTOR, APO_CONNECTION_PROPERTY, APO_FLAG, APO_REG_PROPERTIES, APOERR_FORMAT_NOT_SUPPORTED, APOInitSystemEffects, BUFFER_SILENT, IAudioMediaType,
+                APO_CONNECTION_DESCRIPTOR, APO_CONNECTION_PROPERTY, APO_FLAG, APO_REG_PROPERTIES, APOERR_FORMAT_NOT_SUPPORTED, APOInitSystemEffects, BUFFER_SILENT, BUFFER_VALID, IAudioMediaType,
                 IAudioProcessingObject, IAudioProcessingObject_Vtbl, IAudioProcessingObjectConfiguration, IAudioProcessingObjectConfiguration_Vtbl, IAudioProcessingObjectRT,
                 IAudioProcessingObjectRT_Vtbl, IAudioSystemEffects, IAudioSystemEffects_Vtbl, UNCOMPRESSEDAUDIOFORMAT,
             },
@@ -81,6 +83,7 @@ use windows::{
         Storage::FileSystem::{FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FindFirstChangeNotificationW, FindNextChangeNotification},
         System::{
             Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemAlloc, CoTaskMemFree, IClassFactory, IClassFactory_Impl, StructuredStorage::PropVariantToStringAlloc},
+            Memory::{CreateFileMappingW, FILE_MAP_READ, MapViewOfFile, PAGE_READONLY, UnmapViewOfFile, VirtualLock},
             SystemInformation::GetTickCount,
             Threading::{CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects},
         },
@@ -135,6 +138,8 @@ static LOCKED: AtomicUsize = AtomicUsize::new(0);
 /// wakes the file thread (an auto-reset event): processing started
 static WAKE: AtomicIsize = AtomicIsize::new(0);
 static START: Once = Once::new();
+/// app.bin mapped to read, for the life of the process
+static APP: AtomicPtr<appmix::Ring> = AtomicPtr::new(std::ptr::null_mut());
 
 /// The module's copy, once made (for the processing thread: it never makes it).
 fn shared_now() -> Option<&'static Shared> {
@@ -163,6 +168,36 @@ fn shared() -> Option<&'static Shared> {
     shared_now()
 }
 
+/// Maps app.bin once it is there. Windows lets nobody cut a file short while it is mapped.
+fn take_app(path: &std::path::Path) {
+    use std::os::windows::io::AsRawHandle;
+    let size = std::mem::size_of::<appmix::Ring>();
+    if !APP.load(Ordering::Acquire).is_null() {
+        return;
+    }
+    let Ok(f) = std::fs::File::open(path) else { return };
+    if f.metadata().map_or(0, |m| m.len()) < size as u64 {
+        return;
+    }
+    unsafe {
+        let Ok(map) = CreateFileMappingW(HANDLE(f.as_raw_handle()), None, PAGE_READONLY, 0, size as u32, None) else { return };
+        let view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, size);
+        let _ = CloseHandle(map); // the view keeps it
+        let Some(ring) = (view.Value as *const appmix::Ring).as_ref() else { return };
+        if !ring.ours() {
+            let _ = UnmapViewOfFile(view);
+            return;
+        }
+        let _ = VirtualLock(view.Value, size); // the audio thread should not wait for the disk
+        APP.store(view.Value as *mut appmix::Ring, Ordering::Release);
+    }
+}
+
+fn app_ring() -> Option<&'static appmix::Ring> {
+    // SAFETY: null or the mapping, which stays
+    unsafe { APP.load(Ordering::Acquire).as_ref() }
+}
+
 fn wake_files() {
     let ev = WAKE.load(Ordering::Acquire);
     if ev != 0 {
@@ -175,11 +210,12 @@ fn wake_files() {
 fn files(sh: &'static Shared) {
     let dir = data_dir();
     let (curves, live) = (dir.join(shared::CURVES), dir.join(shared::LIVE));
-    let mics = dir.join(shared::MIC);
+    let (mics, app) = (dir.join(shared::MIC), dir.join(shared::APP));
     let (mut stamp, mut mic_stamp): (Option<SystemTime>, Option<SystemTime>) = (None, None);
     let mut take = || {
         take_curves(sh, &curves, &mut stamp);
         take_mics(sh, &mics, &mut mic_stamp);
+        take_app(&app);
     };
     take();
     let note = unsafe { FindFirstChangeNotificationW(&HSTRING::from(dir.as_os_str()), false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME) };
@@ -327,6 +363,8 @@ struct St {
     /// the effect of a microphone: its processing, made when the engine locks the format
     mic: bool,
     mp: Option<Box<dsp::MicProc>>,
+    /// an app's sound for this microphone goes in here
+    mix: Option<appmix::Mixer>,
     /// levelling: the mode its settings are for, the level detector (linear peak) and their factors
     lev: u32,
     env: f64,
@@ -410,7 +448,7 @@ impl Inner {
 
 impl St {
     fn new(mic: bool) -> St {
-        St { mic, mp: None, guid: [0; GUID_LEN], key: 0, ch: 2, rate: 48000.0, locked: false, float: false, frame_bytes: 0, in_bytes: 0, seq: 1, on: false, pre: 1.0, n: 0, co: [Coef::default(); BANDS], z: [[[0.0; 2]; BANDS]; MAXCH], slot: ENTRIES, stamp: 0, inner: None, lev: 0, env: 0.0, lv: Leveller::default(), g: -1.0 }
+        St { mic, mp: None, mix: None, guid: [0; GUID_LEN], key: 0, ch: 2, rate: 48000.0, locked: false, float: false, frame_bytes: 0, in_bytes: 0, seq: 1, on: false, pre: 1.0, n: 0, co: [Coef::default(); BANDS], z: [[[0.0; 2]; BANDS]; MAXCH], slot: ENTRIES, stamp: 0, inner: None, lev: 0, env: 0.0, lv: Leveller::default(), g: -1.0 }
     }
 
     /// Takes a new curve from the app when there is one (seqlock).
@@ -492,6 +530,16 @@ impl St {
             }
         }
         p.process(buf);
+    }
+
+    /// The app's sound into the voice, when there is some for this microphone.
+    fn mix_app(&mut self, ring: Option<&appmix::Ring>, buf: &mut [f32]) {
+        if let (Some(m), Some(r)) = (&mut self.mix, ring)
+            && self.key != 0
+            && r.key.load(Ordering::Relaxed) == self.key
+        {
+            m.add(r, buf, self.ch);
+        }
     }
 
     /// Marks this endpoint as processed (about twice a second).
@@ -886,6 +934,7 @@ unsafe extern "system" fn cfg_lock(this: *mut c_void, nin: u32, pin: *const *con
     st.lev = 0; // the levelling is set up again for this rate
     st.on = false;
     st.mp = (st.mic && st.float && st.ch > 0).then(|| Box::new(dsp::MicProc::new(st.rate, st.ch).steady((d.u32MaxFrameCount as usize).min(1 << 18))));
+    st.mix = st.mp.as_ref().map(|_| appmix::Mixer::new(st.rate));
     if !st.locked {
         st.locked = true;
         LOCKED.fetch_add(1, Ordering::AcqRel);
@@ -950,8 +999,19 @@ unsafe extern "system" fn rt_process(this: *mut c_void, nin: u32, pin: *const *c
         st.alive(sh);
     }
     if st.mic {
-        if st.float && o.u32BufferFlags != BUFFER_SILENT {
-            st.process_mic(unsafe { std::slice::from_raw_parts_mut(o.pBuffer as *mut f32, o.u32ValidFrameCount as usize * st.ch) });
+        if st.float && o.u32BufferFlags == BUFFER_SILENT && st.mix.is_some() && app_ring().is_some_and(|r| st.key != 0 && r.key.load(Ordering::Relaxed) == st.key) {
+            // a silent voice (its samples may be anything), but the app goes on
+            let buf = unsafe { std::slice::from_raw_parts_mut(o.pBuffer as *mut f32, o.u32ValidFrameCount as usize * st.ch) };
+            buf.fill(0.0);
+            if let Some(p) = &mut st.mp {
+                p.paused();
+            }
+            st.mix_app(app_ring(), buf);
+            o.u32BufferFlags = BUFFER_VALID;
+        } else if st.float && o.u32BufferFlags != BUFFER_SILENT {
+            let buf = unsafe { std::slice::from_raw_parts_mut(o.pBuffer as *mut f32, o.u32ValidFrameCount as usize * st.ch) };
+            st.process_mic(buf);
+            st.mix_app(app_ring(), buf);
         } else if let Some(p) = &mut st.mp {
             p.paused();
         }
@@ -1165,6 +1225,36 @@ mod tests {
                 st.process_mic(&mut bad);
                 assert!(run(0.5, &mut st).is_finite() && bad.iter().all(|v| v.is_finite()));
             }
+        }
+    }
+
+    /// Only the microphone it is meant for gets the app's sound, processing on or off; the file is mapped once ours.
+    #[test]
+    fn an_app_reaches_its_microphone() {
+        let path = std::env::temp_dir().join(format!("weyrdrgb-app-{}.bin", std::process::id()));
+        std::fs::write(&path, [0; 64]).unwrap();
+        take_app(&path);
+        assert!(app_ring().is_none(), "cut short");
+        let mut b = appmix::Ring::head().to_vec();
+        b.resize(std::mem::size_of::<appmix::Ring>(), 0);
+        std::fs::write(&path, b).unwrap();
+        take_app(&path);
+        assert!(app_ring().is_some_and(|r| r.ours()));
+        let ring = appmix::Ring::boxed();
+        ring.level.store(1f32.to_bits(), Ordering::Relaxed);
+        ring.key.store(7, Ordering::Relaxed);
+        for (key, heard) in [(7, true), (8, false), (0, false)] {
+            let mut st = St::new(true);
+            (st.ch, st.float, st.key) = (2, true, key);
+            st.mix = Some(appmix::Mixer::new(48000.0));
+            let mut top = 0f32;
+            for _ in 0..50 {
+                ring.push(std::iter::repeat_n(0.5, 480));
+                let mut buf = [0f32; 960];
+                st.mix_app(Some(&ring), &mut buf);
+                top = buf.iter().fold(top, |m, v| m.max(v.abs()));
+            }
+            assert_eq!(top > 0.45, heard, "{key}");
         }
     }
 

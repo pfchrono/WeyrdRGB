@@ -248,6 +248,46 @@
    "tr": "Diğer tüm oyunlar",
    "uk": "Будь-яка інша гра"
   },
+  "App sound in the microphone": {
+   "de": "App-Ton im Mikrofon",
+   "es": "Sonido de una app en el micrófono",
+   "fr": "Son d’une appli dans le micro",
+   "it": "Audio di un’app nel microfono",
+   "pl": "Dźwięk aplikacji w mikrofonie",
+   "pt": "Som de um app no microfone",
+   "tr": "Mikrofonda uygulama sesi",
+   "uk": "Звук програми в мікрофоні"
+  },
+  "App sound in the microphone on / off": {
+   "de": "App-Ton im Mikrofon an / aus",
+   "es": "Sonido de una app en el micrófono: activar / quitar",
+   "fr": "Son d’une appli dans le micro : activer / couper",
+   "it": "Audio di un’app nel microfono: sì / no",
+   "pl": "Dźwięk aplikacji w mikrofonie: wł. / wył.",
+   "pt": "Som de um app no microfone: ligar / desligar",
+   "tr": "Mikrofonda uygulama sesi: aç / kapat",
+   "uk": "Звук програми в мікрофоні: увімк. / вимк."
+  },
+  "App sound in the microphone: off": {
+   "de": "App-Ton im Mikrofon: aus",
+   "es": "Sonido de la app en el micrófono: no",
+   "fr": "Son de l’appli dans le micro : coupé",
+   "it": "Audio dell’app nel microfono: no",
+   "pl": "Dźwięk aplikacji w mikrofonie: wył.",
+   "pt": "Som do app no microfone: desligado",
+   "tr": "Mikrofonda uygulama sesi: kapalı",
+   "uk": "Звук програми в мікрофоні: вимк."
+  },
+  "App sound in the microphone: on": {
+   "de": "App-Ton im Mikrofon: an",
+   "es": "Sonido de la app en el micrófono: sí",
+   "fr": "Son de l’appli dans le micro : activé",
+   "it": "Audio dell’app nel microfono: sì",
+   "pl": "Dźwięk aplikacji w mikrofonie: wł.",
+   "pt": "Som do app no microfone: ligado",
+   "tr": "Mikrofonda uygulama sesi: açık",
+   "uk": "Звук програми в мікрофоні: увімк."
+  },
   "Arcmix is running and owns your headset. Quit it before turning this on.": {
    "de": "Arcmix läuft und hält Ihr Headset. Beenden Sie es, bevor Sie dies einschalten.",
    "es": "Arcmix está en marcha y ocupa tus auriculares. Ciérralo antes de activar esto.",
@@ -407,6 +447,16 @@
    "pt": "Chat mais baixo",
    "tr": "Sohbet daha kısık",
    "uk": "Чат тихіше"
+  },
+  "Choose an app first": {
+   "de": "Wähle zuerst eine App",
+   "es": "Elige primero una app",
+   "fr": "Choisissez d’abord une appli",
+   "it": "Scegli prima un’app",
+   "pl": "Najpierw wybierz aplikację",
+   "pt": "Escolha um app primeiro",
+   "tr": "Önce bir uygulama seçin",
+   "uk": "Спершу оберіть програму"
   },
   "Color as #RRGGBB": {
    "de": "Farbe als #RRGGBB",
@@ -968,6 +1018,16 @@
    "tr": "Kendi renkleri",
    "uk": "Власні кольори гри"
   },
+  "Its own volume in your headphones does not change this. A muted microphone mutes the app too. Off again after every start of WeyrdRGB.": {
+   "de": "Ihre Lautstärke in deinem Kopfhörer ändert daran nichts. Ein stummes Mikrofon macht auch die App stumm. Nach jedem Start von WeyrdRGB wieder aus.",
+   "es": "Su volumen en tus auriculares no cambia esto. Un micrófono silenciado silencia también la app. Se desactiva con cada inicio de WeyrdRGB.",
+   "fr": "Son volume dans votre casque n’y change rien. Un micro coupé coupe aussi l’appli. De nouveau désactivé à chaque démarrage de WeyrdRGB.",
+   "it": "Il suo volume nelle tue cuffie non cambia questo. Un microfono muto silenzia anche l’app. Di nuovo spento a ogni avvio di WeyrdRGB.",
+   "pl": "Jej głośność w twoich słuchawkach tego nie zmienia. Wyciszony mikrofon wycisza też aplikację. Po każdym starcie WeyrdRGB znów wyłączone.",
+   "pt": "O volume dele no seu fone não muda isso. Um microfone mudo silencia o app também. Desligado de novo a cada início do WeyrdRGB.",
+   "tr": "Kulaklığınızdaki ses düzeyi bunu değiştirmez. Mikrofon kapalıysa uygulama da susar. WeyrdRGB her başladığında yine kapalıdır.",
+   "uk": "Її гучність у ваших навушниках на це не впливає. Вимкнений мікрофон вимикає і програму. Після кожного запуску WeyrdRGB знову вимкнено."
+  },
   "Its website": {
    "de": "Website",
    "es": "Su sitio web",
@@ -1098,6 +1158,16 @@
    "tr": "Işıkları oyunlar ayarlasın",
    "uk": "Дозволити іграм керувати підсвіткою"
   },
+  "Let the others hear an app": {
+   "de": "Andere eine App hören lassen",
+   "es": "Que los demás oigan una app",
+   "fr": "Faire entendre une appli aux autres",
+   "it": "Fai sentire un’app agli altri",
+   "pl": "Niech inni słyszą aplikację",
+   "pt": "Deixar os outros ouvirem um app",
+   "tr": "Başkaları bir uygulamayı duysun",
+   "uk": "Дати іншим чути програму"
+  },
   "Light": {
    "de": "Leuchte",
    "es": "Lámpara",
@@ -1207,6 +1277,16 @@
    "pt": "Procurando…",
    "tr": "Aranıyor…",
    "uk": "Шукаю…"
+  },
+  "Loudness for the others": {
+   "de": "Lautstärke für die anderen",
+   "es": "Volumen para los demás",
+   "fr": "Volume pour les autres",
+   "it": "Volume per gli altri",
+   "pl": "Głośność dla innych",
+   "pt": "Volume para os outros",
+   "tr": "Başkaları için ses düzeyi",
+   "uk": "Гучність для інших"
   },
   "Media louder": {
    "de": "Medien lauter",
@@ -1378,6 +1458,16 @@
    "tr": "Bu görünüme ad verin",
    "uk": "Назвіть цей вигляд"
   },
+  "Needs microphone processing: the WeyrdRGB module on this microphone or a virtual cable": {
+   "de": "Braucht Mikrofonverarbeitung: das WeyrdRGB-Modul an diesem Mikrofon oder ein virtuelles Kabel",
+   "es": "Necesita el procesamiento del micrófono: el módulo WeyrdRGB en este micrófono o un cable virtual",
+   "fr": "Nécessite le traitement du micro : le module WeyrdRGB sur ce micro ou un câble virtuel",
+   "it": "Serve l’elaborazione del microfono: il modulo WeyrdRGB su questo microfono o un cavo virtuale",
+   "pl": "Wymaga przetwarzania mikrofonu: modułu WeyrdRGB na tym mikrofonie lub wirtualnego kabla",
+   "pt": "Precisa do processamento do microfone: o módulo WeyrdRGB neste microfone ou um cabo virtual",
+   "tr": "Mikrofon işleme gerekir: bu mikrofonda WeyrdRGB modülü veya sanal kablo",
+   "uk": "Потрібна обробка мікрофона: модуль WeyrdRGB на цьому мікрофоні або віртуальний кабель"
+  },
   "Neon city": {
    "de": "Neonstadt",
    "es": "Ciudad de neón",
@@ -1397,6 +1487,16 @@
    "pt": "Novo para nós",
    "tr": "Bizim için yeni",
    "uk": "Нове для нас"
+  },
+  "No app chosen on the Microphone tab": {
+   "de": "Im Tab „Mikrofon“ ist keine App gewählt",
+   "es": "No hay ninguna app elegida en la pestaña Micrófono",
+   "fr": "Aucune appli choisie dans l’onglet Micro",
+   "it": "Nessuna app scelta nella scheda Microfono",
+   "pl": "Nie wybrano aplikacji na karcie Mikrofon",
+   "pt": "Nenhum app escolhido na aba Microfone",
+   "tr": "Mikrofon sekmesinde uygulama seçilmedi",
+   "uk": "На вкладці «Мікрофон» не обрано програму"
   },
   "No lights found. Some brands still need OpenRGB, and it is not running.": {
    "de": "Keine Beleuchtung gefunden. Manche Marken brauchen noch OpenRGB, und es läuft nicht.",
@@ -1557,6 +1657,16 @@
    "pt": "Pulso",
    "tr": "Nabız",
    "uk": "Пульс"
+  },
+  "Quieter while you speak": {
+   "de": "Leiser, während du sprichst",
+   "es": "Más bajo mientras hablas",
+   "fr": "Moins fort quand vous parlez",
+   "it": "Più basso mentre parli",
+   "pl": "Ciszej, gdy mówisz",
+   "pt": "Mais baixo enquanto você fala",
+   "tr": "Siz konuşurken daha kısık",
+   "uk": "Тихіше, поки ви говорите"
   },
   "Quit Arcmix first.": {
    "de": "Beenden Sie zuerst Arcmix.",
@@ -2028,6 +2138,16 @@
    "tr": "Liste okunamadı.",
    "uk": "Не вдалося прочитати список."
   },
+  "The others hear it": {
+   "de": "Die anderen hören sie",
+   "es": "Los demás la oyen",
+   "fr": "Les autres l’entendent",
+   "it": "Gli altri la sentono",
+   "pl": "Inni ją słyszą",
+   "pt": "Os outros ouvem",
+   "tr": "Başkaları duyuyor",
+   "uk": "Інші її чують"
+  },
   "The service was not installed. Try again.": {
    "de": "Der Dienst wurde nicht installiert. Versuchen Sie es erneut.",
    "es": "El servicio no se instaló. Inténtalo de nuevo.",
@@ -2098,6 +2218,16 @@
    "tr": "Güncelle",
    "uk": "Оновити службу"
   },
+  "Update the WeyrdRGB module above first: the installed one cannot do this": {
+   "de": "Aktualisiere zuerst oben das WeyrdRGB-Modul: Das installierte kann das nicht",
+   "es": "Actualiza antes el módulo WeyrdRGB de arriba: el instalado no puede hacerlo",
+   "fr": "Mettez d’abord à jour le module WeyrdRGB ci-dessus : celui installé ne sait pas le faire",
+   "it": "Prima aggiorna il modulo WeyrdRGB qui sopra: quello installato non può farlo",
+   "pl": "Najpierw zaktualizuj moduł WeyrdRGB powyżej: zainstalowany tego nie potrafi",
+   "pt": "Atualize primeiro o módulo WeyrdRGB acima: o instalado não faz isso",
+   "tr": "Önce yukarıdaki WeyrdRGB modülünü güncelleyin: yüklü olan bunu yapamaz",
+   "uk": "Спершу оновіть модуль WeyrdRGB вище: встановлений цього не вміє"
+  },
   "Use": {
    "de": "Verwenden",
    "es": "Usar",
@@ -2148,6 +2278,16 @@
    "tr": "Sanal",
    "uk": "Віртуальний"
   },
+  "Waiting: the app makes no sound now": {
+   "de": "Wartet: Die App ist gerade still",
+   "es": "En espera: la app no suena ahora",
+   "fr": "En attente : l’appli est silencieuse",
+   "it": "In attesa: l’app ora non suona",
+   "pl": "Czekam: aplikacja teraz milczy",
+   "pt": "Aguardando: o app está sem som agora",
+   "tr": "Bekliyor: uygulama şu anda sessiz",
+   "uk": "Очікування: програма зараз без звуку"
+  },
   "Wave": {
    "de": "Welle",
    "es": "Ola",
@@ -2177,6 +2317,16 @@
    "pt": "Quando o Windows desliga as telas para economizar energia",
    "tr": "Windows güç tasarrufu için ekranları kapattığında",
    "uk": "Коли Windows вимикає екрани, щоб заощадити енергію"
+  },
+  "Windows gives no copy of this app’s sound": {
+   "de": "Windows gibt keine Kopie vom Ton dieser App",
+   "es": "Windows no da una copia del sonido de esta app",
+   "fr": "Windows ne donne pas de copie du son de cette appli",
+   "it": "Windows non dà una copia dell’audio di questa app",
+   "pl": "Windows nie daje kopii dźwięku tej aplikacji",
+   "pt": "O Windows não fornece uma cópia do som deste app",
+   "tr": "Windows bu uygulamanın sesinin kopyasını vermiyor",
+   "uk": "Windows не віддає копію звуку цієї програми"
   },
   "Windows lets only administrators reach these lights, and WeyrdRGB does not run as one. A small part of it would run as a Windows service instead. It only paints Seagate FireCuda drives and Corsair DDR4 memory. Windows asks for permission once.": {
    "de": "Windows lässt nur Administratoren an diese Beleuchtung, und WeyrdRGB läuft nicht als solcher. Stattdessen würde ein kleiner Teil davon als Windows-Dienst laufen. Er färbt nur Seagate-FireCuda-Laufwerke und Corsair-DDR4-Speicher. Windows fragt einmal um Erlaubnis.",
@@ -2257,6 +2407,16 @@
    "pt": "parada",
    "tr": "durdu",
    "uk": "зупинено"
+  },
+  "the app steps back as soon as your voice is heard": {
+   "de": "die App tritt zurück, sobald deine Stimme zu hören ist",
+   "es": "la app baja en cuanto se oye tu voz",
+   "fr": "l’appli s’efface dès qu’on entend votre voix",
+   "it": "l’app si abbassa appena si sente la tua voce",
+   "pl": "aplikacja cichnie, gdy tylko słychać twój głos",
+   "pt": "o app abaixa assim que sua voz é ouvida",
+   "tr": "sesiniz duyulur duyulmaz uygulama kısılır",
+   "uk": "програма стихає, щойно чути ваш голос"
   },
   "through OpenRGB": {
    "de": "über OpenRGB",
@@ -7697,6 +7857,16 @@
    "pl": "inni słyszą",
    "pt": "os outros ouvem",
    "tr": "diğerleri duyar"
+  },
+  "— choose an app —": {
+   "de": "— App wählen —",
+   "es": "— elige una app —",
+   "fr": "— choisir une appli —",
+   "it": "— scegli un’app —",
+   "pl": "— wybierz aplikację —",
+   "pt": "— escolha um app —",
+   "tr": "— uygulama seçin —",
+   "uk": "— оберіть програму —"
   },
   "— не направляти —": {
    "de": "— nicht umleiten —",

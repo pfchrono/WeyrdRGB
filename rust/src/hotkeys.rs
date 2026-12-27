@@ -23,7 +23,7 @@ use crate::{
 /// The arrow points where the line in the window moves: more game — the chat line steps right.
 /// Devices: Ctrl+Alt with ←/→ for the output, ↑/↓ for the input.
 const NONE: Hotkey = Hotkey { modifiers: 0, vk: 0 };
-pub const DEFAULTS: [(&str, Hotkey); 16] = [
+pub const DEFAULTS: [(&str, Hotkey); 17] = [
     ("game", Hotkey { modifiers: 6, vk: 0x27 }),       // Ctrl+Shift+→
     ("chat", Hotkey { modifiers: 6, vk: 0x25 }),       // Ctrl+Shift+←
     ("balance", Hotkey { modifiers: 6, vk: 0x28 }),    // Ctrl+Shift+↓
@@ -40,6 +40,7 @@ pub const DEFAULTS: [(&str, Hotkey); 16] = [
     ("mediaDown", NONE),
     ("micUp", NONE),
     ("micDown", NONE),
+    ("micApp", NONE),
 ];
 
 pub const HK_GAME: i32 = 1;
@@ -50,8 +51,10 @@ pub const HK_OUT: i32 = 5;
 pub const HK_IN: i32 = 6;
 pub const HK_OUT_PREV: i32 = 7;
 pub const HK_IN_PREV: i32 = 8;
+/// an app's sound in the microphone on / off
+pub const HK_MIC_APP: i32 = 9;
 /// The first of VOLUMES.
-const HK_VOLUME: i32 = 9;
+const HK_VOLUME: i32 = 10;
 
 /// Group ("mic" — the microphone) and percent a press.
 const VOLUMES: [(&str, &str, i32); 8] = [
@@ -65,12 +68,12 @@ const VOLUMES: [(&str, &str, i32); 8] = [
     ("micDown", "mic", -5),
 ];
 
-const IDS: [(i32, &str); 15] = {
+const IDS: [(i32, &str); 16] = {
     let mut ids =
-        [(HK_GAME, "game"), (HK_CHAT, "chat"), (HK_BALANCE, "balance"), (HK_OUT, "out"), (HK_OUT_PREV, "outPrev"), (HK_IN, "in"), (HK_IN_PREV, "inPrev"), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, "")];
+        [(HK_GAME, "game"), (HK_CHAT, "chat"), (HK_BALANCE, "balance"), (HK_OUT, "out"), (HK_OUT_PREV, "outPrev"), (HK_IN, "in"), (HK_IN_PREV, "inPrev"), (HK_MIC_APP, "micApp"), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, "")];
     let mut i = 0;
     while i < VOLUMES.len() {
-        ids[7 + i] = (HK_VOLUME + i as i32, VOLUMES[i].0);
+        ids[8 + i] = (HK_VOLUME + i as i32, VOLUMES[i].0);
         i += 1;
     }
     ids
@@ -221,7 +224,8 @@ pub fn apply() {
         REG.with(|r| r.borrow_mut().remove(&id));
     }
     for (id, name, h) in want {
-        register(id, name, h, 0);
+        // the volumes repeat while the keys are held, a switch must not (MOD_NOREPEAT)
+        register(id, name, h, if id == HK_MIC_APP { 0x4000 } else { 0 });
     }
 }
 

@@ -580,6 +580,46 @@ pub fn mic_status() -> MicStatus {
     MicStatus { old: s.inst && module_old(), live: s.inst && live_on(&id), busy: BUSY.lock().is_ok_and(|b| b.is_some()), ..s }
 }
 
+/// The microphone in use as the module knows it; 0 — the module is not on it.
+pub fn mic_key() -> u64 {
+    let id = MIC.lock().map(|m| m.0.clone()).unwrap_or_default();
+    guid_of(&id).filter(|_| mic_status().inst).map_or(0, |g| shared::key_of(&shared::guid_field(g)))
+}
+
+/// Maps app.bin for writing, made when it is not there; the module maps the same file. Kept for good.
+pub fn map_app_ring() -> Result<&'static crate::appmix::Ring, String> {
+    use crate::appmix::Ring;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::{CloseHandle, HANDLE},
+        System::Memory::{CreateFileMappingW, FILE_MAP_WRITE, MapViewOfFile, PAGE_READWRITE},
+    };
+    let size = std::mem::size_of::<Ring>();
+    let path = data_dir().filter(|d| d.is_dir()).ok_or("the module's folder is not there")?.join(shared::APP);
+    let e = |e: std::io::Error| format!("app.bin: {e}");
+    let head = |p: &std::path::Path| {
+        let mut b = [0u8; 8];
+        let f = std::fs::File::open(p).ok()?;
+        std::io::Read::read_exact(&mut &f, &mut b).ok()?;
+        (f.metadata().ok()?.len() == size as u64).then_some(b)
+    };
+    if head(&path) != Some(Ring::head()) {
+        // whole under its name at once: the module looks at it as soon as it appears
+        let mut b = Ring::head().to_vec();
+        b.resize(size, 0);
+        let tmp = path.with_extension("app.tmp");
+        std::fs::write(&tmp, b).and_then(|_| std::fs::rename(&tmp, &path)).map_err(e)?;
+    }
+    let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(e)?;
+    // SAFETY: a mapping of the checked size that is never unmapped; Ring is valid with any content
+    unsafe {
+        let map = CreateFileMappingW(HANDLE(f.as_raw_handle()), None, PAGE_READWRITE, 0, size as u32, None).map_err(|e| format!("app.bin: {e}"))?;
+        let view = MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, size);
+        let _ = CloseHandle(map);
+        (view.Value as *const Ring).as_ref().ok_or_else(|| "app.bin: not mapped".into())
+    }
+}
+
 /// (background thread) "install", "remove" or "other" on the microphone in use.
 pub fn run_mic(op: &'static str) {
     let dev = MIC.lock().map(|m| m.clone()).unwrap_or_default();

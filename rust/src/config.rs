@@ -209,6 +209,10 @@ pub struct Config {
     #[serde(deserialize_with = "null_default", skip_serializing_if = "Vec::is_empty")]
     pub profiles: Vec<Profile>,
 
+    /// an app's sound for the others in the microphone (router::appmic)
+    #[serde(rename = "micApp")]
+    pub mic_app: MicAppCfg,
+
     /// Volume memory: Windows or other apps sometimes reset volumes — the saved level comes back.
     #[serde(rename = "appVols", deserialize_with = "null_default", skip_serializing_if = "BTreeMap::is_empty")]
     pub app_vols: BTreeMap<String, f64>,
@@ -337,6 +341,24 @@ pub struct MicFxCfg {
 impl Default for MicFxCfg {
     fn default() -> Self {
         MicFxCfg { on: false, input: String::new(), out: String::new(), cable: None, gate: -50.0, ceil: -6.0, denoise: false, denoise_kind: "rnn".into(), nv_mode: "denoise".into(), nv_strength: 100, comp: false, comp_db: -24.0, comp_ratio: 3.0, comp_gain: 6.0, order: Vec::new(), plugins: Vec::new(), sleep: true }
+    }
+}
+
+/// An app's sound in the microphone. Whether it is on is not kept: router::appmic.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct MicAppCfg {
+    /// lower case; "" — none chosen
+    pub exe: String,
+    /// how loud the others hear it, 0..200 %
+    pub level: i32,
+    /// quieter while you speak
+    pub duck: bool,
+}
+
+impl Default for MicAppCfg {
+    fn default() -> Self {
+        MicAppCfg { exe: String::new(), level: 50, duck: true }
     }
 }
 
@@ -536,6 +558,7 @@ impl Default for Config {
             taskbar: false,
             dev_names: BTreeMap::new(),
             profiles: Vec::new(),
+            mic_app: MicAppCfg::default(),
             app_vols: BTreeMap::new(),
             mic_levels: BTreeMap::new(),
             features: BTreeMap::new(),

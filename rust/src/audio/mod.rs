@@ -292,7 +292,8 @@ fn stepped(apps: &[(String, f32)], step: i32) -> Vec<(String, f32)> {
     if top < 0.005 {
         return Vec::new();
     }
-    let new = ((top * 100.0).round() + step as f32).clamp(5.0, 100.0) / 100.0;
+    // one that is below 5 % already does not get louder by a step down
+    let new = ((top * 100.0).round() + step as f32).clamp(5f32.min(top * 100.0), 100.0) / 100.0;
     apps.iter().map(|(k, v)| (k.clone(), (v * new / top).min(1.0))).collect()
 }
 
@@ -1754,6 +1755,42 @@ mod split_tests {
         assert_eq!((was.2, now.2), (0, 0), "clicks before and with the split");
     }
 
+    /// A program's sound gets into the ring for the microphone, as loud as it plays whatever its volume in Windows.
+    /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test an_app_gets_into_the_ring -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn an_app_gets_into_the_ring() {
+        let _t = wasapi::audio_thread();
+        let Some(id) = com::test_output() else { return };
+        let (_, en) = engine();
+        let mut music = child("audio::split_tests::music_program", &[("WEYRDRGB_SPLIT_PLAY", &id)]);
+        let exe = util::base_name(&std::env::current_exe().unwrap().display().to_string()).to_lowercase();
+        let stop = crate::router::appmic::start_test(&exe);
+        let mut peaks = Vec::new();
+        for vol in [1.0, 0.25, 0.001] {
+            std::thread::sleep(Duration::from_millis(1500));
+            for s in com::sessions(&en, &mut Default::default(), 0).unwrap().iter().filter(|s| s.pid == music.id()) {
+                com::set_vol(&s.sav, vol);
+            }
+            std::thread::sleep(Duration::from_millis(1200));
+            // half a second: a burst is in it (right channel, half as loud in the mix) on top of the tone
+            let r = crate::router::appmic::cable_ring().recent(16000);
+            let mut a: Vec<f32> = r.iter().map(|v| v.abs()).collect();
+            a.sort_by(f32::total_cmp);
+            peaks.push(a[a.len() * 95 / 100]);
+        }
+        stop();
+        // Windows remembers the volume by the name of the exe: the other tests start with it
+        for s in com::sessions(&en, &mut Default::default(), 0).unwrap().iter().filter(|s| s.pid == music.id()) {
+            com::set_vol(&s.sav, 1.0);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = music.kill();
+        let _ = music.wait();
+        println!("the tone in the ring at volumes 1, 0.25, 0.001: {peaks:?}");
+        assert!(peaks.iter().all(|p| (p - 0.15).abs() < 0.02));
+    }
+
     /// A program of Chat and one of Media at once: the balance, the equalizers, the level for ducking, and an
     /// output that is muted for a while.
     /// WEYRDRGB_TAP_OUT=<endpoint id> cargo test groups_are_split -- --ignored --nocapture
@@ -1975,6 +2012,7 @@ mod split_tests {
         assert_eq!(vols(stepped(&v(0.5, 0.25), 5)), [550, 275]);
         assert_eq!(vols(stepped(&v(1.0, 0.5), 5)), [1000, 500]);
         assert_eq!(vols(stepped(&v(0.07, 0.0), -5)), [50, 0]);
+        assert_eq!((vols(stepped(&v(0.01, 0.0), -5)), vols(stepped(&v(0.01, 0.0), 5))), (vec![10, 0], vec![60, 0]));
         assert!(stepped(&v(0.0, 0.0), 5).is_empty());
         assert!(stepped(&[], 5).is_empty());
     }
