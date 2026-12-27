@@ -20,6 +20,8 @@ The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to 
 - `corsair.rs`, `corsair_models.rs`: CorsairLightingNodeController and CorsairPeripheralController by Adam Honse (CalcProgrammer1), CorsairPeripheralV2Controller by Chris M (Dr_No),
   CorsairVoidController by Derek Ross
 - `logitech.rs`: LogitechController by TheRogueZeta, Eric Samuelson (Edbgon), Cheerpipe, Chris M (Dr_No) and Adam Honse (CalcProgrammer1)
+- `coolermaster.rs`, `coolermaster_keys.rs`, `coolermaster_argb.rs`: CoolerMasterController by Chris M (Dr_No), Tam D (too.manyhobbies), Wikus van Rooyen, Dracrius,
+  Frans Meulenbroeks, Nic W (midgetspy), Morgan Guimard (morg), Fabian R (kderazorback), Daniel Clark (megadjc), Logan Phillips (Eclipse) and Eric Samuelson (Edbgon)
 - `hyperx.rs`: HyperXKeyboardController, HyperXMouseController, HyperXMousematController and HyperXMicrophoneV2Controller by Adam Honse (CalcProgrammer1),
   KundaPanda (vojdo), Derek Huber, Volodymyr Nazarchuk (Vavooon), Mike White (kamaaina), carlos jordao, Ricardo Amorim, Santeri Pikarinen (santeri3700),
   Morgan Guimard (morg), Matt Silva (thesilvanator) and Logan Phillips (Eclipse)
