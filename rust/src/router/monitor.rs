@@ -18,7 +18,7 @@ use crate::{
     audio::com,
     config,
     dsp::{SampleFmt, store_max, to_db},
-    server, util,
+    logf, server, util,
 };
 
 const OFF: i32 = 0;
@@ -245,31 +245,47 @@ fn alive() -> bool {
     lock(&PEAK).until.is_some_and(|t| Instant::now() < t)
 }
 
+/// Between two attempts to open the microphone: a second, less when `same` ends (the window or another microphone).
+fn peak_pause(same: impl Fn() -> bool) {
+    for _ in 0..10 {
+        if !same() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// One capture; while the window asks, mic_peak_db starts the next when it ends.
 fn peak_loop() {
     let _at = wasapi::audio_thread();
-    let mut en = com::Enum::default();
-    let Some(enm) = en.get().cloned() else { return };
     let dev = config::with(|c| c.mic_dev.clone());
-    let id = if dev.is_empty() { com::auto_mic_id(&enm) } else { dev.clone() };
-    let failed = || {
-        PEAK_ERR.store(true, Ordering::Relaxed);
-        while alive() {
-            // no new attempts while the window stays open
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        PEAK_ERR.store(false, Ordering::Relaxed);
+    let same = || alive() && config::with(|c| c.mic_dev == dev);
+    let mut en = com::Enum::default();
+    let open = |enm: &windows::Win32::Media::Audio::IMMDeviceEnumerator| {
+        let id = if dev.is_empty() { com::auto_mic_id(enm) } else { dev.clone() };
+        let c = wasapi::open(enm, &id, false, false)?;
+        c.start(0).map(|_| c)
     };
-    let c = match wasapi::open(&enm, &id, false, false) {
+    let c = match en.get().cloned().ok_or_else(|| "no audio device enumerator".to_string()).and_then(|e| open(&e)) {
         Ok(c) => c,
-        Err(_) => return failed(),
+        Err(e) => {
+            // the audio service may only be starting again (it does when the module is installed): tried anew
+            if !PEAK_ERR.swap(true, Ordering::Relaxed) {
+                logf!("mic meter: {e}");
+            }
+            peak_pause(&same);
+            if !alive() {
+                PEAK_ERR.store(false, Ordering::Relaxed);
+            }
+            return;
+        }
     };
-    if c.start(0).is_err() {
-        drop(c); // the device is not kept open meanwhile
-        return failed();
+    if PEAK_ERR.load(Ordering::Relaxed) {
+        logf!("mic meter: the microphone is back");
     }
     PEAK_ERR.store(false, Ordering::Relaxed);
     let mut tmp = Vec::new();
-    while alive() && config::with(|c| c.mic_dev == dev) {
+    while same() {
         c.wait(50); // the microphone wakes the thread when a packet is ready
         let mut pk = 0f64;
         let r = c.capture_all(&mut tmp, |buf, _| {
@@ -281,5 +297,44 @@ fn peak_loop() {
             return;
         }
         store_max(&PEAK_VAL, pk);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A microphone that did not open is tried again while the window stays open, another one at once.
+    #[test]
+    fn the_meter_does_not_give_up() {
+        let t = Instant::now();
+        peak_pause(|| true);
+        assert!((900..3000).contains(&t.elapsed().as_millis()));
+        let t = Instant::now();
+        peak_pause(|| false);
+        assert!(t.elapsed().as_millis() < 100);
+    }
+
+    /// The microphone goes missing and comes back while the window asks for its level. Opens the default
+    /// microphone for a moment (only its level is read): cargo test the_meter_comes_back -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn the_meter_comes_back() {
+        crate::fly::HIDDEN.store(false, Ordering::Relaxed);
+        let ask = |dev: &str, ms: u64| {
+            let mut c = config::Config::default();
+            c.mic_dev = dev.into();
+            config::replace(c);
+            let t = Instant::now();
+            let mut last = (0.0, true);
+            while t.elapsed() < Duration::from_millis(ms) {
+                last = mic_peak_db();
+                std::thread::sleep(Duration::from_millis(33));
+            }
+            last
+        };
+        let (gone, back) = (ask("{0.0.1.00000000}.{00000000-0000-0000-0000-000000000000}", 2500), ask("", 2500));
+        println!("gone {gone:?}, back {back:?}");
+        assert!(!gone.1 && back.1 && back.0 > -120.0);
     }
 }
