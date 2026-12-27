@@ -25,6 +25,7 @@ The light drivers in `rust/src/rgb/usb` and `rust/src/rgb/service` are ports to 
   Morgan Guimard (morg), Matt Silva (thesilvanator) and Logan Phillips (Eclipse)
 - `nzxt.rs`: NZXTHue1Controller, NZXTHue2Controller, NZXTKrakenController and NZXTMouseController by Adam Honse (CalcProgrammer1), Martin Hartl (inlart) and Ferrah Aiko
 - `lianli.rs`: LianLiController by Oliver P, Luca Lovisa, Will Kennedy, Simon McKenna, Chris M (Dr_No) and Michael Losert (not its LianLiUniHubSLController, GPL-2.0-only)
+- `roccat.rs`, `roccat_keys.rs`: RoccatController by Mola19, Morgan Guimard (morg), Garrett Denham (GardenOfWyers), Plunti, Thibaud M (enlight3d), Julian and Flora Aubry
 - `aura.rs`: AsusAuraUSBController by Martin Hartl (inlart)
 - `drives.rs`: SeagateController by Adam Honse (CalcProgrammer1)
 - `memory.rs`: CorsairDRAMController by Adam Honse (CalcProgrammer1) and Erik Gilling (konkers)
