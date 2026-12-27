@@ -229,6 +229,17 @@ impl StreamFifo {
         f.compact();
     }
 
+    /// What piled up while nobody read is let go but for the reserve: played, it would stay behind for long.
+    pub fn catch_up(&self) {
+        let mut g = self.lock();
+        let f = &mut *g;
+        let at = f.frames() as f64 - f.target;
+        if at > f.rd {
+            f.rd = at;
+            (f.avg, f.integ, f.adj) = (f.target, 0.0, 0.0);
+        }
+    }
+
     /// Writes n frames into out (at least n*ch long). Returns the frames with real sound; the
     /// rest is silence (the input is quiet or still filling up).
     pub fn pull(&self, out: &mut [f32], n: usize) -> usize {
@@ -904,6 +915,20 @@ mod tests {
         let frames = b.len() / ch;
         let n = (1..frames).filter(|&i| (b[(i - 1) * ch] < 0.0) != (b[i * ch] < 0.0)).count();
         n as f64 / 2.0 / (frames as f64 / rate)
+    }
+
+    #[test]
+    fn a_stalled_reader_catches_up() {
+        let f = StreamFifo::new(2, 48000, 48000, 10.0);
+        f.push(&vec![0.1; 480 * 2 * 20]); // 200 ms
+        f.catch_up();
+        let mut out = vec![0.0; 480 * 2];
+        f.pull(&mut out, 240);
+        f.push(&vec![0.1; 480 * 2]);
+        assert_eq!(f.pull(&mut out, 240), 240);
+        assert!(f.latency_ms(48000) < 20.0);
+        f.catch_up(); // little piled up: next to nothing is lost
+        assert_eq!(f.pull(&mut out, 200), 200);
     }
 
     #[test]

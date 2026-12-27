@@ -744,7 +744,6 @@ fn run() {
         if now.duration_since(last) > Duration::from_secs(20) {
             woke = Some(now + Duration::from_secs(5));
         }
-        last = now;
         if woke.is_some_and(|t| now >= t) {
             woke = None;
             RESTART.store(true, Ordering::Release);
@@ -806,6 +805,8 @@ fn run() {
                 session = None;
             }
         }
+        // a slow device is no sleep of the PC
+        last = Instant::now();
         let chosen = |f: fn(&Look) -> bool| session.as_ref().is_some_and(|s| c.on && s.devs.iter().any(|(k, _)| f(c.look(k))));
         sound::want(chosen(Look::hears));
         screen::want(chosen(Look::sees));

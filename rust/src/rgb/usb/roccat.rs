@@ -8,7 +8,7 @@
 
 use std::{
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use windows::Win32::{Devices::HumanInterfaceDevice::HidD_GetFeature, Foundation::HANDLE};
@@ -138,7 +138,12 @@ fn asker(h: &HidIface) -> Option<Ask> {
 /// The keyboard's other interface; the two have only the container in common, not the path.
 fn light_port(h: &HidIface, (mi, page): (i32, u16)) -> Option<Link> {
     let all = hid::find(|v, p| (v, p) == (h.vid, h.pid));
-    let l = all.iter().find(|l| l.mi == mi && l.usage_page == page && l.container == h.container && usize::from(l.out_len) >= PACKET)?;
+    let mut fit = all.iter().filter(|l| l.mi == mi && l.usage_page == page && l.container == h.container && usize::from(l.out_len) >= PACKET);
+    let l = fit.next()?;
+    // two of the same keyboard that cannot be told apart: neither is guessed
+    if fit.next().is_some() {
+        return None;
+    }
     Some(Box::new(Port::open(l)?))
 }
 
@@ -157,6 +162,11 @@ fn open(w: Link, h: &HidIface) -> Result<Box<dyn Driver>, String> {
 /// A packet of colours with the report number in front.
 const PACKET: usize = 65;
 
+const PATIENCE: Duration = Duration::from_secs(2);
+/// The mode for colours from software, and the keyboard's own colours.
+const DIRECT: u8 = 0x0b;
+const OWN: u8 = 0x02;
+
 struct Vulcan {
     b: &'static Board,
     w: Link,
@@ -166,6 +176,8 @@ struct Vulcan {
     /// firmware 1.16 and later want the length of a frame with the high byte first
     big_endian: bool,
     begun: bool,
+    /// it did not say in time that it is ready: it is not waited for again
+    deaf: bool,
 }
 
 impl Vulcan {
@@ -181,24 +193,20 @@ impl Vulcan {
             _ => b.keys[0],
         };
         let big_endian = !b.is_mini() && at(2) / 100 >= 1 && at(2) % 100 >= 16;
-        Vulcan { b, w, light, ask, keys, big_endian, begun: false }
+        Vulcan { b, w, light, ask, keys, big_endian, begun: false, deaf: false }
     }
 
-    /// Up to 2.5 s; OpenRGB goes on after that too.
-    fn wait_until_ready(&self) {
-        for i in 0..100 {
-            if i > 0 {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            if (self.ask)(0x04).is_some_and(|r| r.get(1) == Some(&1)) {
-                return;
-            }
+    /// Up to PATIENCE, once: all other lights stand still meanwhile. OpenRGB goes on after its 2.5 s too.
+    fn wait_until_ready(&mut self) {
+        let end = Instant::now() + PATIENCE;
+        while !self.deaf && !(self.ask)(0x04).is_some_and(|r| r.get(1) == Some(&1)) {
+            self.deaf = Instant::now() >= end;
+            std::thread::sleep(Duration::from_millis(25));
         }
     }
 
-    /// Chooses the mode for colours from software, at full brightness. No colours in it.
-    fn mode(&self) -> Vec<u8> {
-        const DIRECT: u8 = 0x0b;
+    /// Chooses a mode, at full brightness. No colours in it.
+    fn mode(&self, mode: u8) -> Vec<u8> {
         const SPEED: u8 = 0x06;
         const BRIGHTNESS: u8 = 0x45;
         let n = self.b.mode;
@@ -207,13 +215,13 @@ impl Vulcan {
             r.push((n >> 8) as u8);
         }
         r.extend(if self.b.old {
-            [0, DIRECT, SPEED, 0, BRIGHTNESS, 0]
+            [0, mode, SPEED, 0, BRIGHTNESS, 0]
         } else if self.b.is_mini() {
-            [0x02, DIRECT, SPEED, BRIGHTNESS, 0xfb, 0]
+            [0x02, mode, SPEED, BRIGHTNESS, 0xfb, 0]
         } else if n == TKL_II_PRO.mode {
-            [0x03, DIRECT, SPEED, BRIGHTNESS, 0x0b, 0x01]
+            [0x03, mode, SPEED, BRIGHTNESS, 0x0b, 0x01]
         } else {
-            [0, DIRECT, SPEED, BRIGHTNESS, 0, 0]
+            [0, mode, SPEED, BRIGHTNESS, 0, 0]
         });
         r.resize(n - 2, 0);
         let sum: u16 = r.iter().map(|b| u16::from(*b)).sum();
@@ -289,7 +297,7 @@ impl Driver for Vulcan {
 
     fn take_control(&mut self) -> Result<(), String> {
         self.begun = true;
-        self.w.feature(&self.mode())?;
+        self.w.feature(&self.mode(DIRECT))?;
         self.wait_until_ready();
         self.direct(true)?;
         self.wait_until_ready();
@@ -310,8 +318,9 @@ impl Driver for Vulcan {
 
     fn release(&mut self) -> Result<(), String> {
         if std::mem::take(&mut self.begun) {
-            self.direct(false)?;
+            self.w.feature(&self.mode(OWN))?;
             self.wait_until_ready();
+            self.direct(false)?;
         }
         Ok(())
     }
@@ -534,6 +543,25 @@ mod tests {
     }
 
     #[test]
+    fn a_vulcan_goes_back_to_its_own_colours_and_is_waited_for_once() {
+        let (w, mut d) = device(ROCCAT, 0x3124, 103, 0);
+        d.take_control().unwrap();
+        w.0.borrow_mut().sent.clear();
+        d.release().unwrap();
+        d.release().unwrap();
+        let s = w.0.borrow().sent.clone();
+        assert_eq!((s.len(), &s[0][..6], &s[1][..], &s[2][..]), (3, &[0x11, 26, 0, OWN, 6, 0x45][..], &[0x04][..], &[0x0e, 5, 0, 0, 0][..]));
+        let w = Fake::default();
+        let Some(Family::Vulcan(b)) = family_of(&HidIface { vid: ROCCAT, pid: 0x3124, ..Default::default() }) else { panic!() };
+        let mut d = Vulcan::new(b, Box::new(w.clone()), Box::new(w), Box::new(|_| None));
+        let t = Instant::now();
+        d.take_control().unwrap();
+        d.take_control().unwrap();
+        d.release().unwrap();
+        assert!(t.elapsed() < PATIENCE * 3 / 2, "{:?}", t.elapsed());
+    }
+
+    #[test]
     fn vulcans_in_plain_bytes() {
         let s = sent(0x3124);
         assert_eq!(s[..2], [[0x09], [0x09]]);
@@ -614,8 +642,9 @@ mod tests {
             let s = w.0.borrow().sent.clone();
             s
         };
-        assert_eq!(back(0x307a), [vec![0x15, 0, 0], vec![0x04]]);
-        assert_eq!(back(0x2f09), [vec![0x0e, 5, 0, 0, 0], vec![0x04]]);
+        // the mode of its own colours first
+        assert_eq!((&back(0x307a)[0][..5], &back(0x307a)[1..]), (&[0x0d, 0xbb, 1, 0, OWN][..], &[vec![0x04], vec![0x15, 0, 0]][..]));
+        assert_eq!((&back(0x2f09)[0][..5], &back(0x2f09)[1..]), (&[0x11, 0x4c, 1, 0x02, OWN][..], &[vec![0x04], vec![0x0e, 5, 0, 0, 0]][..]));
         assert_eq!(back(0x2de1), [[0x0e, 6, 1, 0, 0, 0xff]]);
         assert_eq!(back(0x2e22), [[0x10, 0x10, 0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]);
         assert!(back(0x2e27).is_empty() && back(0x3a34).is_empty());

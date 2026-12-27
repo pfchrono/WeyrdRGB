@@ -397,6 +397,8 @@ fn output_main(p: &Arc<Pipeline>) {
                 Some(o) => {
                     logf!("{}: {e}; its sound goes on through a new output", p.tag);
                     out = o;
+                    p.ins.iter().filter_map(|i| lock(&i.fifo).clone()).for_each(|f| f.catch_up());
+                    wake(); // the equalizers follow what the new output is
                 }
                 None => {
                     p.fail(&e);
@@ -733,6 +735,8 @@ struct SplitRun {
     /// failed starts in a row; after a failure: when to try again, or at once when the devices change
     tries: u32,
     again: Option<(Instant, u64)>,
+    /// it was told to end then and has not yet
+    ending: Option<Instant>,
 }
 
 fn split_pipeline(t: &split::Target, raw: bool) -> Pipeline {
@@ -780,10 +784,15 @@ fn sync_splits(runs: &mut Vec<SplitRun>, c: &Config) {
     for (t, raw, on) in want {
         let i = runs.iter().position(|r| r.pid == t.pid).unwrap_or_else(|| {
             logf!("split: {} ({}, process {}), raw: {raw}", t.exe, t.cat, t.pid);
-            runs.push(SplitRun { pid: t.pid, p: spawn(split_pipeline(&t, raw)), tries: 0, again: None });
+            runs.push(SplitRun { pid: t.pid, p: spawn(split_pipeline(&t, raw)), tries: 0, again: None, ending: None });
             runs.len() - 1
         });
         let r = &mut runs[i];
+        // stuck in a call to the device: given up, or its program would play directly for good
+        if r.p.stopped() && !r.p.finished() && r.ending.get_or_insert_with(Instant::now).elapsed() >= JOIN_MAX {
+            logf!("{}: its thread does not end, left behind", r.p.tag);
+            drop(lock(&r.p.handle).take());
+        }
         if r.p.finished() {
             match r.again {
                 None => {
@@ -794,7 +803,7 @@ fn sync_splits(runs: &mut Vec<SplitRun>, c: &Config) {
                 Some((at, g)) if Instant::now() >= at || g != dgen => {
                     r.p.join_or_abandon();
                     r.p = spawn(split_pipeline(&t, raw));
-                    r.again = None;
+                    (r.again, r.ending) = (None, None);
                 }
                 Some(_) => {}
             }
