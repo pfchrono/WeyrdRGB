@@ -39,6 +39,7 @@ mod tray;
 mod update;
 mod util;
 mod version;
+mod voice;
 mod vst;
 mod wintheme;
 

@@ -21,6 +21,9 @@ mod dfnet;
 #[allow(dead_code)]
 #[path = "../../src/rnnoise.rs"]
 mod rnnoise;
+#[allow(dead_code)]
+#[path = "../../src/voice.rs"]
+mod voice;
 mod shared;
 
 /// The weights of DeepFilterNet; the app takes them from the module it carries.

@@ -15,7 +15,10 @@
 
 use std::sync::LazyLock;
 
-use crate::dsp::catmull;
+use crate::{
+    dsp::catmull,
+    voice::{Leveler, VoiceKeeper, WhisperKeeper},
+};
 
 pub(crate) const FRAME: usize = 480;
 pub(crate) const WINDOW: usize = 2 * FRAME;
@@ -923,7 +926,7 @@ fn pitch_filter(x: &mut [Cpx], p: &[Cpx], ex: &[f32], ep: &[f32], exp: &[f32], g
     }
 }
 
-struct State {
+pub(crate) struct State {
     analysis_mem: [f32; FRAME],
     cepstral_mem: [[f32; BANDS]; CEPS_MEM],
     memid: usize,
@@ -947,7 +950,13 @@ struct State {
 }
 
 impl State {
-    fn new() -> Box<Self> {
+    /// Forgets the sound still inside.
+    pub(crate) fn forget(&mut self) {
+        self.analysis_mem.fill(0.0);
+        self.synthesis_mem.fill(0.0);
+    }
+
+    pub(crate) fn new() -> Box<Self> {
         LazyLock::force(&MODEL);
         LazyLock::force(&COMMON);
         Box::new(State {
@@ -1102,7 +1111,7 @@ impl State {
 
     /// 480 samples in int16 scale → 480 cleaned ones (10 ms later), in place. Returns the voice
     /// probability 0..1 (tests only; 0 otherwise).
-    fn process_frame(&mut self, buf: &mut [f32]) -> f32 {
+    pub(crate) fn process_frame(&mut self, buf: &mut [f32]) -> f32 {
         let mut x = [0f32; FRAME];
         let a_hp = [-1.99599f32, 0.99600];
         let b_hp = [-2f32, 1.0];
@@ -1175,10 +1184,31 @@ impl RateConv {
     }
 }
 
-/// The network of a denoiser.
+/// The network of a denoiser, with what brings back the voice it loses.
 enum Kind {
-    Rnn(Box<State>),
-    Deep(Box<crate::dfnet::State>),
+    Rnn(Box<State>, VoiceKeeper),
+    Deep(Box<Deep>),
+}
+
+struct Deep {
+    net: Box<crate::dfnet::State>,
+    level: Leveler,
+    voice: VoiceKeeper,
+    whisper: WhisperKeeper,
+}
+
+/// From DeepFilterNet's input to its output.
+const DEEP_DELAY: usize = 3 * FRAME;
+
+impl Kind {
+    fn rnn() -> Kind {
+        Kind::Rnn(State::new(), VoiceKeeper::new(FRAME))
+    }
+
+    fn deep() -> Kind {
+        let Some(net) = crate::dfnet::State::new(crate::dfnet::VOICE) else { return Kind::rnn() };
+        Kind::Deep(Box::new(Deep { net, level: Leveler::new(DEEP_DELAY), voice: VoiceKeeper::new(DEEP_DELAY), whisper: WhisperKeeper::new(DEEP_DELAY) }))
+    }
 }
 
 /// RNNoise or DeepFilterNet for any rate and channel count (channels are mixed to mono). Latency — 10 ms to
@@ -1202,12 +1232,12 @@ pub struct Denoiser {
 impl Denoiser {
     /// RNNoise.
     pub fn new(fs: u32) -> Self {
-        Self::with(Kind::Rnn(State::new()), fs)
+        Self::with(Kind::rnn(), fs)
     }
 
     /// DeepFilterNet; RNNoise if its model is missing.
     pub fn deep(fs: u32) -> Self {
-        Self::with(crate::dfnet::State::new(crate::dfnet::VOICE).map_or_else(|| Kind::Rnn(State::new()), Kind::Deep), fs)
+        Self::with(Kind::deep(), fs)
     }
 
     fn with(st: Kind, fs: u32) -> Self {
@@ -1237,25 +1267,42 @@ impl Denoiser {
         self.q.clear();
         self.q.resize(self.pre, 0.0);
         match &mut self.st {
-            Kind::Rnn(s) => {
-                s.analysis_mem.fill(0.0);
-                s.synthesis_mem.fill(0.0);
+            Kind::Rnn(s, voice) => {
+                s.forget();
+                voice.reset();
             }
-            Kind::Deep(s) => s.reset(),
+            Kind::Deep(d) => {
+                d.net.reset();
+                d.voice.reset();
+                d.whisper.reset();
+            }
         }
     }
 
     fn run_frame(&mut self) {
         self.frame.copy_from_slice(&self.acc[..FRAME]);
         self.acc.drain(..FRAME);
+        let x = &mut self.frame;
+        x.iter_mut().for_each(|v| *v /= 32768.0);
         match &mut self.st {
-            Kind::Rnn(s) => _ = s.process_frame(&mut self.frame),
-            Kind::Deep(s) => {
-                self.frame.iter_mut().for_each(|v| *v /= 32768.0);
-                s.process_frame(&mut self.frame);
-                self.frame.iter_mut().for_each(|v| *v *= 32768.0);
+            Kind::Rnn(s, voice) => {
+                voice.feed(x);
+                x.iter_mut().for_each(|v| *v *= 32768.0);
+                s.process_frame(x);
+                x.iter_mut().for_each(|v| *v /= 32768.0);
+                voice.repair(x, 0.0);
+            }
+            Kind::Deep(d) => {
+                d.level.raise(x);
+                d.voice.feed(x);
+                d.whisper.feed(x, d.level.gain());
+                d.net.process_frame(x);
+                d.voice.repair(x, d.level.filtered_gain());
+                d.whisper.repair(x);
+                d.level.restore(x);
             }
         }
+        x.iter_mut().for_each(|v| *v *= 32768.0);
         match &mut self.down {
             None => self.q.extend_from_slice(&self.frame),
             Some(d) => {

@@ -16,6 +16,9 @@ mod dsp {
 #[path = "../../src/rnnoise.rs"]
 mod rnnoise;
 #[allow(dead_code)]
+#[path = "../../src/voice.rs"]
+mod voice;
+#[allow(dead_code)]
 #[path = "../../src/dfnet.rs"]
 mod dfnet;
 mod record;
@@ -193,6 +196,9 @@ fn main() {
         runs.push(deep("DeepFilterNet 3", "deepfilternet.wav", &x, -10.0, 100.0, 0.0));
         let mut own = dfnet::State::new(dfnet::VOICE).expect("model");
         runs.push(run("WeyrdRGB's own", "deepfilternet-weyrdrgb.wav", &x, |b| own.process_frame(b)));
+        // as the app runs it: with what brings back lost voices
+        let mut own = rnnoise::Denoiser::deep(48000);
+        runs.push(run("WeyrdRGB's own, voices brought back", "voice.wav", &x, |b| own.process(b, 1)));
     }
 
     let dir = std::path::Path::new("denoise-lab-result");
