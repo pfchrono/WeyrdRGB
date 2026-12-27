@@ -260,6 +260,57 @@ pub fn set_app_volume(exe: &str, v: f32) {
     reapply();
 }
 
+/// (hotkey) A group ("game", "chat", "media") louder or quieter: its loudest running app moves by `step` percent and
+/// the others keep their share of it. Silenced apps stay silent.
+pub fn step_group(cat: &str, step: i32) {
+    let c = config::get();
+    let mut sh = shared();
+    let apps: Vec<(String, f32)> = sh.sess.iter().map(|s| (s.exe.to_lowercase(), s.vol)).filter(|(k, _)| c.category(k) == cat && k != SELF_EXE).collect();
+    let apps: Vec<(String, f32)> = apps.into_iter().map(|(k, v)| (k.clone(), sh.app_pend.get(&k).copied().unwrap_or(v))).collect();
+    let new = stepped(&apps, step);
+    if let Some(level) = new.iter().map(|a| a.1).reduce(f32::max) {
+        for (k, v) in new {
+            // seen at once: the next press may come before the volumes are applied
+            sh.sess.iter_mut().filter(|s| s.exe.to_lowercase() == k).for_each(|s| s.vol = v);
+            sh.app_pend.insert(k, v);
+        }
+        drop(sh);
+        let (icon, name) = match cat {
+            "chat" => (crate::osd::ICON_CHAT, "Чат"),
+            "media" => (crate::osd::ICON_SPEAKER, "Медіа"),
+            _ => (crate::osd::ICON_GAME, "Гра"),
+        };
+        crate::osd::show(Some(icon), &format!("{} {:.0} %", crate::i18n::t(name), level * 100.0));
+        reapply();
+        server::notify_subs();
+    }
+}
+
+/// The volumes after a step of the loudest one, which stays within 5..100 %.
+fn stepped(apps: &[(String, f32)], step: i32) -> Vec<(String, f32)> {
+    let top = apps.iter().map(|a| a.1).fold(0.0, f32::max);
+    if top < 0.005 {
+        return Vec::new();
+    }
+    let new = ((top * 100.0).round() + step as f32).clamp(5.0, 100.0) / 100.0;
+    apps.iter().map(|(k, v)| (k.clone(), (v * new / top).min(1.0))).collect()
+}
+
+/// (hotkey) The microphone in use louder or quieter by `step` percent; that level is held from then on.
+pub fn step_mic(step: i32) {
+    run(move |e| {
+        let m = shared().mic.clone();
+        let (icon, text) = if m.ok {
+            let level = (m.level + step).clamp(0, 100);
+            e.set_mic_level(level);
+            (crate::osd::ICON_MIC, format!("{level} %"))
+        } else {
+            (crate::osd::ICON_MIC_OFF, crate::i18n::t("Мікрофон не знайдено"))
+        };
+        util::run_on_ui(move || crate::osd::show(Some(icon), &text));
+    });
+}
+
 pub fn set_mic_level(level: i32) {
     run(move |e| e.set_mic_level(level));
 }
@@ -280,6 +331,7 @@ pub fn refresh_out() {
 pub fn set_output(id: &str) {
     let id = id.to_string();
     run(move |e| {
+        e.devs.picked = id.clone();
         if com::set_default_endpoint(&id) {
             logf!("output: switched by user");
         }
@@ -354,6 +406,9 @@ pub fn next_device(input: bool, step: i32) {
             std::thread::spawn(|| crate::router::sync(&config::get()));
             server::notify_subs();
             return;
+        }
+        if !input {
+            e.devs.picked = d.id.clone();
         }
         if com::set_default_endpoint(&d.id) {
             logf!("{}: switched by hotkey", if input { "input" } else { "output" });
@@ -1910,6 +1965,18 @@ mod split_tests {
 
     fn prog(pid: u32, cat: &'static str, dev: &str) -> Target {
         Target { pid, exe: format!("{pid}.exe"), dev: dev.into(), cat }
+    }
+
+    /// A volume hotkey moves the loudest app of the group; the others keep their share, silent ones stay silent.
+    #[test]
+    fn a_group_steps_together() {
+        let v = |x: f32, y: f32| vec![("a".to_string(), x), ("b".to_string(), y)];
+        let vols = |l: Vec<(String, f32)>| l.iter().map(|a| (a.1 * 1000.0).round() as i32).collect::<Vec<_>>();
+        assert_eq!(vols(stepped(&v(0.5, 0.25), 5)), [550, 275]);
+        assert_eq!(vols(stepped(&v(1.0, 0.5), 5)), [1000, 500]);
+        assert_eq!(vols(stepped(&v(0.07, 0.0), -5)), [50, 0]);
+        assert!(stepped(&v(0.0, 0.0), 5).is_empty());
+        assert!(stepped(&[], 5).is_empty());
     }
 
     #[test]

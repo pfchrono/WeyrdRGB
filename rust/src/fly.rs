@@ -528,7 +528,7 @@ fn target_rect(w: i32, h: i32) -> (i32, i32, i32, i32) {
     let wk = mi.rcWork;
     let margin = (12.0 * sc) as i32;
     let h = h.min(wk.bottom - wk.top - 2 * margin);
-    let x = wk.right - w - margin;
+    let x = if tray::on_left(POINT { x: cx, y: cy }) { wk.left + margin } else { wk.right - w - margin };
     let mut y = wk.bottom - h - margin;
     if cy < (wk.top + wk.bottom) / 2 && wk.top > mi.rcMonitor.top {
         y = wk.top + margin; // taskbar at the top

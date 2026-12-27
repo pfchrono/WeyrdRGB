@@ -237,4 +237,12 @@ S = {
 "ASUS Aura is stopped": ("ASUS Aura зупинено", "ASUS Aura ist angehalten", "ASUS Aura est arrêté", "ASUS Aura está detenido", "O ASUS Aura está parado", "ASUS Aura jest zatrzymana", "ASUS Aura è fermo", "ASUS Aura durduruldu"),
 "It comes back when Windows restarts": ("Повернеться після перезапуску Windows", "Kommt beim Neustart von Windows zurück", "Il revient au redémarrage de Windows", "Vuelve cuando se reinicie Windows", "Volta quando o Windows reiniciar", "Wróci po ponownym uruchomieniu Windows", "Torna al riavvio di Windows", "Windows yeniden başlayınca geri gelir"),
 "Start it": ("Запустити", "Starten", "Le démarrer", "Iniciar", "Iniciar", "Uruchom", "Avvia", "Başlat"),
+"Game louder": ("Гра гучніше", "Spiel lauter", "Jeu plus fort", "Juego más alto", "Jogo mais alto", "Gra głośniej", "Gioco più alto", "Oyun daha yüksek"),
+"Game quieter": ("Гра тихіше", "Spiel leiser", "Jeu moins fort", "Juego más bajo", "Jogo mais baixo", "Gra ciszej", "Gioco più basso", "Oyun daha kısık"),
+"Chat louder": ("Чат гучніше", "Chat lauter", "Chat plus fort", "Chat más alto", "Chat mais alto", "Czat głośniej", "Chat più alta", "Sohbet daha yüksek"),
+"Chat quieter": ("Чат тихіше", "Chat leiser", "Chat moins fort", "Chat más bajo", "Chat mais baixo", "Czat ciszej", "Chat più bassa", "Sohbet daha kısık"),
+"Media louder": ("Медіа гучніше", "Medien lauter", "Médias plus forts", "Multimedia más alto", "Mídia mais alta", "Multimedia głośniej", "Media più alti", "Medya daha yüksek"),
+"Media quieter": ("Медіа тихіше", "Medien leiser", "Médias moins forts", "Multimedia más bajo", "Mídia mais baixa", "Multimedia ciszej", "Media più bassi", "Medya daha kısık"),
+"Microphone louder": ("Мікрофон гучніше", "Mikrofon lauter", "Micro plus fort", "Micrófono más alto", "Microfone mais alto", "Mikrofon głośniej", "Microfono più alto", "Mikrofon daha yüksek"),
+"Microphone quieter": ("Мікрофон тихіше", "Mikrofon leiser", "Micro moins fort", "Micrófono más bajo", "Microfone mais baixo", "Mikrofon ciszej", "Microfono più basso", "Mikrofon daha kısık"),
 }

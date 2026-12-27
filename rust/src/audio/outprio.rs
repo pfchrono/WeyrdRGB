@@ -140,6 +140,14 @@ pub fn out_top(list: &[super::OutDevJson]) -> String {
     list.iter().find(|d| d.state == "on").map(|d| d.id.clone()).unwrap_or_default()
 }
 
+/// The default moved from `last` to `now`, a device that connected moments ago: Windows and some drivers do that by
+/// themselves, which is no choice of the user's. True — back to `last`, which stands above it in the saved order.
+/// A device the order does not know yet keeps the sound.
+pub fn arrival_back(saved: &[OutDev], last: &str, now: &str) -> bool {
+    let at = |id: &str| saved.iter().position(|d| d.id == id);
+    matches!((at(last), at(now)), (Some(l), Some(n)) if l < n)
+}
+
 /// A new order from the window (dragging). Unknown ids are skipped, devices missing from the new
 /// order stay at the end in the same order.
 pub fn reorder_out(order: &[OutDev], ids: &[String]) -> Vec<OutDev> {
@@ -209,6 +217,16 @@ mod tests {
 
     fn od(id: &str, name: &str) -> OutDev {
         OutDev { id: id.into(), name: name.into() }
+    }
+
+    /// Only a known, lower device gives the sound back.
+    #[test]
+    fn a_device_that_connects_does_not_take_the_sound() {
+        let saved = [od("hs", "Headset"), od("tv", "TV")];
+        assert!(arrival_back(&saved, "hs", "tv"));
+        assert!(!arrival_back(&saved, "tv", "hs"), "higher in the list");
+        assert!(!arrival_back(&saved, "hs", "new"), "never seen before");
+        assert!(!arrival_back(&saved, "", "tv"));
     }
 
     /// First run: the headset (its "Game") first, then the device switched from and the default,

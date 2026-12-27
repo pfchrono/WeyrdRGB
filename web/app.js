@@ -195,6 +195,7 @@
   function wtx(id, t) { var e = $(id); if (e.textContent !== t) e.textContent = t; }
   // ---------- icons (Lucide, ISC) for card labels and setting rows ----------
   var IC = {
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
     chev: '<path d="m9 6 6 6-6 6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
@@ -2213,7 +2214,10 @@
     patch({ ptt: on });
     if (!on && capKind === 'ptt') capEnd();
   };
-  var HK = [['game', 'Більше гри'], ['chat', 'Більше чату'], ['balance', 'Порівну'], ['mic', 'Вимкнути / увімкнути мікрофон'], ['out', 'Наступний пристрій виводу'], ['outPrev', 'Попередній пристрій виводу'], ['in', 'Наступний пристрій вводу'], ['inPrev', 'Попередній пристрій вводу']];
+  var HK = [['game', 'Більше гри'], ['chat', 'Більше чату'], ['balance', 'Порівну'], ['mic', 'Вимкнути / увімкнути мікрофон'], ['out', 'Наступний пристрій виводу'], ['outPrev', 'Попередній пристрій виводу'], ['in', 'Наступний пристрій вводу'], ['inPrev', 'Попередній пристрій вводу'],
+    ['gameUp', 'Game louder'], ['gameDown', 'Game quieter'], ['chatUp', 'Chat louder'], ['chatDown', 'Chat quieter'], ['mediaUp', 'Media louder'], ['mediaDown', 'Media quieter'], ['micUp', 'Microphone louder'], ['micDown', 'Microphone quieter']];
+  // these have no combination of their own: a picked one can be taken away
+  var HK_FREE = HK.slice(8).map(function (h) { return h[0]; });
   var keysSig = '';
   function renderKeys() {
     if (!S) return;
@@ -2232,9 +2236,11 @@
       var cap = capKind === 'hk' && capName === h[0], keys = hk[h[0]] && hk[h[0]].vk ? comboKeys(hk[h[0]]) : ['—'];
       return '<div class="hk"><div class="grow"><div>' + tx(h[1]) + '</div>' + (err.indexOf(h[0]) >= 0 ? '<div class="sub st-err">' + tx('Зайнято іншою програмою — оберіть інше поєднання') + '</div>' : '') + '</div>' +
         '<button class="keys' + (cap ? ' cap' : '') + '" data-hk="' + h[0] + '" title="' + tx('Змінити') + '">' + (cap ? '<kbd>' + tx('Натисніть…') + '</kbd>' : keys.map(function (k) { return '<kbd>' + esc(k) + '</kbd>'; }).join('') +
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>') + '</button>' + '</div>';
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>') + '</button>' +
+        (keys[0] !== '—' && HK_FREE.indexOf(h[0]) >= 0 ? '<button class="ib" data-hkx="' + h[0] + '" title="' + tx('Прибрати клавішу') + '" aria-label="' + tx('Прибрати клавішу') + '">' + icon('x', 14) + '</button>' : '') + '</div>';
     }).join('');
     $('hkList').querySelectorAll('[data-hk]').forEach(function (b) { b.onclick = function () { if (capKind === 'hk' && capName === b.dataset.hk) capEnd(); else capStart('hk', b.dataset.hk); }; });
+    $('hkList').querySelectorAll('[data-hkx]').forEach(function (b) { b.onclick = function () { var o = {}; o[b.dataset.hkx] = { mod: 0, vk: 0 }; patch({ hotkeys: o }); }; });
   }
 
   // ---------- налаштування ----------

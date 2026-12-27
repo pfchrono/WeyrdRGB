@@ -25,7 +25,7 @@ Pictures of every tab are in the [README](../README.md#every-tab).
 - **Microphone processing.** Neural noise suppression — light RNNoise, DeepFilterNet 3, which takes out more typing and voices around you, or NVIDIA's on RTX graphics cards (with the NVIDIA Audio Effects SDK installed), which also removes room echo, with adjustable strength (it loads only while someone listens to the microphone; from then on the NVIDIA libraries, about 300 MB of memory, stay until Arcmix exits; after switching to RNNoise, *Free memory* restarts Arcmix to release them) — a compressor, a noise gate, a loudness ceiling and 64-bit VST2 / VST3 plugins, in an order you can change. Each microphone can keep settings of its own (say, an XLR microphone and a headset): they load whenever you switch to it. Needs a virtual audio cable, e.g. the free [VB-CABLE](https://vb-audio.com/Cable/) or Virtual Audio Cable; a cable disabled in Windows is switched on when you pick it. While no app records from the cable, processing pauses (less load on the CPU, and on the graphics card with NVIDIA) and starts again the moment an app opens the microphone.
 - **Bluetooth headphones battery** in the header, as Windows knows it.
 - **Headset settings.** Battery with alerts and a time estimate, sidetone, auto power-off, mute light and more, depending on the model.
-- **Output devices by priority.** Sound goes to the highest connected device in your list: headset on, to the headset; off, to the next one. The headset microphone can follow it. You choose what happens when a device connects (switch to it if it is higher in the list, always, or never) and when one disconnects.
+- **Output devices by priority.** Sound goes to the highest connected device in your list: headset on, to the headset; off, to the next one. The headset microphone can follow it. You choose what happens when a device connects (switch to it if it is higher in the list, always, or never) and when one disconnects. A device lower in the list that Windows switches to as it connects gives the sound back.
 - **Volume levelling.** Sound → *Volume levelling* (Quiet / Even / Loud): quiet sounds come up and loud ones go down, on all sound of the output device, through the Arcmix module. A module installed by an older version is updated with one button (administrator permission).
 - **Audio routing** *(experimental)*. Game, chat and media into separate virtual cables, e.g. for streaming; each group that plays into a cable of its own gets its own equalizer curve (Game / Chat / Media tabs).
 - **One switch for the virtual cables.** Settings → Devices → *Virtual cables* turns routing and the processed microphone off together: sound and the microphone go direct, the settings stay.
@@ -60,7 +60,8 @@ the browser or a player into *Media*. Drag an app onto a group tab, or click “
 of the open apps. Then turn the dial on the headset or move the slider. Default hotkeys:
 `Ctrl+Shift+→` more game, `Ctrl+Shift+←` more chat, `Ctrl+Shift+↓` equal balance, `Ctrl+Alt+M` mute the microphone,
 `Ctrl+Alt+→` / `Ctrl+Alt+←` next / previous output device, `Ctrl+Alt+↓` / `Ctrl+Alt+↑` next / previous input device.
-They can be changed in **Settings → Hotkeys** (click an action, then press the new combination).
+They can be changed in **Settings → Hotkeys** (click an action, then press the new combination). *Game*, *Chat*, *Media* and
+*Microphone* louder / quieter are there too, 5 % a press, with no combination until you pick one.
 
 **Equalizer.** **Sound → Equalizer**: pick a preset or drag the curve. A changed curve can be saved as a new
 preset; your presets can be overwritten, renamed and deleted. *EQ* with the headset's name is the headset's own

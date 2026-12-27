@@ -27,7 +27,7 @@ use windows::{
 
 use super::{
     Engine, OutDevJson, OutInfo, com,
-    outprio::{DEV_DISABLED, DEV_UNPLUGGED, OutEp, is_headset_name, is_virtual_name, is_virtual_on, merge_out_order, move_out, out_top, reorder_out},
+    outprio::{DEV_DISABLED, DEV_UNPLUGGED, OutEp, arrival_back, is_headset_name, is_virtual_name, is_virtual_on, merge_out_order, move_out, out_top, reorder_out},
     shared,
 };
 use crate::{config, headset, logf, server};
@@ -47,12 +47,19 @@ pub(super) struct DevWatch {
     /// the user put sound on the headset while its receiver says it is off: it counts as on until the
     /// receiver state (connected, powered — as it was then) changes or the user picks another device
     keep_hs: Option<(bool, bool)>,
+    /// devices that connected moments ago
+    arrived: Vec<(String, Instant)>,
+    /// the device the user just chose in the app or with a hotkey
+    pub(super) picked: String,
     /// active output devices without virtual ones (id, name), for the "Chat" device lookup, with the
     /// audio::dev_generation and the time they were listed at
     chat_eps: Option<(u64, Instant, Vec<(String, String)>)>,
 }
 
 /// A volume read is queued on the engine thread (dragging a volume slider gives dozens of notifications a second).
+/// A device that connected this recently and became the default was made so by Windows or its driver.
+const ARRIVAL: Duration = Duration::from_secs(5);
+
 static VOL_PENDING: AtomicBool = AtomicBool::new(false);
 
 /// The volume or mute of the current output changed (keys, Windows, another app): the card in the
@@ -342,6 +349,8 @@ impl Engine {
         let Some(eps) = self.list_outputs() else { return };
         let Some(en) = self.en.get().cloned() else { return };
         let def = com::default_id(&en, eRender);
+        // the order as it was before devices never seen are added to it
+        let back = config::with(|c| arrival_back(&c.out_devs, &self.devs.def, &def));
         let (order, changed, had_prev, auto_switch, out_on_lost, out_on_new) = config::with(|c| {
             let (order, changed) = merge_out_order(&c.out_devs, &eps, &[c.prev_out.clone(), def.clone()]);
             (order, changed, !c.prev_out.is_empty(), c.auto_switch, c.out_on_lost, c.out_on_new.clone())
@@ -407,10 +416,22 @@ impl Engine {
         // the playing device vanished or was disabled (Windows picked some other) — by the order too
         let on = |id: &str| list.iter().find(|d| d.id == id).is_some_and(|d| d.state == "on");
         let lost = !self.devs.def.is_empty() && self.devs.def != def && !on(&self.devs.def);
-        self.devs.def = def.clone();
+        let last = std::mem::replace(&mut self.devs.def, def.clone());
         // a physical device that has just become available (not on the first look)
         let now_on: Vec<String> = list.iter().filter(|d| d.state == "on").map(|d| d.id.clone()).collect();
         let fresh = (!self.devs.on.is_empty()).then(|| list.iter().find(|d| d.state == "on" && !d.is_virtual && !self.devs.on.contains(&d.id)).map(|d| d.id.clone())).flatten();
+        // Bluetooth devices may take a moment to become the default
+        let known = !self.devs.on.is_empty();
+        self.devs.arrived.retain(|(id, t)| t.elapsed() < ARRIVAL && now_on.contains(id));
+        for id in now_on.iter().filter(|id| known && !self.devs.on.contains(id)) {
+            if !self.devs.arrived.iter().any(|a| a.0 == *id) {
+                self.devs.arrived.push((id.clone(), Instant::now()));
+            }
+        }
+        let taken = back && last != def && on(&last) && self.devs.picked != def && self.devs.arrived.iter().any(|a| a.0 == def);
+        if last != def {
+            self.devs.picked.clear();
+        }
         self.devs.on = now_on;
         // switching: while the app just started, the headset state is unknown yet — wait
         if !auto_switch || started.elapsed().as_secs_f64() < 4.0 {
@@ -431,6 +452,9 @@ impl Engine {
             if out_on_lost { top.clone() } else { String::new() }
         } else if let Some(f) = fresh.filter(|_| out_on_new == "always") {
             f
+        } else if out_on_new == "order" && taken {
+            logf!("output priority: a device that just connected took the sound");
+            last
         } else if out_on_new == "order" && top != self.devs.top {
             top.clone()
         } else {

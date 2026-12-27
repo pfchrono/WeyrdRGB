@@ -1,5 +1,5 @@
 //! Reassignable hotkeys: more game, more chat, even balance, microphone, next / previous output and
-//! input device.
+//! input device, and volumes, which have no combination until the user picks one.
 
 use std::{
     cell::RefCell,
@@ -22,7 +22,8 @@ use crate::{
 
 /// The arrow points where the line in the window moves: more game — the chat line steps right.
 /// Devices: Ctrl+Alt with ←/→ for the output, ↑/↓ for the input.
-pub const DEFAULTS: [(&str, Hotkey); 8] = [
+const NONE: Hotkey = Hotkey { modifiers: 0, vk: 0 };
+pub const DEFAULTS: [(&str, Hotkey); 16] = [
     ("game", Hotkey { modifiers: 6, vk: 0x27 }),       // Ctrl+Shift+→
     ("chat", Hotkey { modifiers: 6, vk: 0x25 }),       // Ctrl+Shift+←
     ("balance", Hotkey { modifiers: 6, vk: 0x28 }),    // Ctrl+Shift+↓
@@ -31,6 +32,14 @@ pub const DEFAULTS: [(&str, Hotkey); 8] = [
     ("outPrev", Hotkey { modifiers: 3, vk: 0x25 }),    // Ctrl+Alt+← previous output
     ("in", Hotkey { modifiers: 3, vk: 0x28 }),         // Ctrl+Alt+↓ next input
     ("inPrev", Hotkey { modifiers: 3, vk: 0x26 }),     // Ctrl+Alt+↑ previous input
+    ("gameUp", NONE),
+    ("gameDown", NONE),
+    ("chatUp", NONE),
+    ("chatDown", NONE),
+    ("mediaUp", NONE),
+    ("mediaDown", NONE),
+    ("micUp", NONE),
+    ("micDown", NONE),
 ];
 
 pub const HK_GAME: i32 = 1;
@@ -41,9 +50,37 @@ pub const HK_OUT: i32 = 5;
 pub const HK_IN: i32 = 6;
 pub const HK_OUT_PREV: i32 = 7;
 pub const HK_IN_PREV: i32 = 8;
+/// The first of VOLUMES.
+const HK_VOLUME: i32 = 9;
 
-const IDS: [(i32, &str); 7] =
-    [(HK_GAME, "game"), (HK_CHAT, "chat"), (HK_BALANCE, "balance"), (HK_OUT, "out"), (HK_OUT_PREV, "outPrev"), (HK_IN, "in"), (HK_IN_PREV, "inPrev")];
+/// Group ("mic" — the microphone) and percent a press.
+const VOLUMES: [(&str, &str, i32); 8] = [
+    ("gameUp", "game", 5),
+    ("gameDown", "game", -5),
+    ("chatUp", "chat", 5),
+    ("chatDown", "chat", -5),
+    ("mediaUp", "media", 5),
+    ("mediaDown", "media", -5),
+    ("micUp", "mic", 5),
+    ("micDown", "mic", -5),
+];
+
+const IDS: [(i32, &str); 15] = {
+    let mut ids =
+        [(HK_GAME, "game"), (HK_CHAT, "chat"), (HK_BALANCE, "balance"), (HK_OUT, "out"), (HK_OUT_PREV, "outPrev"), (HK_IN, "in"), (HK_IN_PREV, "inPrev"), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, ""), (0, "")];
+    let mut i = 0;
+    while i < VOLUMES.len() {
+        ids[7 + i] = (HK_VOLUME + i as i32, VOLUMES[i].0);
+        i += 1;
+    }
+    ids
+};
+
+/// The group and the step of a volume hotkey.
+pub fn volume(id: i32) -> Option<(&'static str, i32)> {
+    let (_, group, step) = VOLUMES.get(usize::try_from(id - HK_VOLUME).ok()?)?;
+    Some((group, *step))
+}
 
 thread_local! {
     /// What is registered now (UI thread).
@@ -196,4 +233,19 @@ pub fn unregister_all() {
         }
     }
     REG.with(|r| r.borrow_mut().clear());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volume_hotkeys() {
+        assert_eq!(volume(HK_VOLUME), Some(("game", 5)));
+        assert_eq!(volume(HK_VOLUME + 7), Some(("mic", -5)));
+        assert_eq!((volume(HK_VOLUME + 8), volume(HK_IN_PREV)), (None, None));
+        // every action has a default and an id of its own
+        assert!(IDS.iter().all(|(id, name)| *id != 0 && DEFAULTS.iter().any(|d| d.0 == *name)));
+        assert_eq!(IDS.iter().map(|i| i.0).collect::<std::collections::HashSet<_>>().len(), IDS.len());
+    }
 }

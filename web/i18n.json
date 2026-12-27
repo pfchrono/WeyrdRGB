@@ -388,6 +388,26 @@
    "tr": "Kovalama",
    "uk": "Погоня"
   },
+  "Chat louder": {
+   "de": "Chat lauter",
+   "es": "Chat más alto",
+   "fr": "Chat plus fort",
+   "it": "Chat più alta",
+   "pl": "Czat głośniej",
+   "pt": "Chat mais alto",
+   "tr": "Sohbet daha yüksek",
+   "uk": "Чат гучніше"
+  },
+  "Chat quieter": {
+   "de": "Chat leiser",
+   "es": "Chat más bajo",
+   "fr": "Chat moins fort",
+   "it": "Chat più bassa",
+   "pl": "Czat ciszej",
+   "pt": "Chat mais baixo",
+   "tr": "Sohbet daha kısık",
+   "uk": "Чат тихіше"
+  },
   "Color as #RRGGBB": {
    "de": "Farbe als #RRGGBB",
    "es": "Color como #RRGGBB",
@@ -717,6 +737,26 @@
    "pt": "Do Steam, Epic, Xbox e outras lojas",
    "tr": "Steam, Epic, Xbox ve diğer mağazalardan",
    "uk": "Зі Steam, Epic, Xbox та інших крамниць"
+  },
+  "Game louder": {
+   "de": "Spiel lauter",
+   "es": "Juego más alto",
+   "fr": "Jeu plus fort",
+   "it": "Gioco più alto",
+   "pl": "Gra głośniej",
+   "pt": "Jogo mais alto",
+   "tr": "Oyun daha yüksek",
+   "uk": "Гра гучніше"
+  },
+  "Game quieter": {
+   "de": "Spiel leiser",
+   "es": "Juego más bajo",
+   "fr": "Jeu moins fort",
+   "it": "Gioco più basso",
+   "pl": "Gra ciszej",
+   "pt": "Jogo mais baixo",
+   "tr": "Oyun daha kısık",
+   "uk": "Гра тихіше"
   },
   "Gamepad": {
    "de": "Gamepad",
@@ -1168,6 +1208,26 @@
    "tr": "Aranıyor…",
    "uk": "Шукаю…"
   },
+  "Media louder": {
+   "de": "Medien lauter",
+   "es": "Multimedia más alto",
+   "fr": "Médias plus forts",
+   "it": "Media più alti",
+   "pl": "Multimedia głośniej",
+   "pt": "Mídia mais alta",
+   "tr": "Medya daha yüksek",
+   "uk": "Медіа гучніше"
+  },
+  "Media quieter": {
+   "de": "Medien leiser",
+   "es": "Multimedia más bajo",
+   "fr": "Médias moins forts",
+   "it": "Media più bassi",
+   "pl": "Multimedia ciszej",
+   "pt": "Mídia mais baixa",
+   "tr": "Medya daha kısık",
+   "uk": "Медіа тихіше"
+  },
   "Memory": {
    "de": "Speicher",
    "es": "Memoria",
@@ -1207,6 +1267,26 @@
    "pt": "Microfone",
    "tr": "Mikrofon",
    "uk": "Мікрофон"
+  },
+  "Microphone louder": {
+   "de": "Mikrofon lauter",
+   "es": "Micrófono más alto",
+   "fr": "Micro plus fort",
+   "it": "Microfono più alto",
+   "pl": "Mikrofon głośniej",
+   "pt": "Microfone mais alto",
+   "tr": "Mikrofon daha yüksek",
+   "uk": "Мікрофон гучніше"
+  },
+  "Microphone quieter": {
+   "de": "Mikrofon leiser",
+   "es": "Micrófono más bajo",
+   "fr": "Micro moins fort",
+   "it": "Microfono più basso",
+   "pl": "Mikrofon ciszej",
+   "pt": "Microfone mais baixo",
+   "tr": "Mikrofon daha kısık",
+   "uk": "Мікрофон тихіше"
   },
   "Mixer, equalizer, microphone and headset settings. WeyrdRGB restarts to apply it.": {
    "de": "Mixer, Equalizer, Mikrofon und Headset-Einstellungen. WeyrdRGB startet dafür neu.",

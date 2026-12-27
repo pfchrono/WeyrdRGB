@@ -68,6 +68,7 @@ def rgb_keys():
     keys |= texts(re.search(r'var KIND = \{(.*?)\};', code).group(1)) | texts(re.search(r'var FEED = \{(.*?)\}', code).group(1))
     keys |= set(re.findall(r'^    \("\w+", "([^"]+)", \(', read('rust/src/rgb/known.rs'), re.M))
     keys |= {n for n in re.findall(r'=> "([^"]+)"', read('rust/src/rgb/service/board.rs').split('#[cfg(test)]')[0]) if not re.search(r'\d$', n)}
+    keys |= {m for m in re.findall(r"\['\w+', '([A-Z][^'Ѐ-ӿ]+)'\]", re.search(r'var HK = (.*?);', read('web/app.js'), re.S).group(1))}
     keys |= {'Fan %d', 'Board sensor %d', 'Addressable RGB Header %d'}
     return keys - names
 

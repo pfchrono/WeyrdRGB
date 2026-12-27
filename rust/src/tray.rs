@@ -13,11 +13,12 @@ use windows::{
         UI::{
             Shell::{NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFY_ICON_DATA_FLAGS, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect, Shell_NotifyIconW},
             WindowsAndMessaging::{
-                CallNextHookEx, DestroyIcon, GetCursorPos, GetSystemMetrics, HHOOK, HICON, KillTimer, MSLLHOOKSTRUCT, PostMessageW, SM_CXSMICON, SetTimer, SetWindowsHookExW,
-                UnhookWindowsHookEx, WH_MOUSE_LL, WM_MOUSEWHEEL,
+                CallNextHookEx, DestroyIcon, FindWindowExW, GWL_EXSTYLE, GetCursorPos, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, HHOOK, HICON, KillTimer, MSLLHOOKSTRUCT, PostMessageW, SM_CXSMICON, SetTimer, SetWindowsHookExW,
+                UnhookWindowsHookEx, WH_MOUSE_LL, WM_MOUSEWHEEL, WS_EX_LAYOUTRTL,
             },
         },
     },
+    core::w,
 };
 
 use crate::{
@@ -641,12 +642,56 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: WPARAM, lp: LPARAM) -> windo
     unsafe { CallNextHookEx(None, code, wp, lp) }
 }
 
+/// The taskbar around a point: its rectangle, and whether it is laid out from right to left.
+fn taskbar_at(pt: POINT) -> Option<(RECT, bool)> {
+    [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")].into_iter().find_map(|class| {
+        let mut bar = None;
+        while let Ok(h) = unsafe { FindWindowExW(None, bar, class, None) } {
+            let mut r = RECT::default();
+            if unsafe { GetWindowRect(h, &mut r) }.is_ok() && inside(&r, pt) {
+                return Some((r, unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_LAYOUTRTL.0 != 0));
+            }
+            bar = Some(h);
+        }
+        None
+    })
+}
+
+/// A rectangle on the other side of the bar.
+fn mirrored(r: RECT, bar: RECT) -> RECT {
+    RECT { left: bar.left + bar.right - r.right, right: bar.left + bar.right - r.left, ..r }
+}
+
+/// The tray is at the left end of the taskbar (Windows in Hebrew or Arabic); `pt` — on that taskbar.
+pub fn on_left(pt: POINT) -> bool {
+    taskbar_at(pt).is_some_and(|b| b.1)
+}
+
 /// The tray icon rectangle (screen coordinates).
 pub fn icon_rect() -> Option<RECT> {
     let id = NOTIFYICONIDENTIFIER { cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: util::main_hwnd(), uID: ICON_MAIN, ..Default::default() };
-    unsafe { Shell_NotifyIconGetRect(&id) }.ok()
+    let r = unsafe { Shell_NotifyIconGetRect(&id) }.ok()?;
+    // Windows reports the place mirrored on a taskbar laid out from right to left; either way it lies on that taskbar
+    // (after OpenChatMix by Swiftlyx, MIT)
+    match taskbar_at(POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }) {
+        Some((bar, true)) => Some(mirrored(r, bar)),
+        _ => Some(r),
+    }
 }
 
 fn inside(r: &RECT, pt: POINT) -> bool {
     pt.x >= r.left && pt.x < r.right && pt.y >= r.top && pt.y < r.bottom
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_right_to_left_taskbar_mirrors_the_icon() {
+        let (bar, icon) = (RECT { left: 1920, top: 1040, right: 3840, bottom: 1080 }, RECT { left: 3600, top: 1044, right: 3632, bottom: 1076 });
+        let m = mirrored(icon, bar);
+        assert_eq!((m.left, m.right, m.top, m.bottom), (2128, 2160, 1044, 1076));
+        assert_eq!(mirrored(m, bar), icon);
+    }
 }

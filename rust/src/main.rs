@@ -466,7 +466,11 @@ fn handle(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
             hotkeys::HK_OUT_PREV => audio::next_device(false, -1),
             hotkeys::HK_IN => audio::next_device(true, 1),
             hotkeys::HK_IN_PREV => audio::next_device(true, -1),
-            _ => {}
+            id => match hotkeys::volume(id) {
+                Some(("mic", step)) => audio::step_mic(step),
+                Some((group, step)) => audio::step_group(group, step),
+                None => {}
+            },
         },
         WM_PTT => mic::on_ptt(wp.0 == 1),
         WM_MIC_CHG => tray::update(true),
