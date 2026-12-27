@@ -83,13 +83,15 @@ pub fn t(s: &str) -> String {
 }
 
 /// What the window page gets: current language, the user's pick, languages and the dictionary.
+/// It stands inside the page's script: no `<`, or a text could close the script (an imported settings file names any language).
 pub fn payload(pick: &str) -> String {
     let g = CUR.read().unwrap();
     let (code, t) = match g.as_ref() {
         Some(tab) => (tab.code.clone(), tab.t.clone()),
         None => ("uk".to_string(), HashMap::new()),
     };
-    serde_json::json!({ "lang": code, "pick": pick, "langs": *LANGS, "t": t }).to_string()
+    let pick = if supported(pick) { pick } else { "" };
+    serde_json::json!({ "lang": code, "pick": pick, "langs": *LANGS, "t": t }).to_string().replace('<', "\\u003c")
 }
 
 /// Windows UI language (primary LANGID).
@@ -124,6 +126,17 @@ mod tests {
         assert_eq!(t("невідомий рядок"), "невідомий рядок");
         assert!(payload("").contains("\"lang\":\"de\""));
         set_lang("uk");
+    }
+
+    /// Nothing in the payload can close the page's script, and it still reads as the same JSON.
+    #[test]
+    fn payload_stays_in_its_script() {
+        let p = payload("</script><script>alert(1)</script>");
+        assert!(!p.contains('<'));
+        let v: serde_json::Value = serde_json::from_str(&p).unwrap();
+        assert_eq!(v["pick"], "", "an unknown language is no pick");
+        assert_eq!(v["langs"].as_array().unwrap().len(), LANGS.len());
+        assert!(payload("de").contains("\"pick\":\"de\""));
     }
 
     /// Translations keep the same format verbs (%d, %%) as the original.

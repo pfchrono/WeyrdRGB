@@ -177,7 +177,7 @@
     }
     return t;
   }
-  var TOK = new URLSearchParams(location.search).get('k') || '';
+  var TOK = encodeURIComponent(new URLSearchParams(location.search).get('k') || ''); // goes into addresses and markup
   var $ = function (id) { return document.getElementById(id); };
   var S = null, TK = null, tab = 'rgb';
 
