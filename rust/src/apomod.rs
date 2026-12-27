@@ -274,6 +274,12 @@ pub fn live_on(id: &str) -> bool {
     live_items().iter().any(|(k, t)| *k == key && now.wrapping_sub(*t) < 5000)
 }
 
+/// The module works now on the output device and on the microphone in use. It starts and stops with the sound,
+/// and nothing else tells about it: the open window asks (server::events).
+pub fn live_now() -> (bool, bool) {
+    (live_on(&crate::audio::out_state().id), mic_status().live)
+}
+
 /// The newest sync run that got to curves.bin (runs on threads may finish out of order).
 static CURVES_RUN: AtomicU64 = AtomicU64::new(0);
 

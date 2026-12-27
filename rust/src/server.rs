@@ -784,9 +784,25 @@ fn events(s: &mut TcpStream) {
     // at most one state per MIN_GAP: the first change of a burst goes at once, the ones during the gap
     // fold into the single pending signal and leave with the state built after it
     const MIN_GAP: Duration = Duration::from_millis(80);
-    let mut last = Instant::now();
+    let (mut last, mut ping) = (Instant::now(), Instant::now());
+    let mut live = crate::apomod::live_now();
     loop {
-        match rx.recv_timeout(Duration::from_secs(20)) {
+        // an open window also looks every second whether the module started or stopped working
+        let hidden = fly::HIDDEN.load(Ordering::Relaxed);
+        let r = match rx.recv_timeout(Duration::from_secs(if hidden { 20 } else { 1 })) {
+            Err(mpsc::RecvTimeoutError::Timeout) if !hidden => {
+                let now = crate::apomod::live_now();
+                if std::mem::replace(&mut live, now) != now {
+                    Ok(())
+                } else if ping.elapsed() < Duration::from_secs(20) {
+                    continue;
+                } else {
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                }
+            }
+            r => r,
+        };
+        match r {
             Ok(()) => {
                 if fly::HIDDEN.load(Ordering::Relaxed) {
                     continue;
@@ -805,6 +821,7 @@ fn events(s: &mut TcpStream) {
                 if s.write_all(b": ping\n\n").and_then(|_| s.flush()).is_err() {
                     return;
                 }
+                ping = Instant::now();
             }
             Err(_) => return,
         }

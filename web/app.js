@@ -1845,13 +1845,24 @@
   var ceilSl = Slider($('mfxCeil'), { min: -30, max: 0, step: 1, value: -6, onInput: function (v) { $('mfxCeilV').textContent = dbLabel(v, v >= 0); fxSend({ ceil: v }); }, onChange: function (v) { fxSend({ ceil: v }, true); } });
   // the microphone is processed inside Windows by the WeyrdRGB module, without a cable (MicFxCfg::via_cable)
   function micInWin(mf) { return !(mf.cable == null ? !!mf.out : mf.cable); }
-  var mwSig = '';
+  var mwSig = '', mwWait = 0, mwDead = false;
+  // the module is given a few seconds: it starts only when the window's own level meter records the microphone
+  function micWinWait(idle, win) {
+    if (!idle) { clearTimeout(mwWait); mwWait = 0; mwDead = false; return; }
+    if (mwWait || mwDead) return;
+    mwWait = setTimeout(function () {
+      mwWait = 0;
+      mwDead = !document.hidden && !!(MV.fx && MV.fx.ok) && Date.now() - MT.fx > 7000;
+      if (S) renderMicWin(S, win);
+    }, 8000);
+  }
   function renderMicWin(s, win) {
     var md = s.micMod || {}, name = md.name || '';
     pressed('mfxHow', win ? 'win' : 'cable');
     $('mfxHowHint').textContent = tx(win ? 'Every app that records this microphone gets the processed voice. No cable, nothing to choose in Discord or OBS.'
       : 'The processed voice goes into a virtual cable. Needed for NVIDIA noise removal and VST plugins.');
-    var sig = JSON.stringify([md, win, I18.lang]);
+    micWinWait(win && !md.busy && md.inst && !md.live && md.other, win);
+    var sig = JSON.stringify([md, win, mwDead, I18.lang]);
     if (sig === mwSig) return;
     mwSig = sig;
     var row = function (sub, btns) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + tx('Модуль WeyrdRGB') + '</div><div class="sub">' + esc(sub) + '</div></div>' + (btns || '') + '</div>'; };
@@ -1865,7 +1876,7 @@
         : md.free ? row(put('Not on “%s” yet. Needs administrator permission; sound stops for a few seconds.'), btn('micInstall', 'Install', true))
         : row(put('Equalizer APO is on “%s”: remove it there first'));
       if (win && !md.busy && md.inst && md.sysfx) h += '<div class="note" style="margin:0 0 10px">' + esc(put('Audio enhancements are off for “%s” in Windows, so the module cannot work. Turn them on in the device’s properties.')) + '</div>';
-      else if (win && !md.busy && md.inst && !md.live && md.other) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
+      else if (win && !md.busy && md.inst && !md.live && md.other && mwDead) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
     }
     $('mfxWin').innerHTML = h;
     $('mfxWin').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('/api/apo', { op: b.dataset.mm }); }; });
@@ -2510,7 +2521,7 @@
 
   // ---------- level meters: streams from the app (only of what is visible), drawn in animation frames ----------
   // a frame is drawn when new levels came or while a falling level is still moving; otherwise no frames
-  var MS = {}, MV = {}, MF = {}, MM = {}, SM = {}, meterRaf = 0, smMove = false;
+  var MS = {}, MT = {}, MV = {}, MF = {}, MM = {}, SM = {}, meterRaf = 0, smMove = false;
   // a fast rise and a smooth fall, as level meters do
   function smooth(k, v) {
     var o = SM[k]; SM[k] = o === undefined || v >= o ? v : o + (v - o) * 0.2;
@@ -2536,6 +2547,7 @@
   }
   function meterStream(k, on) {
     if (on && !MS[k]) {
+      MT[k] = Date.now();
       MS[k] = new EventSource('/api/meters?k=' + TOK + '&m=' + k);
       MS[k].onmessage = function (e) {
         try { MV[k] = JSON.parse(e.data); } catch (x) { return; }
