@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.3 (2026-12-27)
+
+### Fixed
+
+- Nothing from the address or a settings file can run as script in the window
+- The mock server hands out icons from its own folder only
+
 ## 0.19.2 (2026-12-27)
 
 ### Fixed
