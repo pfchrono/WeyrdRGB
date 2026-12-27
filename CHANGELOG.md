@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1 (2026-12-27)
+
+### Fixed
+
+- The window sees at once that the microphone module works
+
 ## 0.19.0 (2026-12-27)
 
 ### New
