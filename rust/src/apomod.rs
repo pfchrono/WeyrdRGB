@@ -524,7 +524,7 @@ fn sync_mics(c: &Config, mics: &[crate::audio::AudioDev], run: u64) {
     if entries.is_empty() && !data_dir().is_some_and(|d| d.join(shared::MIC).is_file()) {
         return;
     }
-    write_file(shared::MIC, shared::encode_mics(&entries), &LAST, &NEWEST, run);
+    write_file(shared::MIC, shared::encode_mics(&entries, c.mic_fx.echo), &LAST, &NEWEST, run);
 }
 
 fn mic_entry(c: &Config, guid: &str) -> shared::MicEntry {
@@ -586,43 +586,62 @@ pub fn mic_status() -> MicStatus {
     MicStatus { old: s.inst && module_old(), live: s.inst && live_on(&id), busy: BUSY.lock().is_ok_and(|b| b.is_some()), ..s }
 }
 
+/// The id of the microphone in use.
+pub fn mic_id() -> String {
+    MIC.lock().map(|m| m.0.clone()).unwrap_or_default()
+}
+
 /// The microphone in use as the module knows it; 0 — the module is not on it.
 pub fn mic_key() -> u64 {
-    let id = MIC.lock().map(|m| m.0.clone()).unwrap_or_default();
+    let id = mic_id();
     guid_of(&id).filter(|_| mic_status().inst).map_or(0, |g| shared::key_of(&shared::guid_field(g)))
 }
 
-/// Maps app.bin for writing, made when it is not there; the module maps the same file. Kept for good.
+/// The ring of an app's sound for the microphone.
 pub fn map_app_ring() -> Result<&'static crate::appmix::Ring, String> {
-    use crate::appmix::Ring;
+    // SAFETY: a Ring is valid with any content
+    unsafe { map_file(shared::APP, crate::appmix::Ring::head()) }
+}
+
+/// The timeline of what the PC plays.
+pub fn map_far() -> Result<&'static crate::aec::Far, String> {
+    // SAFETY: a Far is valid with any content
+    unsafe { map_file(shared::FAR, crate::aec::Far::head()) }
+}
+
+/// Maps a file for writing, made when it is not there; the module maps the same file. Kept for good.
+///
+/// # Safety
+/// T must be valid with any content and be changed through atomics only.
+unsafe fn map_file<T>(name: &str, start: [u8; 8]) -> Result<&'static T, String> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::{
         Foundation::{CloseHandle, HANDLE},
         System::Memory::{CreateFileMappingW, FILE_MAP_WRITE, MapViewOfFile, PAGE_READWRITE},
     };
-    let size = std::mem::size_of::<Ring>();
-    let path = data_dir().filter(|d| d.is_dir()).ok_or("the module's folder is not there")?.join(shared::APP);
-    let e = |e: std::io::Error| format!("app.bin: {e}");
+    let size = std::mem::size_of::<T>();
+    let path = data_dir().filter(|d| d.is_dir()).ok_or("the module's folder is not there")?.join(name);
+    let e = |e: std::io::Error| format!("{name}: {e}");
     let head = |p: &std::path::Path| {
         let mut b = [0u8; 8];
         let f = std::fs::File::open(p).ok()?;
         std::io::Read::read_exact(&mut &f, &mut b).ok()?;
         (f.metadata().ok()?.len() == size as u64).then_some(b)
     };
-    if head(&path) != Some(Ring::head()) {
+    if head(&path) != Some(start) {
         // whole under its name at once: the module looks at it as soon as it appears
-        let mut b = Ring::head().to_vec();
+        let mut b = start.to_vec();
         b.resize(size, 0);
-        let tmp = path.with_extension("app.tmp");
+        let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, b).and_then(|_| std::fs::rename(&tmp, &path)).map_err(e)?;
     }
     let f = std::fs::OpenOptions::new().read(true).write(true).open(&path).map_err(e)?;
-    // SAFETY: a mapping of the checked size that is never unmapped; Ring is valid with any content
+    // SAFETY: a mapping of the checked size that is never unmapped
     unsafe {
-        let map = CreateFileMappingW(HANDLE(f.as_raw_handle()), None, PAGE_READWRITE, 0, size as u32, None).map_err(|e| format!("app.bin: {e}"))?;
+        let map = CreateFileMappingW(HANDLE(f.as_raw_handle()), None, PAGE_READWRITE, 0, size as u32, None).map_err(|e| format!("{name}: {e}"))?;
         let view = MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, size);
         let _ = CloseHandle(map);
-        (view.Value as *const Ring).as_ref().ok_or_else(|| "app.bin: not mapped".into())
+        (view.Value as *const T).as_ref().ok_or_else(|| format!("{name}: not mapped"))
     }
 }
 

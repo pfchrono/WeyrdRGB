@@ -194,6 +194,9 @@ pub struct StateJson {
     /// and on the microphone in use
     #[serde(rename = "micApp")]
     pub mic_app: router::appmic::Status,
+    /// the PC's sound taken out of the microphone
+    #[serde(rename = "micEcho")]
+    pub mic_echo: router::pcsound::Status,
     #[serde(rename = "micMod")]
     pub mic_mod: crate::apomod::MicStatus,
     /// output devices by priority
@@ -368,6 +371,7 @@ pub fn build() -> StateJson {
         apo: crate::apo::status(&c, &out.id, &out.name),
         apo_mod: crate::apomod::status(&out.id, &out.name),
         mic_app: router::appmic::status(),
+        mic_echo: router::pcsound::status(),
         mic_mod: crate::apomod::mic_status(),
         out,
         outs: audio::outs_state(),

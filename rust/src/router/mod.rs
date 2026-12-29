@@ -11,6 +11,7 @@
 
 pub mod appmic;
 mod monitor;
+pub mod pcsound;
 pub mod split;
 pub mod wasapi;
 
@@ -665,6 +666,7 @@ fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
         m.ctl.set_denoise(p.denoise.load(Ordering::Relaxed));
         m.ctl.set_quality(p.quality.load(Ordering::Relaxed));
         m.ctl.set_deep(p.deep.load(Ordering::Relaxed));
+        m.ctl.set_echo(crate::config::with(|c| c.mic_fx.echo));
         let (cd, cr, cg) = *lock(&p.comp);
         m.ctl.set_comp(cd, cr, cg);
         m.ctl.set_order(p.order.load(Ordering::Relaxed));
@@ -691,7 +693,7 @@ fn run_input(p: &Pipeline, inp: &Arc<PipeIn>, of: SampleFmt) {
         }
         let r = c.capture_all(&mut tmp, |buf, frames| {
             if let Some(m) = &mut mp {
-                m.process(buf);
+                m.process(buf, Some(pcsound::cable_far()));
                 if let Some(t) = tap.get() {
                     // "listen to yourself" — what the others hear
                     t.feed(buf, frames, cf.channels, cf.rate);
@@ -961,6 +963,11 @@ fn eq_elsewhere(c: &Config, dest: &str, o: &audio::OutInfo) -> OnDev {
     v
 }
 
+/// Game, Chat and Media go through cables: switched on, and at least one has a cable.
+fn want_route(c: &Config) -> bool {
+    c.route_live() && c.on("route") && ["game", "chat", "media"].iter().any(|k| !c.route_cable(k).is_empty())
+}
+
 /// Brings the running pipelines in line with the settings.
 pub fn sync(c: &Config) {
     if util::main_hwnd().is_invalid() {
@@ -988,7 +995,7 @@ pub fn sync(c: &Config) {
     // ----- routing -----
     let rc = &c.route;
     let cables = ["game", "chat", "media"].map(|cat| (c.route_cable(cat), cat));
-    let want_route = c.route_live() && cables.iter().any(|(id, _)| !id.is_empty()) && c.on("route");
+    let want_route = want_route(c);
     let sig = format!("{}|{}|{}|{}", cables[0].0, cables[1].0, cables[2].0, rc.out);
     let cur = r.route.take();
     r.route = r.keep(cur, "route", want_route, &sig, || {
@@ -1089,12 +1096,14 @@ pub fn sync(c: &Config) {
             ctl.set_denoise(denoise);
             ctl.set_quality(quality);
             ctl.set_deep(deep);
+            ctl.set_echo(mc.echo);
             ctl.set_comp(comp.0, comp.1, comp.2);
             ctl.set_order(order);
         }
     }
 
     appmic::sync(c, Some(want_mic));
+    pcsound::sync(c, r.mic.is_some());
 
     // ----- "listen to yourself" -----
     // the processed sound as soon as processing starts (it may have just woken for this): not the bare

@@ -422,6 +422,8 @@ pub struct MicCtl {
     quality: AtomicBool,
     /// DeepFilterNet instead of RNNoise
     deep: AtomicBool,
+    /// what the PC plays is taken out (aec.rs)
+    echo: AtomicBool,
     /// max level at the input since the last read (f64 bits)
     peak: AtomicU64,
     out_peak: AtomicU64,
@@ -449,6 +451,11 @@ impl MicCtl {
 
     pub fn set_quality(&self, on: bool) {
         self.quality.store(on, Ordering::Relaxed);
+    }
+
+    /// Takes out what the PC plays.
+    pub fn set_echo(&self, on: bool) {
+        self.echo.store(on, Ordering::Relaxed);
     }
 
     /// DeepFilterNet instead of RNNoise; its model is read here, not on the audio thread.
@@ -555,7 +562,7 @@ pub fn order_ok(code: u32) -> bool {
     })
 }
 
-/// Microphone processing state (audio thread): low cut (80 Hz), then denoiser, plugins, noise gate
+/// Microphone processing state (audio thread): low cut (80 Hz), the PC's sound taken out, then denoiser, plugins, noise gate
 /// and compressor in the user's order, then the limiter.
 pub struct MicProc {
     pub ctl: Arc<MicCtl>,
@@ -582,6 +589,10 @@ pub struct MicProc {
     keep: bool,
     /// the kept denoiser holds sound from before a pause
     stale: bool,
+    /// takes out what the PC plays, and brings the voice back up after it
+    echo: Option<Box<(crate::aec::Echo, crate::aec::Volume)>>,
+    /// it ran in the last call
+    echoed: bool,
 }
 
 impl MicProc {
@@ -596,6 +607,7 @@ impl MicProc {
             denoise: AtomicBool::new(false),
             quality: AtomicBool::new(false),
             deep: AtomicBool::new(false),
+            echo: AtomicBool::new(false),
             peak: AtomicU64::new(0),
             out_peak: AtomicU64::new(0),
             open: AtomicBool::new(false),
@@ -603,7 +615,7 @@ impl MicProc {
             busy: AtomicBool::new(false),
             rate: fs as u32,
         });
-        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, deep: None, was_deep: false, nv: None, nv_old: None, keep: false, stale: false }
+        MicProc { ctl, fs, ch, hp: highpass(fs, 80.0, 0.707), hp_st: vec![BqState::default(); ch], env: 0.0, gate: 1.0, hold: 0, lim_env: 0.0, comp_env: 0.0, dn: None, deep: None, was_deep: false, nv: None, nv_old: None, keep: false, stale: false, echo: None, echoed: false }
     }
 
     /// For the audio engine's own thread, which must not allocate: the denoiser is made here, for good.
@@ -622,6 +634,15 @@ impl MicProc {
         };
         self.dn = ready(Denoiser::new(self.fs as u32));
         self.deep = ready(Denoiser::deep(self.fs as u32));
+        self.echo = Self::make_echo(self.fs, frames);
+        if let Some(e) = &mut self.echo {
+            e.0.warm(ch);
+            let mut buf = vec![0.0; ch * 480];
+            for _ in 0..100 {
+                e.1.process(&mut buf, ch, 0.0, true);
+            }
+            e.1.reset();
+        }
         self.keep = true;
         self
     }
@@ -630,9 +651,15 @@ impl MicProc {
     #[allow(dead_code)] // used by the module
     pub fn paused(&mut self) {
         self.stale = true;
+        self.echoed = false;
     }
 
-    pub fn process(&mut self, buf: &mut [f32]) {
+    fn make_echo(fs: f64, frames: usize) -> Option<Box<(crate::aec::Echo, crate::aec::Volume)>> {
+        Some(Box::new((crate::aec::Echo::new(fs as u32, frames)?, crate::aec::Volume::new(fs as u32, frames)?)))
+    }
+
+    /// far — what the PC plays; None — not known (yet)
+    pub fn process(&mut self, buf: &mut [f32], far: Option<&crate::aec::Far>) {
         let ch = self.ch;
         let frames = buf.len() / ch;
         // 1) low cut
@@ -646,7 +673,23 @@ impl MicProc {
                 buf[k * ch + c] = y as f32;
             }
         }
-        // 2) the movable stages in the user's order
+        // 2) what the PC plays goes, before a step that bends the sound
+        let far = far.filter(|_| self.ctl.echo.load(Ordering::Relaxed));
+        let echo = far.is_some();
+        if let Some(far) = far {
+            if self.echo.is_none() && !self.keep {
+                self.echo = Self::make_echo(self.fs, frames);
+            }
+            if let Some(e) = &mut self.echo {
+                if !self.echoed {
+                    e.0.reset();
+                    e.1.reset();
+                }
+                e.0.process(far, buf, ch, crate::aec::now());
+            }
+        }
+        self.echoed = echo;
+        // 3) the movable stages in the user's order
         let order = self.ctl.order.load(Ordering::Relaxed);
         for i in 0..MIC_STAGES.len() {
             match (order >> (4 * i)) & 0xF {
@@ -657,7 +700,10 @@ impl MicProc {
                 _ => {}
             }
         }
-        // 3) limiter, always last
+        // 4) the voice as loud as before, then the limiter, always last
+        if let Some(e) = self.echo.as_mut().filter(|_| echo) {
+            e.1.process(buf, ch, e.0.heard, e.0.playing());
+        }
         self.st_limit(buf);
         for s in self.hp_st.iter_mut() {
             if s.y1.abs() < 1e-20 {
@@ -1090,15 +1136,15 @@ mod tests {
         let mut ph = 0.0;
         // quiet noise (−60 dB) — the gate is closed, almost nothing at the output
         let mut quiet = sine(300.0, FS as f64, FS, 1, 0.001, &mut ph);
-        m.process(&mut quiet);
+        m.process(&mut quiet, None);
         assert!(peak_of(&quiet[FS / 2..]) <= 0.0001, "quiet background passed the gate");
         // voice (−10 dB) — passes
         let mut voice = sine(300.0, FS as f64, FS, 1, 0.3, &mut ph);
-        m.process(&mut voice);
+        m.process(&mut voice, None);
         assert!(peak_of(&voice[FS / 4..]) >= 0.25, "voice attenuated");
         // a shout (0 dB) — limited to −6 dB
         let mut loud = sine(300.0, FS as f64, FS, 1, 1.0, &mut ph);
-        m.process(&mut loud);
+        m.process(&mut loud, None);
         let p = peak_of(&loud);
         assert!(p <= 0.502, "the limiter let {p:.3} through (ceiling 0.501)");
         let (i, o, open) = m.ctl.meter();
@@ -1107,7 +1153,7 @@ mod tests {
         let mut m2 = MicProc::new(FS as f64, 1);
         ph = 0.0;
         let mut s = sine(1000.0, FS as f64, FS, 1, 0.9, &mut ph);
-        m2.process(&mut s);
+        m2.process(&mut s, None);
         let p = peak_of(&s[FS / 2..]);
         assert!((p - 0.9).abs() <= 0.01, "amplitude changed without processing: {p:.3}");
     }
@@ -1130,7 +1176,7 @@ mod tests {
         );
         let mut ph = 0.0;
         let mut s = sine(1000.0, 48000.0, 48000, 1, 0.8, &mut ph);
-        m.process(&mut s);
+        m.process(&mut s, None);
         let p = peak_of(&s[24000..]);
         assert!((p - 0.4).abs() <= 0.01 && calls.load(Ordering::Relaxed) == 1, "plugin not applied: peak {p:.3}, calls {}", calls.load(Ordering::Relaxed));
         m.ctl.set_ext(None, Duration::from_millis(10));
@@ -1151,7 +1197,7 @@ mod tests {
             let mut m = MicProc::new(48000.0, 1);
             m.ctl.set_comp(-30.0, if on { 4.0 } else { 1.0 }, 0.0);
             let mut s: Vec<f32> = (0..48000).map(|i| amp * (i as f32 * 0.0577).sin()).collect();
-            m.process(&mut s);
+            m.process(&mut s, None);
             s[40000..].iter().fold(0f32, |a, v| a.max(v.abs()))
         };
         // a loud tone comes out quieter, a quiet one (below the threshold) unchanged

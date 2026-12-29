@@ -1919,8 +1919,22 @@
     $('swMicApp').disabled = !cur; setSw('swMicApp', on); setSw('swMicAppDuck', a.duck !== false);
     micAppSl.set(a.level == null ? 50 : a.level); if (!micAppSl.busy()) $('micAppV').textContent = (a.level == null ? 50 : a.level) + '%';
   }
+  // what the PC plays, taken out of the microphone
+  var MIC_ECHO = { failed: 'Windows gives no copy of this output’s sound', noinst: 'Module not installed yet', old: MIC_APP.old };
+  $('swMicEcho').onclick = function () {
+    var mf = S.cfg.micFx || {};
+    if (!mf.on) toggleMfx({ echo: true }); else api('/api/micfx', { echo: !mf.echo });
+  };
+  function renderMicEcho(s) {
+    var mf = s.cfg.micFx || {}, md = s.micMod || {}, win = micInWin(mf), on = !!(mf.on && mf.echo), k = !on ? 'off' : (s.micEcho || {}).state;
+    if (on && win) k = !md.inst ? 'noinst' : md.old ? 'old' : k === 'live' && !md.live ? 'wait' : k;
+    $('micEchoSt').textContent = tx(k === 'live' ? 'Працює' : k === 'wait' ? 'Пауза: мікрофон зараз ніхто не слухає' : MIC_ECHO[k] || 'Вимкнено');
+    $('micEchoSt').className = 'sub' + (k === 'live' ? ' st-ok' : k === 'failed' || k === 'noinst' || k === 'old' ? ' st-err' : '');
+    setSw('swMicEcho', on);
+  }
   function renderAudioFx(s) {
     renderMicApp(s);
+    renderMicEcho(s);
     var c = s.cfg, mf = c.micFx || {}, rc = c.route || {}, vs = virt(), have = DEVS !== null, noCable = have && !vs.length;
     var win = micInWin(mf), micNoCable = noCable && !win, md = s.micMod || {};
     renderMicWin(s, win);

@@ -1378,6 +1378,16 @@
    "tr": "Mikser, ekolayzer, mikrofon ve kulaklık ayarları. Uygulamak için WeyrdRGB yeniden başlar.",
    "uk": "Мікшер, еквалайзер, мікрофон і налаштування гарнітури. Щоб застосувати, WeyrdRGB перезапуститься."
   },
+  "Module not installed yet": {
+   "de": "Modul noch nicht installiert",
+   "es": "Módulo aún no instalado",
+   "fr": "Module pas encore installé",
+   "it": "Modulo non ancora installato",
+   "pl": "Moduł nie jest jeszcze zainstalowany",
+   "pt": "Módulo ainda não instalado",
+   "tr": "Modül henüz kurulu değil",
+   "uk": "Модуль ще не встановлено"
+  },
   "Monitor": {
    "de": "Monitor",
    "es": "Monitor",
@@ -1587,6 +1597,16 @@
    "pt": "Brilho geral",
    "tr": "Genel parlaklık",
    "uk": "Загальна яскравість"
+  },
+  "PC sound in the microphone": {
+   "de": "PC-Ton im Mikrofon",
+   "es": "Sonido del PC en el micrófono",
+   "fr": "Son du PC dans le micro",
+   "it": "Audio del PC nel microfono",
+   "pl": "Dźwięk komputera w mikrofonie",
+   "pt": "Som do PC no microfone",
+   "tr": "Mikrofondaki bilgisayar sesi",
+   "uk": "Звук ПК у мікрофоні"
   },
   "Party": {
    "de": "Party",
@@ -1807,6 +1827,16 @@
    "pt": "Remover %s",
    "tr": "%s kaldır",
    "uk": "Прибрати %s"
+  },
+  "Remove PC sound from microphone": {
+   "de": "PC-Ton aus dem Mikrofon entfernen",
+   "es": "Quitar el sonido del PC del micrófono",
+   "fr": "Retirer le son du PC du micro",
+   "it": "Rimuovi l’audio del PC dal microfono",
+   "pl": "Usuń dźwięk komputera z mikrofonu",
+   "pt": "Remover o som do PC do microfone",
+   "tr": "Bilgisayar sesini mikrofondan çıkar",
+   "uk": "Прибрати звук ПК з мікрофона"
   },
   "Replace Arcmix's module": {
    "de": "Arcmix-Modul ersetzen",
@@ -2328,6 +2358,16 @@
    "tr": "Windows bu uygulamanın sesinin kopyasını vermiyor",
    "uk": "Windows не віддає копію звуку цієї програми"
   },
+  "Windows gives no copy of this output’s sound": {
+   "de": "Windows gibt keine Kopie des Tons dieser Ausgabe heraus",
+   "es": "Windows no da una copia del sonido de esta salida",
+   "fr": "Windows ne donne pas de copie du son de cette sortie",
+   "it": "Windows non fornisce una copia dell’audio di questa uscita",
+   "pl": "Windows nie daje kopii dźwięku tego wyjścia",
+   "pt": "O Windows não fornece uma cópia do som desta saída",
+   "tr": "Windows bu çıkışın sesinin kopyasını vermiyor",
+   "uk": "Windows не дає копії звуку цього виводу"
+  },
   "Windows lets only administrators reach these lights, and WeyrdRGB does not run as one. A small part of it would run as a Windows service instead. It only paints Seagate FireCuda drives and Corsair DDR4 memory. Windows asks for permission once.": {
    "de": "Windows lässt nur Administratoren an diese Beleuchtung, und WeyrdRGB läuft nicht als solcher. Stattdessen würde ein kleiner Teil davon als Windows-Dienst laufen. Er färbt nur Seagate-FireCuda-Laufwerke und Corsair-DDR4-Speicher. Windows fragt einmal um Erlaubnis.",
    "es": "Windows solo deja que los administradores accedan a estas luces, y WeyrdRGB no se ejecuta como tal. En su lugar, una pequeña parte funcionaría como servicio de Windows. Solo pinta unidades Seagate FireCuda y memoria Corsair DDR4. Windows pide permiso una vez.",
@@ -2357,6 +2397,16 @@
    "pt": "Trabalhando. O Windows pode pedir permissão…",
    "tr": "Çalışılıyor. Windows izin isteyebilir…",
    "uk": "Працюю. Windows може запитати дозвіл…"
+  },
+  "Works for the output Windows uses. While both you and the PC talk, your voice may lose a little.": {
+   "de": "Gilt für die Ausgabe, die Windows verwendet. Wenn Sie und der PC zugleich sprechen, kann Ihre Stimme etwas verlieren.",
+   "es": "Funciona con la salida que usa Windows. Cuando tú y el PC habláis a la vez, tu voz puede perder un poco.",
+   "fr": "Fonctionne pour la sortie utilisée par Windows. Quand vous et le PC parlez en même temps, votre voix peut perdre un peu.",
+   "it": "Funziona per l’uscita usata da Windows. Quando tu e il PC parlate insieme, la tua voce può perdere qualcosa.",
+   "pl": "Działa dla wyjścia używanego przez Windows. Gdy mówisz jednocześnie z komputerem, Twój głos może nieco stracić.",
+   "pt": "Funciona com a saída usada pelo Windows. Quando você e o PC falam ao mesmo tempo, sua voz pode perder um pouco.",
+   "tr": "Windows’un kullandığı çıkış için çalışır. Siz ve bilgisayar aynı anda konuşurken sesiniz biraz kayba uğrayabilir.",
+   "uk": "Діє для виводу, який використовує Windows. Коли ви й ПК говорите одночасно, ваш голос може трохи втратити."
   },
   "by Razer. Not free software, and not part of WeyrdRGB.": {
    "de": "von Razer. Keine freie Software und kein Teil von WeyrdRGB.",
@@ -2427,6 +2477,16 @@
    "pt": "pelo OpenRGB",
    "tr": "OpenRGB üzerinden",
    "uk": "через OpenRGB"
+  },
+  "videos, music and voices from your speakers are not picked up": {
+   "de": "Videos, Musik und Stimmen aus den Lautsprechern werden nicht aufgenommen",
+   "es": "no se captan los vídeos, la música ni las voces de los altavoces",
+   "fr": "les vidéos, la musique et les voix de vos haut-parleurs ne sont pas captées",
+   "it": "video, musica e voci dagli altoparlanti non vengono captati",
+   "pl": "filmy, muzyka i głosy z głośników nie są zbierane",
+   "pt": "vídeos, música e vozes dos alto-falantes não são captados",
+   "tr": "hoparlörden gelen videolar, müzik ve sesler alınmaz",
+   "uk": "відео, музика й голоси з колонок не потрапляють у мікрофон"
   },
   "«%s» передає мікрофон з обробкою, тому для гри, чату й медіа не підходить: інакше співрозмовники чули б ваш звук. Кожній категорії потрібен свій кабель.": {
    "de": "„%s“ überträgt das bearbeitete Mikrofon und eignet sich daher nicht für Spiel, Chat oder Medien: Deine Gesprächspartner würden deinen Sound hören. Jede Kategorie braucht ein eigenes Kabel.",

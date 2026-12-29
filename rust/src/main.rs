@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod adopt;
+mod aec;
 mod apo;
 mod apomod;
 mod appinfo;
@@ -305,6 +306,7 @@ fn shutdown() {
         audio::restore_and_stop(); // puts back apps sent into cables too
         router::shutdown();
         router::appmic::shutdown();
+        router::pcsound::shutdown();
         apomod::shutdown();
         vst::shutdown();
     }

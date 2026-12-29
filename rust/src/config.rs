@@ -321,6 +321,8 @@ pub struct MicFxCfg {
     /// strength of the NVIDIA effect, percent (intensity_ratio)
     #[serde(rename = "nvStrength")]
     pub nv_strength: i32,
+    /// what the PC plays is taken out (for every microphone)
+    pub echo: bool,
     /// compressor: on, threshold (dB), ratio, make-up gain (dB)
     pub comp: bool,
     #[serde(rename = "compDb")]
@@ -340,7 +342,7 @@ pub struct MicFxCfg {
 
 impl Default for MicFxCfg {
     fn default() -> Self {
-        MicFxCfg { on: false, input: String::new(), out: String::new(), cable: None, gate: -50.0, ceil: -6.0, denoise: false, denoise_kind: "rnn".into(), nv_mode: "denoise".into(), nv_strength: 100, comp: false, comp_db: -24.0, comp_ratio: 3.0, comp_gain: 6.0, order: Vec::new(), plugins: Vec::new(), sleep: true }
+        MicFxCfg { on: false, input: String::new(), out: String::new(), cable: None, gate: -50.0, ceil: -6.0, denoise: false, denoise_kind: "rnn".into(), nv_mode: "denoise".into(), nv_strength: 100, echo: false, comp: false, comp_db: -24.0, comp_ratio: 3.0, comp_gain: 6.0, order: Vec::new(), plugins: Vec::new(), sleep: true }
     }
 }
 

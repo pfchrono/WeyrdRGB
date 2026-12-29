@@ -24,6 +24,8 @@ mod rnnoise;
 #[allow(dead_code)]
 #[path = "../../src/appmix.rs"]
 mod appmix;
+#[path = "../../src/aec.rs"]
+mod aec;
 #[path = "../../src/voice.rs"]
 mod voice;
 mod shared;
@@ -138,8 +140,9 @@ static LOCKED: AtomicUsize = AtomicUsize::new(0);
 /// wakes the file thread (an auto-reset event): processing started
 static WAKE: AtomicIsize = AtomicIsize::new(0);
 static START: Once = Once::new();
-/// app.bin mapped to read, for the life of the process
+/// app.bin and far.bin mapped to read, for the life of the process
 static APP: AtomicPtr<appmix::Ring> = AtomicPtr::new(std::ptr::null_mut());
+static FAR: AtomicPtr<aec::Far> = AtomicPtr::new(std::ptr::null_mut());
 
 /// The module's copy, once made (for the processing thread: it never makes it).
 fn shared_now() -> Option<&'static Shared> {
@@ -168,11 +171,12 @@ fn shared() -> Option<&'static Shared> {
     shared_now()
 }
 
-/// Maps app.bin once it is there. Windows lets nobody cut a file short while it is mapped.
-fn take_app(path: &std::path::Path) {
+/// Maps such a file once it is there. Windows lets nobody cut a file short while it is mapped.
+/// T: valid with any content, atomics only.
+fn take_map<T>(path: &std::path::Path, slot: &AtomicPtr<T>, ours: fn(&T) -> bool) {
     use std::os::windows::io::AsRawHandle;
-    let size = std::mem::size_of::<appmix::Ring>();
-    if !APP.load(Ordering::Acquire).is_null() {
+    let size = std::mem::size_of::<T>();
+    if !slot.load(Ordering::Acquire).is_null() {
         return;
     }
     let Ok(f) = std::fs::File::open(path) else { return };
@@ -183,19 +187,24 @@ fn take_app(path: &std::path::Path) {
         let Ok(map) = CreateFileMappingW(HANDLE(f.as_raw_handle()), None, PAGE_READONLY, 0, size as u32, None) else { return };
         let view = MapViewOfFile(map, FILE_MAP_READ, 0, 0, size);
         let _ = CloseHandle(map); // the view keeps it
-        let Some(ring) = (view.Value as *const appmix::Ring).as_ref() else { return };
-        if !ring.ours() {
+        let Some(t) = (view.Value as *const T).as_ref() else { return };
+        if !ours(t) {
             let _ = UnmapViewOfFile(view);
             return;
         }
         let _ = VirtualLock(view.Value, size); // the audio thread should not wait for the disk
-        APP.store(view.Value as *mut appmix::Ring, Ordering::Release);
+        slot.store(view.Value as *mut T, Ordering::Release);
     }
 }
 
 fn app_ring() -> Option<&'static appmix::Ring> {
     // SAFETY: null or the mapping, which stays
     unsafe { APP.load(Ordering::Acquire).as_ref() }
+}
+
+fn far_now() -> Option<&'static aec::Far> {
+    // SAFETY: null or the mapping, which stays
+    unsafe { FAR.load(Ordering::Acquire).as_ref() }
 }
 
 fn wake_files() {
@@ -210,12 +219,13 @@ fn wake_files() {
 fn files(sh: &'static Shared) {
     let dir = data_dir();
     let (curves, live) = (dir.join(shared::CURVES), dir.join(shared::LIVE));
-    let (mics, app) = (dir.join(shared::MIC), dir.join(shared::APP));
+    let (mics, app, far) = (dir.join(shared::MIC), dir.join(shared::APP), dir.join(shared::FAR));
     let (mut stamp, mut mic_stamp): (Option<SystemTime>, Option<SystemTime>) = (None, None);
     let mut take = || {
         take_curves(sh, &curves, &mut stamp);
         take_mics(sh, &mics, &mut mic_stamp);
-        take_app(&app);
+        take_map(&app, &APP, appmix::Ring::ours);
+        take_map(&far, &FAR, aec::Far::ours);
     };
     take();
     let note = unsafe { FindFirstChangeNotificationW(&HSTRING::from(dir.as_os_str()), false, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME) };
@@ -295,12 +305,13 @@ fn take_mics(sh: &Shared, path: &std::path::Path, stamp: &mut Option<SystemTime>
     if *stamp == Some(m) {
         return;
     }
-    let Some(entries) = read_small(path, shared::MIC_SIZE).and_then(|b| shared::decode_mics(&b)) else { return };
+    let Some(b) = read_small(path, shared::MIC_SIZE) else { return };
+    let Some(entries) = shared::decode_mics(&b) else { return };
     *stamp = Some(m);
-    publish_mics(sh, &entries);
+    publish_mics(sh, &entries, shared::decode_echo(&b));
 }
 
-fn publish_mics(sh: &Shared, entries: &[MicEntry]) {
+fn publish_mics(sh: &Shared, entries: &[MicEntry], echo: bool) {
     let odd = sh.mic_seq.load(Ordering::Acquire).wrapping_add(1) | 1;
     sh.mic_seq.store(odd, Ordering::Release);
     std::sync::atomic::fence(Ordering::SeqCst);
@@ -308,6 +319,7 @@ fn publish_mics(sh: &Shared, entries: &[MicEntry]) {
     for (i, e) in entries.iter().take(ENTRIES).enumerate() {
         unsafe { std::ptr::write_volatile(base.add(i), *e) };
     }
+    sh.mic_echo.store(echo as u32, Ordering::Release);
     sh.mic_count.store(entries.len().min(ENTRIES) as u32, Ordering::Release);
     sh.mic_seq.store(odd.wrapping_add(1), Ordering::Release);
 }
@@ -501,6 +513,7 @@ impl St {
         let count = (sh.mic_count.load(Ordering::Acquire) as usize).min(ENTRIES);
         // a volatile copy: the file thread may be writing (the seqlock tells)
         let found = (0..count).map(|i| unsafe { std::ptr::read_volatile(&sh.mics[i] as *const MicEntry) }).find(|e| shared::key_of(&e.guid) == self.key);
+        let echo = sh.mic_echo.load(Ordering::Acquire) != 0;
         std::sync::atomic::fence(Ordering::Acquire);
         if sh.mic_seq.load(Ordering::Acquire) != s1 {
             return; // written meanwhile: next buffer
@@ -514,11 +527,13 @@ impl St {
             p.ctl.set_comp(num(e.comp_db, -60.0, 0.0, 0.0), num(e.comp_ratio, 1.0, 20.0, 1.0), num(e.comp_gain, 0.0, 24.0, 0.0));
             p.ctl.set_denoise(e.denoise != 0);
             p.ctl.set_deep(e.denoise == shared::DEEP);
+            p.ctl.set_echo(echo);
             p.ctl.set_order(if dsp::order_ok(e.order) { e.order } else { dsp::order_code(&[]) });
         }
     }
 
-    fn process_mic(&mut self, buf: &mut [f32]) {
+    /// far — what the PC plays
+    fn process_mic(&mut self, buf: &mut [f32], far: Option<&aec::Far>) {
         let Some(p) = self.mp.as_mut() else { return };
         if !self.on {
             return p.paused();
@@ -529,7 +544,7 @@ impl St {
                 *s = 0.0;
             }
         }
-        p.process(buf);
+        p.process(buf, far);
     }
 
     /// The app's sound into the voice, when there is some for this microphone.
@@ -1010,7 +1025,7 @@ unsafe extern "system" fn rt_process(this: *mut c_void, nin: u32, pin: *const *c
             o.u32BufferFlags = BUFFER_VALID;
         } else if st.float && o.u32BufferFlags != BUFFER_SILENT {
             let buf = unsafe { std::slice::from_raw_parts_mut(o.pBuffer as *mut f32, o.u32ValidFrameCount as usize * st.ch) };
-            st.process_mic(buf);
+            st.process_mic(buf, far_now());
             st.mix_app(app_ring(), buf);
         } else if let Some(p) = &mut st.mp {
             p.paused();
@@ -1175,11 +1190,11 @@ mod tests {
                     x as f32 / u32::MAX as f32 - 0.5
                 })
                 .collect();
-            p.process(&mut loud);
+            p.process(&mut loud, None);
             p.paused();
             let mut quiet = vec![0f32; 300];
             p.ctl.set_denoise(true);
-            p.process(&mut quiet);
+            p.process(&mut quiet, None);
             assert!(quiet.iter().all(|v| v.abs() < 1e-3), "{rate} {deep}");
         }
     }
@@ -1190,7 +1205,7 @@ mod tests {
         let sh = unsafe { &*(std::alloc::alloc_zeroed(std::alloc::Layout::new::<Shared>()) as *const Shared) };
         let guid = shared::guid_field("{cc4586e0-7f68-4abc-9b19-a03d82b004f6}");
         let mut e = MicEntry { guid, on: 1, denoise: 0, order: 0, gate: -30.0, ceil: -6.0, comp_db: 0.0, comp_ratio: 1.0, comp_gain: 0.0 };
-        let d = shared::decode_mics(&shared::encode_mics(&[e])).unwrap();
+        let d = shared::decode_mics(&shared::encode_mics(&[e], false)).unwrap();
         assert_eq!(d, [e]);
         assert!(shared::decode_mics(&[0; 40]).is_none());
         assert_eq!(shared::encode_curves(&[Entry::EMPTY], 2).len(), shared::CURVES_SIZE);
@@ -1205,27 +1220,64 @@ mod tests {
                 let mut b = tone(amp);
                 for part in b.chunks_mut(480 * ch) {
                     st.refresh_mic(sh);
-                    st.process_mic(part);
+                    st.process_mic(part, None);
                 }
                 b[b.len() / 2..].iter().fold(0f32, |m, v| m.max(v.abs()))
             };
             (e.on, e.denoise) = (1, 0);
-            publish_mics(sh, &[e]);
+            publish_mics(sh, &[e], false);
             assert!((run(1.0, &mut st) - 0.501).abs() < 0.01, "the limit holds a loud voice");
             run(0.003, &mut st); // the level falls, the gate waits a moment
             assert!(run(0.003, &mut st) < 0.0005, "the gate shuts on a whisper");
             e.on = 0;
-            publish_mics(sh, &[e]);
+            publish_mics(sh, &[e], false);
             assert_eq!(run(1.0, &mut st), tone(1.0).iter().fold(0f32, |m, v| m.max(v.abs())), "off: unchanged");
             for kind in [1, shared::DEEP, 1] {
                 (e.on, e.denoise) = (1, kind);
-                publish_mics(sh, &[e]);
+                publish_mics(sh, &[e], false);
                 let mut bad = vec![f32::NAN; 480 * ch];
                 st.refresh_mic(sh);
-                st.process_mic(&mut bad);
+                st.process_mic(&mut bad, None);
                 assert!(run(0.5, &mut st).is_finite() && bad.iter().all(|v| v.is_finite()));
             }
         }
+    }
+
+    /// The echo flag travels in mic.bin, and with it what the PC plays goes out of the microphone.
+    #[test]
+    fn what_the_pc_plays_leaves_the_microphone() {
+        // SAFETY: as in shared()
+        let sh = unsafe { &*(std::alloc::alloc_zeroed(std::alloc::Layout::new::<Shared>()) as *const Shared) };
+        let guid = shared::guid_field("{cc4586e0-7f68-4abc-9b19-a03d82b004f6}");
+        let e = MicEntry { guid, on: 1, denoise: 0, order: 0, gate: -100.0, ceil: 0.0, comp_db: 0.0, comp_ratio: 1.0, comp_gain: 0.0 };
+        let run = |echo: bool| {
+            let b = shared::encode_mics(&[e], echo);
+            assert_eq!((b.len(), shared::decode_mics(&b).unwrap(), shared::decode_echo(&b)), (shared::MIC_SIZE, vec![e], echo));
+            publish_mics(sh, &[e], shared::decode_echo(&b));
+            let mut st = St::new(true);
+            (st.ch, st.float, st.guid, st.key) = (2, true, guid, shared::key_of(&guid));
+            st.mp = Some(Box::new(dsp::MicProc::new(st.rate, 2).steady(480)));
+            // in real time, as the module runs: 3 s of noise, heard 60 ms later
+            let (far, mut feed, t0) = (aec::Far::boxed(), aec::Feed::new(48000), aec::now());
+            let noise = |i: i64| if i < 0 { 0.0 } else { let x = (i as u32 + 1).wrapping_mul(2_654_435_761); let x = (x ^ x >> 15).wrapping_mul(0x85eb_ca6b); (x ^ x >> 13) as f32 / u32::MAX as f32 * 0.4 - 0.2 };
+            let mut left = 0.0;
+            for k in 0..300i64 {
+                feed.push(&far, (0..480).map(|i| noise(k * 480 + i)), t0 + (k * 480) as f64);
+                let due = ((k + 1) * 480) as f64;
+                while aec::now() - t0 < due {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                let mut buf: Vec<f32> = (0..960).map(|i| noise(k * 480 + i / 2 - 2880) * 0.5).collect();
+                st.refresh_mic(sh);
+                st.process_mic(&mut buf, Some(&far));
+                if k >= 200 {
+                    left += buf.iter().map(|v| v * v).sum::<f32>() / 960.0 / 100.0;
+                }
+            }
+            left.sqrt()
+        };
+        let (with, without) = (run(true), run(false));
+        assert!(without > 0.04 && with < without * 0.1, "{with} of {without}");
     }
 
     /// Only the microphone it is meant for gets the app's sound, processing on or off; the file is mapped once ours.
@@ -1233,12 +1285,12 @@ mod tests {
     fn an_app_reaches_its_microphone() {
         let path = std::env::temp_dir().join(format!("weyrdrgb-app-{}.bin", std::process::id()));
         std::fs::write(&path, [0; 64]).unwrap();
-        take_app(&path);
+        take_map(&path, &APP, appmix::Ring::ours);
         assert!(app_ring().is_none(), "cut short");
         let mut b = appmix::Ring::head().to_vec();
         b.resize(std::mem::size_of::<appmix::Ring>(), 0);
         std::fs::write(&path, b).unwrap();
-        take_app(&path);
+        take_map(&path, &APP, appmix::Ring::ours);
         assert!(app_ring().is_some_and(|r| r.ours()));
         let ring = appmix::Ring::boxed();
         ring.level.store(1f32.to_bits(), Ordering::Relaxed);

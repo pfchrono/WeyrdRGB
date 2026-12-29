@@ -24,6 +24,8 @@ pub const STREAM_NO_PERSIST: u32 = 0x0008_0000;
 pub const BUF_SILENT: u32 = 0x2;
 /// the device dropped data before this packet (the thread came too late)
 pub const BUF_GAP: u32 = 0x1;
+/// its time stamp is wrong
+const BUF_NO_TIME: u32 = 0x4;
 
 pub fn hr_err(what: &str, e: &windows::core::Error) -> String {
     format!("{what}: 0x{:08x}", e.code().0 as u32)
@@ -220,14 +222,19 @@ impl Client {
     /// Reads all ready packets; f gets f32 (the device channels) and the frame count. Returns how many
     /// came after a gap (the device dropped data the thread was too late for).
     pub fn capture_all(&self, tmp: &mut Vec<f32>, mut f: impl FnMut(&mut [f32], usize)) -> windows::core::Result<u32> {
+        self.capture_stamped(tmp, |buf, n, _| f(buf, n))
+    }
+
+    /// The same with the time of each packet's first frame, in frames of aec's timeline (NaN — not known).
+    pub fn capture_stamped(&self, tmp: &mut Vec<f32>, mut f: impl FnMut(&mut [f32], usize, f64)) -> windows::core::Result<u32> {
         let Some(cc) = &self.cc else { return Ok(0) };
         let mut gaps = 0;
         loop {
             if unsafe { cc.GetNextPacketSize() }? == 0 {
                 return Ok(gaps);
             }
-            let (mut data, mut frames, mut flags) = (std::ptr::null_mut::<u8>(), 0u32, 0u32);
-            unsafe { cc.GetBuffer(&mut data, &mut frames, &mut flags, None, None) }?;
+            let (mut data, mut frames, mut flags, mut at) = (std::ptr::null_mut::<u8>(), 0u32, 0u32, 0u64);
+            unsafe { cc.GetBuffer(&mut data, &mut frames, &mut flags, None, Some(&mut at)) }?;
             if flags & BUF_GAP != 0 {
                 gaps += 1;
             }
@@ -240,7 +247,8 @@ impl Client {
                     let src = unsafe { std::slice::from_raw_parts(data, frames as usize * self.fmt.block) };
                     self.fmt.to_float(buf, src, frames as usize);
                 }
-                f(buf, frames as usize);
+                // 100 ns steps of the performance counter
+                f(buf, frames as usize, if flags & BUF_NO_TIME != 0 { f64::NAN } else { at as f64 * crate::aec::RATE as f64 / 1e7 });
             }
             unsafe { cc.ReleaseBuffer(frames) }?;
         }

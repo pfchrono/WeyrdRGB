@@ -1494,7 +1494,7 @@ pub(crate) mod tests {
                 m.ctl.set_denoise(true);
             }
             let end = (off + 960).min(buf.len());
-            m.process(&mut buf[off..end]);
+            m.process(&mut buf[off..end], None);
             off = end;
         }
         let out = rms_of(&buf[2 * 72 * FRAME..2 * 79 * FRAME]);

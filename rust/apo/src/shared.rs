@@ -21,6 +21,8 @@ pub const LIVE: &str = "live.bin";
 pub const MIC: &str = "mic.bin";
 /// app.bin — an appmix::Ring both sides map: the sound of an app for a microphone, written by the app.
 pub const APP: &str = "app.bin";
+/// far.bin — an aec::Far both sides map: what the PC plays, written by the app while a microphone wants it taken out.
+pub const FAR: &str = "far.bin";
 /// wrap.txt — written by the installer (elevated, so users cannot change it): per line an endpoint GUID
 /// and the effect the module took the slot from; the module runs that effect inside itself.
 pub const WRAP: &str = "wrap.txt";
@@ -78,12 +80,13 @@ const MIC_MAGIC: u32 = 0x4349_4d57; // "WMIC"
 const MIC_VERSION: u32 = 1;
 pub const MIC_SIZE: usize = HEAD + ENTRIES * std::mem::size_of::<MicEntry>();
 
-/// mic.bin: magic, version, count and a spare word, then ENTRIES entries.
+/// mic.bin: magic, version, count and flags (a word modules before 0.20 never read), then ENTRIES entries.
+/// echo — what the PC plays is taken out of the microphone.
 #[allow(dead_code)] // used by the app
-pub fn encode_mics(entries: &[MicEntry]) -> Vec<u8> {
+pub fn encode_mics(entries: &[MicEntry], echo: bool) -> Vec<u8> {
     let n = entries.len().min(ENTRIES);
     let mut b = Vec::with_capacity(MIC_SIZE);
-    for w in [MIC_MAGIC, MIC_VERSION, n as u32, 0] {
+    for w in [MIC_MAGIC, MIC_VERSION, n as u32, echo as u32] {
         b.extend_from_slice(&w.to_le_bytes());
     }
     for e in &entries[..n] {
@@ -104,6 +107,12 @@ pub fn decode_mics(b: &[u8]) -> Option<Vec<MicEntry>> {
     let n = (word(2)? as usize).min(ENTRIES);
     // SAFETY: the range is inside the checked length; any bit pattern is a valid MicEntry
     Some((0..n).map(|i| unsafe { std::ptr::read_unaligned(b[HEAD + i * std::mem::size_of::<MicEntry>()..].as_ptr() as *const MicEntry) }).collect())
+}
+
+/// The echo flag of mic.bin (checked by decode_mics before).
+#[allow(dead_code)] // used by the module
+pub fn decode_echo(b: &[u8]) -> bool {
+    b.get(12).is_some_and(|f| f & 1 != 0)
 }
 
 /// A module instance that processes sound on an endpoint.
@@ -128,6 +137,8 @@ pub struct Shared {
     /// the microphones, under a seqlock of their own
     pub mic_seq: AtomicU32,
     pub mic_count: AtomicU32,
+    /// what the PC plays is taken out of them
+    pub mic_echo: AtomicU32,
     pub mics: [MicEntry; ENTRIES],
 }
 

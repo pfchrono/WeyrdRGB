@@ -70,7 +70,8 @@ def rgb_keys():
     keys |= {n for n in re.findall(r'=> "([^"]+)"', read('rust/src/rgb/service/board.rs').split('#[cfg(test)]')[0]) if not re.search(r'\d$', n)}
     keys |= {m for m in re.findall(r"\['\w+', '([A-Z][^'Ѐ-ӿ]+)'\]", re.search(r'var HK = (.*?);', read('web/app.js'), re.S).group(1))}
     keys |= texts(re.search(r'var MIC_APP = \{(.*?)\};', read('web/app.js'), re.S).group(1)) | {'— choose an app —'}
-    P(convert_charrefs=True).feed(read('web/index.html').split('id="micAppCard"')[1].split('id="monCard"')[0].split('>', 1)[1].rsplit('<', 1)[0])
+    keys |= texts(re.search(r'var MIC_ECHO = \{(.*?)\};', read('web/app.js'), re.S).group(1))
+    P(convert_charrefs=True).feed(read('web/index.html').split('id="micEchoCard"')[1].split('id="monCard"')[0].split('>', 1)[1].rsplit('<', 1)[0])
     keys |= set(re.findall(r'"([^"]*(?:in the microphone: o|No app chosen)[^"]*)"', read('rust/src/main.rs')))
     keys |= {'Fan %d', 'Board sensor %d', 'Addressable RGB Header %d'}
     return keys - names

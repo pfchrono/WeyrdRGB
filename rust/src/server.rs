@@ -215,6 +215,7 @@ struct MicFxReq {
     nv_mode: Option<String>,
     #[serde(rename = "nvStrength")]
     nv_strength: Option<i32>,
+    echo: Option<bool>,
     comp: Option<bool>,
     #[serde(rename = "compDb")]
     comp_db: Option<f64>,
@@ -592,7 +593,7 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
         "/api/micfx" => {
             if let Some(v) = r.json::<MicFxReq>() {
                 // slider values only (sent several times a second while dragged): written to disk once, later
-                let values = v.on.is_none() && v.cable.is_none() && v.out.is_none() && v.denoise.is_none() && v.denoise_kind.is_none() && v.nv_mode.is_none() && v.comp.is_none() && v.order.is_none() && v.sleep.is_none() && v.own.is_none();
+                let values = v.on.is_none() && v.cable.is_none() && v.out.is_none() && v.denoise.is_none() && v.denoise_kind.is_none() && v.nv_mode.is_none() && v.echo.is_none() && v.comp.is_none() && v.order.is_none() && v.sleep.is_none() && v.own.is_none();
                 let out = v.out.clone();
                 let own = v.own;
                 let apply = |c: &mut Config| {
@@ -627,6 +628,9 @@ fn route(r: &Request, s: &mut TcpStream) -> Reply {
                     }
                     if let Some(x) = v.nv_strength {
                         m.nv_strength = x.clamp(0, 100);
+                    }
+                    if let Some(x) = v.echo {
+                        m.echo = x;
                     }
                     if let Some(x) = v.comp {
                         m.comp = x;
