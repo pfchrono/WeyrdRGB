@@ -130,6 +130,46 @@ the model (`rust/models/DeepFilterNet3_onnx.tar.gz`). Those are not in the app.
 
 Licensed under the GNU GPL v3, the same text as [LICENSE](LICENSE).
 
+## sonora (WebRTC's echo canceller and automatic gain) — BSD-3-Clause
+
+`rust/src/aec.rs` uses [sonora](https://github.com/dignifiedquire/sonora) 0.3.0, a Rust port of the audio processing of
+[WebRTC](https://webrtc.org) by dignifiedquire: the crates `sonora`, `sonora-aec3`, `sonora-agc2`, `sonora-common-audio`,
+`sonora-fft`, `sonora-ns` and `sonora-simd`.
+
+```
+Copyright (c) 2011, The WebRTC Project Authors. All rights reserved.
+Copyright (c) 2016, Arun Raghavan and contributors. All rights reserved.
+Copyright (c) 2026, dignifiedquire. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## RNNoise — BSD-3-Clause
 
 `rust/src/rnnoise.rs` is a Rust port of [RNNoise](https://github.com/xiph/rnnoise) (classic version, commit 7f449bf),
@@ -234,6 +274,11 @@ Compiled into `Arcmix.exe` from crates.io (exact versions in `rust/Cargo.lock`):
 | `serde`, `serde_core`, `serde_json`, `itoa`, `zmij`, `thiserror` | MIT or Apache-2.0 (`zmij`: MIT) | their authors (David Tolnay and contributors) |
 | `regex-lite` | MIT or Apache-2.0 | Copyright (c) 2014 The Rust Project Developers |
 | `memchr` | MIT or Unlicense | Copyright (c) 2015 Andrew Gallant |
+| `bytemuck` | Zlib, Apache-2.0 or MIT | Copyright (c) 2019 Daniel "Lokathor" Gee |
+| `cpufeatures` | MIT or Apache-2.0 | Copyright (c) 2020-2026 The RustCrypto Project Developers |
+| `derive_more` | MIT | Copyright (c) 2016 Jelte Fennema |
+| `pin-project-lite` | MIT or Apache-2.0 | taiki-e and contributors |
+| `tracing`, `tracing-core` | MIT | Copyright (c) 2019 Tokio Contributors |
 
 Arcmix uses them under the MIT license:
 
@@ -264,7 +309,7 @@ SOFTWARE.
 The other MIT crates use the same text with their own copyright holders listed above.
 
 Build-time only (procedural macros, not part of the exe): `serde_derive`, `thiserror-impl`, `webview2-com-macros`,
-`windows-implement`, `windows-interface`, `syn`, `quote`, `proc-macro2`, `unicode-ident`.
+`windows-implement`, `windows-interface`, `bytemuck_derive`, `derive_more-impl`, `tracing-attributes`, `rustc_version`, `semver`, `unicode-xid`, `syn`, `quote`, `proc-macro2`, `unicode-ident`.
 
 ## WebView2 loader
 

@@ -53,13 +53,14 @@ def sample():
     ]
     s["rgb"].update(connected=False, devs=[{"key": n, "name": n, "kind": k, "leds": l, "own": True, "seen": "HyperX" not in n, "zones": z, "look": o} for n, k, l, z, o in devs], profiles=["Night", "Raid"], games={"known": True, "live": True, "other": "s:shooter", "list": [{"app": "destiny2.exe", "name": "Destiny 2", "look": "auto"}, {"app": "factorio.exe", "name": "Factorio", "look": "p:Night"}]}, playing="", aura="missing", memory="on", service="on", all=RAINBOW)
     s["cfg"].update(theme="hole", profiles=["Counter-Strike 2", "Music"], lang="en")
-    s["cfg"]["micFx"].update(on=True, denoise=True, denoiseKind="dfn", comp=True, cable=False)
+    s["cfg"]["micFx"].update(on=True, denoise=True, denoiseKind="dfn", comp=True, cable=False, echo=True)
     s["cfg"]["micApp"] = {"exe": "spotify.exe", "level": 60, "duck": True}
     s["micApp"] = {"on": True, "state": "live"}
+    s["micEcho"] = {"state": "live"}
     s["micMod"].update(inst=True, live=True, free=False)
     s["apoMod"].update(inst=True, live=True, free=False, arcmix=0)
     s.update(version=version, update={"avail": "", "page": "", "current": version}, eq=[4, 3, 1, 0, -1, 0, 2, 4, 4, 3], eqPreset="custom")
-    post("/api/mock_set", {k: s[k] for k in ("rgb", "cfg", "micApp", "micMod", "apoMod", "version", "update", "eq", "eqPreset")})
+    post("/api/mock_set", {k: s[k] for k in ("rgb", "cfg", "micApp", "micEcho", "micMod", "apoMod", "version", "update", "eq", "eqPreset")})
 
 
 def shoot(n):
