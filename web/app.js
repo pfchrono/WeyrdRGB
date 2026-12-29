@@ -1862,7 +1862,8 @@
     $('mfxHowHint').textContent = tx(win ? 'Every app that records this microphone gets the processed voice. No cable, nothing to choose in Discord or OBS.'
       : 'The processed voice goes into a virtual cable. Needed for NVIDIA noise removal and VST plugins.');
     micWinWait(win && !md.busy && md.inst && !md.live && md.other, win);
-    var sig = JSON.stringify([md, win, mwDead, I18.lang]);
+    var past = win && (s.micEcho || {}).state === 'past';
+    var sig = JSON.stringify([md, win, mwDead, past, I18.lang]);
     if (sig === mwSig) return;
     mwSig = sig;
     var row = function (sub, btns) { return '<div class="row aeq"><span class="ri">' + icon('layers', 15) + '</span><div class="grow"><div>' + tx('Модуль WeyrdRGB') + '</div><div class="sub">' + esc(sub) + '</div></div>' + (btns || '') + '</div>'; };
@@ -1876,7 +1877,7 @@
         : md.free ? row(put('Not on “%s” yet. Needs administrator permission; sound stops for a few seconds.'), btn('micInstall', 'Install', true))
         : row(put('Equalizer APO is on “%s”: remove it there first'));
       if (win && !md.busy && md.inst && md.sysfx) h += '<div class="note" style="margin:0 0 10px">' + esc(put('Audio enhancements are off for “%s” in Windows, so the module cannot work. Turn them on in the device’s properties.')) + '</div>';
-      else if (win && !md.busy && md.inst && !md.live && md.other && mwDead) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
+      else if (win && !md.busy && md.inst && md.other && !md.old && (past || !md.live && mwDead)) h += '<div class="note" style="margin:0 0 10px">' + esc(tx('An app is recording and this still does not say “right now”? Some microphones need the module in another place.')) + '<br>' + btn('micOther', 'Try the other place').replace('chip sm', 'chip') + '</div>';
     }
     $('mfxWin').innerHTML = h;
     $('mfxWin').querySelectorAll('[data-mm]').forEach(function (b) { b.onclick = function () { b.disabled = true; api('/api/apo', { op: b.dataset.mm }); }; });
@@ -1920,7 +1921,7 @@
     micAppSl.set(a.level == null ? 50 : a.level); if (!micAppSl.busy()) $('micAppV').textContent = (a.level == null ? 50 : a.level) + '%';
   }
   // what the PC plays, taken out of the microphone
-  var MIC_ECHO = { failed: 'Windows gives no copy of this output’s sound', noinst: 'Module not installed yet', old: MIC_APP.old };
+  var MIC_ECHO = { past: 'An app records past the module and gets the sound unchanged', failed: 'Windows gives no copy of this output’s sound', noinst: 'Module not installed yet', old: MIC_APP.old };
   $('swMicEcho').onclick = function () {
     var mf = S.cfg.micFx || {};
     if (!mf.on) toggleMfx({ echo: true }); else api('/api/micfx', { echo: !mf.echo });
@@ -1929,7 +1930,7 @@
     var mf = s.cfg.micFx || {}, md = s.micMod || {}, win = micInWin(mf), on = !!(mf.on && mf.echo), k = !on ? 'off' : (s.micEcho || {}).state;
     if (on && win) k = !md.inst ? 'noinst' : md.old ? 'old' : k === 'live' && !md.live ? 'wait' : k;
     $('micEchoSt').textContent = tx(k === 'live' ? 'Працює' : k === 'wait' ? 'Пауза: мікрофон зараз ніхто не слухає' : MIC_ECHO[k] || 'Вимкнено');
-    $('micEchoSt').className = 'sub' + (k === 'live' ? ' st-ok' : k === 'failed' || k === 'noinst' || k === 'old' ? ' st-err' : '');
+    $('micEchoSt').className = 'sub' + (k === 'live' ? ' st-ok' : k === 'failed' || k === 'past' || k === 'noinst' || k === 'old' ? ' st-err' : '');
     setSw('swMicEcho', on);
   }
   function renderAudioFx(s) {

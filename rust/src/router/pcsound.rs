@@ -12,9 +12,10 @@ use std::{
 
 use serde::Serialize;
 use windows::Win32::{
-    Media::Audio::{AudioSessionStateActive, IAudioSessionManager2},
+    Media::Audio::{AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2},
     System::Com::CLSCTX_ALL,
 };
+use windows::core::Interface;
 
 use super::{lock, wasapi};
 use crate::{
@@ -22,7 +23,7 @@ use crate::{
     apomod,
     audio::{self, com},
     config::{self, Config},
-    logf, server,
+    logf, server, util,
 };
 
 const OFF: u32 = 0;
@@ -33,6 +34,8 @@ const LIVE: u32 = 2;
 const FAILED: u32 = 3;
 
 static STATE: AtomicU32 = AtomicU32::new(OFF);
+/// a program records and the module in the audio engine does not get that
+static PAST: AtomicBool = AtomicBool::new(false);
 /// for the processing through a cable
 static CABLE: LazyLock<Box<Far>> = LazyLock::new(Far::boxed);
 static RUN: Mutex<Option<Run>> = Mutex::new(None);
@@ -49,6 +52,9 @@ pub struct Status {
 }
 
 pub fn status() -> Status {
+    if PAST.load(Ordering::Relaxed) && STATE.load(Ordering::Relaxed) == LIVE {
+        return Status { state: "past" };
+    }
     Status { state: ["off", "wait", "live", "failed"][STATE.load(Ordering::Relaxed).min(FAILED) as usize] }
 }
 
@@ -85,6 +91,7 @@ pub(super) fn sync(c: &Config, cable: bool) {
 
 fn end(run: &mut Option<Run>) {
     if let Some(r) = run.take() {
+        PAST.store(false, Ordering::Relaxed);
         r.stop.store(true, Ordering::Relaxed);
         if let Some(f) = r.far {
             f.clear();
@@ -97,7 +104,7 @@ pub fn shutdown() {
     end(&mut lock(&RUN));
 }
 
-/// Whether some program records from the microphone right now.
+/// The programs that record from the microphone right now.
 #[derive(Default)]
 struct Used {
     id: String,
@@ -106,21 +113,58 @@ struct Used {
 }
 
 impl Used {
-    fn now(&mut self, en: &mut com::Enum) -> bool {
+    fn now(&mut self, en: &mut com::Enum) -> Vec<u32> {
         let (id, now) = (apomod::mic_id(), audio::dev_generation());
         if id != self.id || now != self.generation || self.mgr.is_none() {
             let mgr = en.get().cloned().and_then(|en| com::get_device(&en, &id)).and_then(|d| unsafe { d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) }.ok());
             (self.id, self.generation, self.mgr) = (id, now, mgr);
         }
-        let Some(m) = &self.mgr else { return false };
+        let Some(m) = &self.mgr else { return Vec::new() };
         // SAFETY: COM calls on objects this thread made
         unsafe {
             let Ok(list) = m.GetSessionEnumerator() else {
                 self.mgr = None;
-                return false;
+                return Vec::new();
             };
-            (0..list.GetCount().unwrap_or(0)).any(|i| list.GetSession(i).and_then(|s| s.GetState()).is_ok_and(|s| s == AudioSessionStateActive))
+            let active = (0..list.GetCount().unwrap_or(0)).filter_map(|i| list.GetSession(i).ok()).filter(|s| s.GetState().is_ok_and(|s| s == AudioSessionStateActive));
+            active.map(|s| s.cast::<IAudioSessionControl2>().and_then(|s| s.GetProcessId()).unwrap_or(0)).collect()
         }
+    }
+}
+
+/// Whether what other programs record gets to the module: one that records raw or in exclusive mode may pass it by.
+/// The level meter of our own window goes through it too, so only a time without that tells.
+#[derive(Default)]
+struct Heard {
+    /// others record and our meter does not, since
+    since: Option<Instant>,
+    /// the module's last sign of life in that time
+    alive: Option<Instant>,
+    told: Option<bool>,
+}
+
+impl Heard {
+    /// live — the module processed this microphone lately. Some — known now, and not before: true — it gets the sound.
+    fn look(&mut self, others: bool, own: bool, live: bool, now: Instant) -> Option<bool> {
+        if !others {
+            *self = Heard::default();
+            return None;
+        }
+        // the module's sign of life is up to 7 s old, also the one our own meter left behind
+        if own {
+            (self.since, self.alive) = (None, None);
+            return None;
+        }
+        let since = *self.since.get_or_insert(now);
+        if live {
+            self.alive = Some(now);
+        }
+        let from = if live { since } else { self.alive.unwrap_or(since) };
+        if now.duration_since(from) < Duration::from_secs(10) || self.told == Some(live) {
+            return None;
+        }
+        self.told = Some(live);
+        Some(live)
     }
 }
 
@@ -138,9 +182,17 @@ fn tell(stop: &AtomicBool, s: u32) {
     }
 }
 
+fn past_is(stop: &AtomicBool, past: bool) {
+    let _run = lock(&RUN);
+    if !stop.load(Ordering::Relaxed) && PAST.swap(past, Ordering::Relaxed) != past {
+        server::notify_subs();
+    }
+}
+
 fn work(cable: bool, stop: &AtomicBool) {
     let _thread = wasapi::audio_thread();
     let (mut en, mut used, mut in_use) = (com::Enum::default(), Used::default(), cable);
+    let mut heard = Heard::default();
     let (mut looked, mut asked): (Option<Instant>, Option<Instant>) = (None, None);
     let (mut tap, mut feed, mut from): (Option<wasapi::Client>, Option<Feed>, String) = (None, None, String::new());
     let (mut retry, mut logged): (Option<Instant>, bool) = (None, false);
@@ -157,7 +209,20 @@ fn work(cable: bool, stop: &AtomicBool) {
     while !stop.load(Ordering::Relaxed) {
         if !cable && past(&looked, 250) {
             looked = Some(Instant::now());
-            in_use = used.now(&mut en);
+            let before = used.id.clone();
+            let pids = used.now(&mut en);
+            if used.id != before {
+                heard = Heard::default();
+            }
+            in_use = !pids.is_empty();
+            let me = std::process::id();
+            let others: Vec<u32> = pids.iter().copied().filter(|p| *p != me).collect();
+            let live = !others.is_empty() && apomod::live_on(&used.id);
+            if let Some(gets) = heard.look(!others.is_empty(), others.len() < pids.len(), live, Instant::now()) {
+                let names: Vec<String> = others.iter().map(|p| util::base_name(&util::exe_path_of(*p)).to_string()).collect();
+                logf!("microphone: what {} records {}", names.join(", "), if gets { "goes through the module" } else { "passes the module by" });
+            }
+            past_is(stop, heard.told == Some(false));
         }
         if !in_use {
             if tap.take().is_some() {
@@ -238,6 +303,31 @@ fn work(cable: bool, stop: &AtomicBool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_past_the_module_is_noticed() {
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let mut h = Heard::default();
+        // our own meter keeps the module busy: nothing can be told, and its last sign of life has to grow old
+        assert_eq!(h.look(true, true, true, at(0)), None);
+        assert_eq!(h.look(true, true, true, at(60)), None);
+        assert_eq!(h.look(true, false, true, at(61)), None);
+        assert_eq!(h.look(true, false, true, at(68)), None);
+        assert_eq!(h.look(true, false, false, at(77)), None);
+        assert_eq!(h.look(true, false, false, at(78)), Some(false));
+        // told once, and it stays while the window is open
+        assert_eq!(h.look(true, false, false, at(79)), None);
+        assert_eq!(h.look(true, true, true, at(80)), None);
+        assert_eq!(h.told, Some(false));
+        // nobody records any more; the next one gets through
+        assert_eq!(h.look(false, true, true, at(81)), None);
+        assert_eq!(h.told, None);
+        assert_eq!(h.look(true, false, true, at(82)), None);
+        assert_eq!(h.look(true, false, true, at(92)), Some(true));
+        // one late sign of life is no verdict yet
+        assert_eq!(h.look(true, false, false, at(94)), None);
+    }
 
     /// The copy of what the default output plays comes before it is heard. Plays nothing, opens no microphone.
     #[test]

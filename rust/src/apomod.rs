@@ -7,9 +7,9 @@
 //! own keeps them: the module is added to a composite list, or takes the post-mix slot and runs the
 //! effect that was there inside itself (wrap.txt). Removing puts everything back as it was.
 //!
-//! On a microphone it goes under a class of its own and processes the voice (mic.bin): before the mix there
-//! is only the stream slot, the legacy one or the newer one. Windows builds differ in which of the two they
-//! run on a device without effects, so the window offers the other one ("other") when nothing arrives.
+//! On a microphone it goes under a class of its own and processes the voice (mic.bin), in the endpoint slot:
+//! the only one Windows also runs for programs that record raw, as browsers and apps made with them do. Where
+//! nothing arrives there, the window offers another one ("other"): the stream slots, newer and legacy.
 
 use std::{
     path::PathBuf,
@@ -51,14 +51,17 @@ const LFX: &str = ",1";
 const SFX: &str = ",5";
 const SFX_LIST: &str = ",13";
 const MFX: &str = ",6";
+/// the endpoint slot: for every stream, raw ones too
+const EFX: &str = ",7";
+const EFX_LIST: &str = ",15";
 const MFX_LIST: &str = ",14";
 /// slots of the modern model (SFX, MFX, EFX, the composite lists); ",1" and ",2" are the legacy one;
 /// ",3" is only the "Enhancements" page of the device properties and ",0" the association
 const MODERN: [&str; 6] = [",5", ",6", ",7", ",13", ",14", ",15"];
-/// single slots the module may sit in (",5" and ",7" — the 1.0.2x and 1.0.32 test builds)
-const OURS: [&str; 5] = [LFX, GFX, SFX, MFX, ",7"];
+/// single slots the module may sit in
+const OURS: [&str; 5] = [LFX, GFX, SFX, MFX, EFX];
 /// composite lists the module may be in
-const LISTS: [&str; 3] = [",13", MFX_LIST, ",15"];
+const LISTS: [&str; 3] = [SFX_LIST, MFX_LIST, EFX_LIST];
 /// Windows' audio engine loads only signed effects unless this value is 1 (Equalizer APO sets it too)
 const AUDIO_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Audio";
 const UNPROTECTED: &str = "DisableProtectedAudioDG";
@@ -185,25 +188,80 @@ fn slots_of(k: Option<&util::RegKey>) -> impl Fn(&str) -> Option<String> {
     })
 }
 
-/// The placement on a microphone. `newer` — the newer slot where either would do.
-fn plan_mic(slot: impl Fn(&str) -> Option<String>, newer: bool) -> Place {
+/// The placement on a microphone. `want` — the slot to take where it can be chosen: EFX, SFX or LFX.
+fn plan_mic(slot: impl Fn(&str) -> Option<String>, want: &'static str) -> Place {
     let has = |s: &str| slot(s).is_some();
+    if want == EFX && has(EFX_LIST) {
+        return Place::Append(EFX_LIST);
+    }
     if has(SFX_LIST) {
         return Place::Append(SFX_LIST);
     }
     let modern = MODERN.iter().any(|s| has(s));
-    let at = if modern || (newer && !has(LFX) && !has(GFX)) { SFX } else { LFX };
+    let at = match want {
+        // a driver with composite lists: Windows reads those, not the single slots
+        EFX if modern && !has(MFX_LIST) => EFX,
+        _ if modern => SFX,
+        // a driver of the legacy model has only that pair
+        _ if has(LFX) || has(GFX) => LFX,
+        _ => want,
+    };
     match slot(at).filter(|v| !v.is_empty()) {
         Some(c) => Place::Wrap(at, c),
         None => Place::Fresh(vec![at]),
     }
 }
 
-/// The module has a slot of its own on this microphone and nothing else ties it there: the other one can be tried.
-fn can_move(k: &impl Vals) -> bool {
-    let ours = |s: &str| k.get(&format!("{FX}{s}")).is_some_and(|c| WEYRD.is(&c));
-    let free = |s: &str| ours(s) || (k.get(&format!("{FX}{s}")).is_none() && k.list(&format!("{FX}{s}")).is_empty());
-    (ours(LFX) || ours(SFX)) && MODERN.iter().chain(&[LFX, GFX, SFX_LIST]).all(|s| free(s))
+/// The slot to try after `now`, on a device without the module: the next one that leads somewhere else.
+fn next_slot(slot: impl Fn(&str) -> Option<String>, now: &str) -> Option<&'static str> {
+    let all = [EFX, SFX, LFX];
+    let i = all.iter().position(|s| *s == now)?;
+    (1..3).map(|n| all[(i + n) % 3]).find(|s| match plan_mic(&slot, s) {
+        Place::Fresh(at) => at == [*s],
+        Place::Wrap(at, _) => at == *s,
+        Place::Append(_) => false,
+    })
+}
+
+/// The slot the module has to itself on this microphone.
+fn slot_now(k: &impl Vals) -> Option<&'static str> {
+    [EFX, SFX, LFX].into_iter().find(|s| k.get(&format!("{FX}{s}")).is_some_and(|c| WEYRD.is(&c)))
+}
+
+/// The slot a microphone gets when nobody chose another. Windows 11 may join the two sides of a Bluetooth
+/// device into one, and its endpoint slot does not run then (Equalizer APO found that).
+fn best_slot(joined: bool) -> &'static str {
+    if joined { SFX } else { EFX }
+}
+
+/// The module sits where it does not hear raw recordings, and an update would put it where it does.
+fn misses_raw(k: &impl Vals, notes: Option<&impl Vals>, guid: &str, joined: bool) -> bool {
+    let noted = |what: &str| notes.is_some_and(|o| o.get(&note_name(what, guid)).is_some());
+    let has = |s: &str| k.get(&format!("{FX}{s}")).is_some();
+    if joined || noted(CHOSEN) || has(MFX_LIST) {
+        return false;
+    }
+    match slot_now(k) {
+        Some(SFX) => true,
+        Some(LFX) => !noted("Wrapped") && !has(GFX),
+        _ => false,
+    }
+}
+
+/// Set in the Properties of a Bluetooth device whose two sides Windows joined.
+const JOINED: &str = "{b3f8fa53-0004-438e-9003-51a46e139bfc},41";
+
+fn joined(guid: &str) -> bool {
+    util::reg_open_hklm64(&format!(r"{}\Properties", apo::dev_key(guid))).is_some_and(|k| k.has(JOINED))
+}
+
+/// The module can be tried in another slot of this microphone (`next_slot` finds one).
+fn can_move(k: &impl Vals, notes: Option<&impl Vals>, guid: &str) -> bool {
+    match slot_now(k) {
+        Some(LFX) => !notes.is_some_and(|o| o.get(&note_name("Wrapped", guid)).is_some()) && k.get(&format!("{FX}{GFX}")).is_none(),
+        Some(_) => [SFX_LIST, MFX_LIST].iter().all(|l| k.list(&format!("{FX}{l}")).is_empty()),
+        None => false,
+    }
 }
 
 /// The placement from the device's slots (`slot` — the first CLSID of a slot, if it has a value).
@@ -559,15 +617,16 @@ pub struct MicStatus {
     pub busy: bool,
     /// it can be tried in another slot ("other")
     pub other: bool,
-    /// the installed module is older than the app
+    /// the installed module is older than the app, or in a slot where raw recordings pass it by
     pub old: bool,
 }
 
 fn can_move_on(id: &str) -> bool {
-    guid_of(id).is_some_and(|g| {
-        let wrapped = util::reg_open_hklm64(OUR_KEY).is_some_and(|o| o.has(&note_name("Wrapped", g)));
-        !wrapped && util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| can_move(&k))
-    })
+    guid_of(id).is_some_and(|g| util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| can_move(&k, util::reg_open_hklm64(OUR_KEY).as_ref(), g)))
+}
+
+fn misses_raw_on(id: &str) -> bool {
+    guid_of(id).is_some_and(|g| util::reg_open_hklm64(&fx_key(g)).is_some_and(|k| misses_raw(&k, util::reg_open_hklm64(OUR_KEY).as_ref(), g, joined(g))))
 }
 
 pub fn mic_status() -> MicStatus {
@@ -580,10 +639,10 @@ pub fn mic_status() -> MicStatus {
     let now = MOD_GEN.load(Ordering::Acquire);
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if !c.as_ref().is_some_and(|(g, t, _)| *g == now && t.elapsed() < Duration::from_secs(10)) {
-        *c = Some((now, Instant::now(), MicStatus { name, inst: installed_on(&id), free: free_on(&id), sysfx: apo::sysfx_off(&id), other: can_move_on(&id), ..Default::default() }));
+        *c = Some((now, Instant::now(), MicStatus { name, inst: installed_on(&id), free: free_on(&id), sysfx: apo::sysfx_off(&id), other: can_move_on(&id), old: misses_raw_on(&id), ..Default::default() }));
     }
     let s = c.as_ref().map(|c| c.2.clone()).unwrap_or_default();
-    MicStatus { old: s.inst && module_old(), live: s.inst && live_on(&id), busy: BUSY.lock().is_ok_and(|b| b.is_some()), ..s }
+    MicStatus { old: s.inst && (s.old || module_old()), live: s.inst && live_on(&id), busy: BUSY.lock().is_ok_and(|b| b.is_some()), ..s }
 }
 
 /// The id of the microphone in use.
@@ -792,9 +851,14 @@ const MODE_DEFAULT: &str = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}";
 const SFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5";
 const MODE_CALLS: &str = "{98951333-B9CD-48B1-A0A3-FF40682D73F7}";
 
+/// and for the endpoint effect
+const EFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},7";
 /// What the installer did on a device, in HKLM\SOFTWARE\WeyrdRGB, so that removing undoes it: values it
 /// added ("Added {guid}": names split by '|'), the slot it wrapped ("Wrapped {guid}": slot|CLSID), the
-/// composite list it joined ("Appended {guid}": slot).
+/// composite list it joined ("Appended {guid}": slot); and the slot of a microphone the user moved it to
+/// ("Chosen {guid}"), which updates keep.
+const CHOSEN: &str = "Chosen";
+
 fn note_name(what: &str, guid: &str) -> String {
     format!("{what} {guid}")
 }
@@ -812,6 +876,9 @@ fn add_chain_values(k: &util::RegKey, slots: &[&str], bare: bool) -> Vec<&'stati
     }
     if slots.contains(&SFX) && !k.has(SFX_MODES) && k.set_multi_string(SFX_MODES, &[MODE_DEFAULT, MODE_CALLS]) {
         added.push(SFX_MODES);
+    }
+    if slots.contains(&EFX) && !k.has(EFX_MODES) && k.set_multi_string(EFX_MODES, &[MODE_DEFAULT]) {
+        added.push(EFX_MODES);
     }
     added
 }
@@ -901,6 +968,7 @@ fn undo<V: Vals>(k: &V, notes: Option<&V>, guid: &str, who: &Owner) {
         }
     }
     forget("Added");
+    forget(CHOSEN);
 }
 
 /// The keys `takeover` changes, exported as .reg files into a new folder under
@@ -954,7 +1022,12 @@ fn takeover() -> i32 {
     let mut left = Vec::new();
     for g in &guids {
         if let Some(k) = fx_for_writing(g) {
+            // the slot chosen for a microphone outlives it
+            let chosen = notes.string(&note_name(CHOSEN, g));
             undo_both(&k, Some(&notes), existing(ARCMIX.notes).as_ref(), g);
+            if let Some(s) = chosen {
+                notes.set_string(&note_name(CHOSEN, g), &s);
+            }
         }
         match install_on(g, false) {
             Ok(place) => done.push((g.as_str(), place)),
@@ -1228,13 +1301,15 @@ fn install_on(guid: &str, other: bool) -> Result<String, i32> {
     let mic = is_mic(guid);
     let ours = if mic { CLSID_MIC } else { CLSID };
     // an update keeps the slot that was found to work
-    let was = |s: &str| util::reg_open_hklm64(&fx_key(guid)).and_then(|k| k.string(&format!("{FX}{s}"))).is_some_and(|c| WEYRD.is(&c));
-    let newer = if other { was(LFX) } else { was(SFX) };
+    let mut chosen = util::reg_open_hklm64(OUR_KEY).and_then(|o| o.string(&note_name(CHOSEN, guid))).and_then(|v| [EFX, SFX, LFX].into_iter().find(|s| *s == v));
+    let now = util::reg_open_hklm64(&fx_key(guid)).and_then(|k| slot_now(&k)).filter(|_| other);
     // an earlier placement (another build, another model) is undone first
     take_off(guid);
     let Some(k) = util::reg_create_hklm64(&fx_key(guid)) else { return Err(5) };
     let slots = slots_of(Some(&k));
-    let place = if mic { plan_mic(&slots, newer) } else { plan_by(&slots) };
+    chosen = now.and_then(|n| next_slot(&slots, n)).or(chosen);
+    let want = chosen.unwrap_or_else(|| best_slot(joined(guid)));
+    let place = if mic { plan_mic(&slots, want) } else { plan_by(&slots) };
     let bare = mic && !MODERN.iter().chain(&[LFX, GFX]).any(|s| slots(s).is_some());
     drop(slots);
     let o = util::reg_create_hklm64(OUR_KEY);
@@ -1243,6 +1318,9 @@ fn install_on(guid: &str, other: bool) -> Result<String, i32> {
             o.set_string(&note_name(what, guid), v);
         }
     };
+    if let Some(s) = chosen.filter(|_| mic) {
+        note(CHOSEN, s);
+    }
     match &place {
         Place::Fresh(slots) => {
             let added = add_chain_values(&k, slots, bare || slots.len() == 2);
@@ -1509,30 +1587,88 @@ mod tests {
 
     #[test]
     fn placement_on_a_microphone() {
-        let place = |slots: &[(&str, &str)], newer| plan_mic(|s| slots.iter().find(|(k, _)| *k == s).map(|(_, v)| v.to_string()), newer);
-        // no effects at all: the legacy slot, or the newer one when that did not work
-        assert_eq!(place(&[], false), Place::Fresh(vec![LFX]));
-        assert_eq!(place(&[], true), Place::Fresh(vec![SFX]));
+        let place = |slots: &[(&str, &str)], want| plan_mic(|s| slots.iter().find(|(k, _)| *k == s).map(|(_, v)| v.to_string()), want);
+        // no effects at all: the slot asked for
+        for s in [EFX, SFX, LFX] {
+            assert_eq!(place(&[], s), Place::Fresh(vec![s]));
+        }
         // the driver's own effects stay, inside ours or beside it
-        assert_eq!(place(&[(LFX, "{A}")], true), Place::Wrap(LFX, "{A}".into()));
-        assert_eq!(place(&[(SFX, "{A}"), (MFX, "{B}")], false), Place::Wrap(SFX, "{A}".into()));
-        assert_eq!(place(&[(MFX, "{B}")], false), Place::Fresh(vec![SFX]));
-        assert_eq!(place(&[(SFX_LIST, "{A}")], false), Place::Append(SFX_LIST));
+        assert_eq!(place(&[(LFX, "{A}")], EFX), Place::Wrap(LFX, "{A}".into()));
+        assert_eq!(place(&[(GFX, "{A}")], EFX), Place::Fresh(vec![LFX]));
+        assert_eq!(place(&[(SFX, "{A}"), (MFX, "{B}")], EFX), Place::Fresh(vec![EFX]));
+        assert_eq!(place(&[(SFX, "{A}"), (EFX, "{B}")], EFX), Place::Wrap(EFX, "{B}".into()));
+        assert_eq!(place(&[(SFX, "{A}"), (MFX, "{B}")], SFX), Place::Wrap(SFX, "{A}".into()));
+        assert_eq!(place(&[(MFX, "{B}")], SFX), Place::Fresh(vec![SFX]));
+        // composite lists: no single slot beside them
+        assert_eq!(place(&[(SFX_LIST, "{A}")], EFX), Place::Append(SFX_LIST));
+        assert_eq!(place(&[(SFX_LIST, "{A}"), (EFX_LIST, "{B}")], EFX), Place::Append(EFX_LIST));
+        assert_eq!(place(&[(SFX_LIST, "{A}"), (EFX_LIST, "{B}")], SFX), Place::Append(SFX_LIST));
+        assert_eq!(place(&[(MFX_LIST, "{A}")], EFX), Place::Fresh(vec![SFX]));
     }
 
+    /// Before 0.20.1 the module sat in a stream slot: such a microphone asks for an update, unless the user put
+    /// it there or an update would leave it there.
+    #[test]
+    fn raw_recordings_ask_for_an_update() {
+        let ours: &[&str] = &[CLSID_MIC];
+        let none = key(&[]);
+        for (dev, notes, old) in [
+            (key(&[(SFX, ours)]), &none, true),
+            (key(&[(SFX, ours), (MFX, &["{B}"])]), &none, true),
+            (key(&[(LFX, ours)]), &none, true),
+            (key(&[(EFX, ours)]), &none, false),
+            (key(&[(LFX, ours), (GFX, &["{B}"])]), &none, false),
+            (key(&[(LFX, ours)]), &key(&[("Wrapped {g}", &[",1|{A}"])]), false),
+            (key(&[(SFX, ours)]), &key(&[("Chosen {g}", &[SFX])]), false),
+            (key(&[(SFX_LIST, &["{A}", CLSID_MIC])]), &none, false),
+            (key(&[]), &none, false),
+        ] {
+            assert_eq!(misses_raw(&dev, Some(notes), "{g}", false), old, "{dev:?}");
+            assert!(!misses_raw(&dev, Some(notes), "{g}", true));
+        }
+    }
+
+    /// From any slot there is a way on and back, whatever effects the driver has; offered exactly when it exists.
     #[test]
     fn the_other_slot_is_offered_only_when_there_is_one() {
-        assert!(can_move(&key(&[(LFX, &[CLSID_MIC])])) && can_move(&key(&[(SFX, &[CLSID_MIC]), ("pack", &["x"])])));
-        assert!(!can_move(&key(&[(LFX, &["{A}"])])) && !can_move(&key(&[])));
-        assert!(!can_move(&key(&[(SFX, &[CLSID_MIC]), (MFX, &["{B}"])])) && !can_move(&key(&[(SFX_LIST, &["{A}", CLSID_MIC])])));
+        let (a, b): (&[&str], &[&str]) = (&["{A}"], &["{B}"]);
+        for (dev, tour) in [
+            (key(&[]), vec![EFX, SFX, LFX, EFX]),
+            (key(&[(SFX, a)]), vec![EFX, SFX, EFX]),
+            (key(&[(MFX, b)]), vec![EFX, SFX, EFX]),
+            (key(&[(SFX, a), (EFX, b)]), vec![EFX, SFX, EFX]),
+            (key(&[(LFX, a), (GFX, b)]), vec![LFX]),
+            (key(&[(GFX, b)]), vec![LFX]),
+            (key(&[(MFX_LIST, b)]), vec![SFX]),
+        ] {
+            for (i, at) in tour.iter().enumerate() {
+                let (with, notes) = (key(&[]), key(&[]));
+                with.0.replace(dev.0.borrow().clone());
+                let place = plan_mic(|s| dev.get(&format!("{FX}{s}")), at);
+                if let Place::Wrap(s, c) = &place {
+                    notes.set("Wrapped {g}", &format!("{s}|{c}"));
+                }
+                assert!(put(&with, &place, CLSID_MIC));
+                assert_eq!(slot_now(&with), Some(*at), "{dev:?}");
+                let next = next_slot(|s| dev.get(&format!("{FX}{s}")), at);
+                assert_eq!(can_move(&with, Some(&notes), "{g}"), next.is_some(), "{dev:?} {at}");
+                assert!(i + 1 == tour.len() || next == Some(tour[i + 1]), "{dev:?} {at}: {next:?}");
+                undo(&with, Some(&notes), "{g}", &WEYRD);
+                assert_eq!(with, dev);
+            }
+        }
+        let list = key(&[(SFX_LIST, &["{A}", CLSID_MIC])]);
+        assert!(!can_move(&list, Some(&key(&[])), "{g}") && !can_move(&key(&[]), Some(&key(&[])), "{g}"));
     }
 
     #[test]
     fn a_microphone_is_bare_again() {
-        for slot in [LFX, SFX] {
-            let dev = key(&[(slot, &[CLSID_MIC]), (SFX_MODES, &[MODE_DEFAULT, MODE_CALLS]), (FX_ASSOC, &[KSNODETYPE_ANY]), ("pack", &["Voice Clarity"])]);
+        for (slot, modes) in [(LFX, SFX_MODES), (SFX, SFX_MODES), (EFX, EFX_MODES)] {
+            let dev = key(&[(slot, &[CLSID_MIC]), (modes, &[MODE_DEFAULT, MODE_CALLS]), (FX_ASSOC, &[KSNODETYPE_ANY]), ("pack", &["Voice Clarity"])]);
             assert!(has_module_of(&dev, &WEYRD) && !has_module_of(&dev, &ARCMIX));
-            undo(&dev, Some(&key(&[("Added {g}", &[&format!("{FX_ASSOC}|{SFX_MODES}")])])), "{g}", &WEYRD);
+            let notes = key(&[("Added {g}", &[&format!("{FX_ASSOC}|{modes}")]), ("Chosen {g}", &[slot])]);
+            undo(&dev, Some(&notes), "{g}", &WEYRD);
+            assert_eq!(notes, key(&[]));
             assert_eq!(dev, key(&[("pack", &["Voice Clarity"])]));
         }
     }

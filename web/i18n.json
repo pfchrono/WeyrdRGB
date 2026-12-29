@@ -208,6 +208,16 @@
    "tr": "Hepsi birlikte",
    "uk": "Усі разом"
   },
+  "An app records past the module and gets the sound unchanged": {
+   "de": "Eine App nimmt am Modul vorbei auf und erhält den unveränderten Ton",
+   "es": "Una app graba sin pasar por el módulo y recibe el sonido sin cambios",
+   "fr": "Une app enregistre sans passer par le module et reçoit le son tel quel",
+   "it": "Un’app registra senza passare dal modulo e riceve l’audio invariato",
+   "pl": "Aplikacja nagrywa z pominięciem modułu i dostaje niezmieniony dźwięk",
+   "pt": "Um app grava sem passar pelo módulo e recebe o som inalterado",
+   "tr": "Bir uygulama modülü atlayarak kaydediyor ve sesi değişmeden alıyor",
+   "uk": "Програма записує повз модуль і отримує незмінений звук"
+  },
   "Another program holds port 47913, so this game is not heard": {
    "de": "Ein anderes Programm belegt Port 47913, deshalb wird dieses Spiel nicht gehört",
    "es": "Otro programa ocupa el puerto 47913, así que este juego no se oye",

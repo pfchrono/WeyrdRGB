@@ -1635,6 +1635,24 @@ mod split_tests {
         }
     }
 
+    /// Who records from which microphone right now (reads the lists only, opens no microphone):
+    /// cargo test who_records -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn who_records() {
+        let _t = wasapi::audio_thread();
+        let mut en = com::Enum::default();
+        let en = en.get().cloned().unwrap();
+        println!("default: {}", com::default_id(&en, eCapture));
+        for d in com::list_flow(&en, eCapture) {
+            let mut all = Vec::new();
+            com::sessions_of(&com::get_device(&en, &d.id).unwrap(), &d.id, &mut all);
+            for s in all {
+                println!("{}: {} ({}) state {}", d.name, util::base_name(&util::exe_path_of(s.pid)), s.pid, s.state.0);
+            }
+        }
+    }
+
     /// The app: splits the music program of WEYRDRGB_SPLIT_DIR until it is killed.
     #[test]
     #[ignore]
