@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0 (2026-12-29)
+
+### New
+
+- What the PC plays can be taken out of the microphone
+
 ## 0.19.3 (2026-12-27)
 
 ### Fixed
