@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 (2026-12-29)
+
+### Fixed
+
+- Microphone processing also reaches apps that record raw
+
 ## 0.20.0 (2026-12-29)
 
 ### New
